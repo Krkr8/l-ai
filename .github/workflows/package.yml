@@ -110,7 +110,8 @@ jobs:
           github-token: ${{ github.token }}
       - name: Try it on Windows
         if: matrix.name == 'windows'
-        run: node tests/desktop/packaged.mjs "$(ls out/*setup.exe | grep -v 0.99)" "$(ls out/*0.99*setup.exe)"
+        shell: pwsh
+        run: tests/desktop/as-user.ps1 (Get-ChildItem out/*setup.exe -Exclude *0.99*).FullName (Get-ChildItem out/*0.99*setup.exe).FullName
       - name: Try it on Linux
         if: matrix.name == 'linux'
         run: |

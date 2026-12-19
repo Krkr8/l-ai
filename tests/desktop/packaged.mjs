@@ -57,10 +57,12 @@ const system = windows
       uninstall: () => run(join(process.env.LOCALAPPDATA, "L-Ai", "uninstall.exe"), "/S"),
       close: (app) => powershell(`(Get-Process -Id ${app.pid}).CloseMainWindow()`),
       hasWindow: (app) => Number(powershell(`(Get-Process -Id ${app.pid}).MainWindowHandle`)) > 0,
-      cover: () => {
-        spawn("notepad.exe", { detached: true, stdio: "ignore" }).unref();
-      },
-      uncover: () => powershell("Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue"),
+      // Another program may not push itself in front on Windows, so the window is put away instead.
+      cover: (app) =>
+        powershell(
+          `Add-Type -Namespace W -Name S -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);'; [void][W.S]::ShowWindow((Get-Process -Id ${app.pid}).MainWindowHandle, 6)`,
+        ),
+      uncover: () => {},
       inFront: (app) =>
         powershell(
           `Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);'; $p = 0; [void][W.U]::GetWindowThreadProcessId([W.U]::GetForegroundWindow(), [ref]$p); $p`,
@@ -169,7 +171,7 @@ const checks = {
   },
   "a second start brings the open window forward": async () => {
     const app = await open();
-    system.cover();
+    system.cover(app);
     await until("another window in front", () => !system.inFront(app));
     const again = spawn(system.program, [], { env, stdio: "ignore" });
     const code = await new Promise((done) => again.on("exit", done));
@@ -227,7 +229,7 @@ function lookAndClear(number) {
       const picture = join(shots, `failed-${number}.png`);
       console.log(
         powershell(
-          `Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'l-ai|python|msedgewebview2|notepad' } | Select-Object -First 12 | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" };
+          `Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'l-ai|python|msedgewebview2' } | Select-Object -First 12 | ForEach-Object { ("$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" + " " * 400).Substring(0, 400).Trim() };
           Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -ErrorAction SilentlyContinue | ForEach-Object { "listening: $($_.LocalPort) by $($_.OwningProcess)" };
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing;
           $b = [Windows.Forms.SystemInformation]::VirtualScreen;
@@ -236,7 +238,7 @@ function lookAndClear(number) {
           $p.Save('${picture}')`,
         ),
       );
-      powershell("Stop-Process -Name l-ai, notepad -Force -ErrorAction SilentlyContinue; exit 0");
+      powershell("Stop-Process -Name l-ai -Force -ErrorAction SilentlyContinue; exit 0");
     } else {
       console.log(
         run("sh", "-c", "ps -eo pid,ppid,args | grep -i 'l-ai\\|l_ai' | head -12; pkill -x l-ai; true"),
