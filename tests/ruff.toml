@@ -1,0 +1,4 @@
+extend = "../engine/pyproject.toml"
+
+[lint]
+extend-ignore = ["E501", "S", "ASYNC110"]

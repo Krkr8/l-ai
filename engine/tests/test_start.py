@@ -5,12 +5,15 @@ import os
 import socket
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import httpx2
 import pytest
+
+from l_ai.store import Store
 
 Start = Callable[..., tuple[subprocess.Popen[str], dict[str, Any]]]
 
@@ -83,3 +86,60 @@ def test_a_taken_port_is_not_the_end(start: Start) -> None:
 def test_only_this_user_can_read_the_secret(start: Start, tmp_path: Path) -> None:
     start()
     assert (tmp_path / "data" / "session.key").stat().st_mode & 0o077 == 0
+
+
+def test_a_crash_in_the_middle_of_a_reply_loses_nothing(start: Start, tmp_path: Path) -> None:
+    fakes = Path(__file__).parents[2] / "tests" / "fakes" / "model_server.py"
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        fake_port = free.getsockname()[1]
+    fake = subprocess.Popen([sys.executable, str(fakes), "--port", str(fake_port)])
+    try:
+        data = tmp_path / "data"
+        data.mkdir()
+        store = Store(data)
+        models = [{"name": "slow", "limit": 8000}]
+        address = f"http://127.0.0.1:{fake_port}/v1"
+        store.set(
+            "sources",
+            [{"id": "fake", "kind": "openai", "name": "Fake", "address": address, "models": models}],
+        )
+        store.set("model", "fake/slow")
+        store.close()
+        for _ in range(100):
+            try:
+                httpx2.get(f"{address}/models")
+                break
+            except httpx2.HTTPError:
+                time.sleep(0.05)
+
+        engine, hello = start()
+        with sign_in(hello["ready"]) as page:
+            chat = page.post("/api/chats", json={}).json()["chat"]["id"]
+            page.post(f"/api/chats/{chat}/messages", json={"text": "Hello", "key": "a"}).raise_for_status()
+            shown = ""
+            with page.stream("GET", "/api/events") as events:
+                for line in events.iter_lines():
+                    if line.startswith("data: ") and (event := json.loads(line[6:]))["kind"] == "text":
+                        shown += event["text"]
+                        if len(shown) > 60:
+                            break
+                engine.kill()
+                engine.wait()
+
+        _, hello = start()
+        with sign_in(hello["ready"]) as page:
+            reply = page.get(f"/api/chats/{chat}").json()["messages"][-1]
+            assert reply["state"] == "interrupted"
+            assert shown in reply["parts"][0]["text"]
+            assert not page.get("/api/state").json()["chats"][0]["writing"]
+            page.post(f"/api/messages/{reply['id']}/retry").raise_for_status()
+    finally:
+        fake.kill()
+        fake.wait()
+
+
+def sign_in(ready: str) -> httpx2.Client:
+    address = ready.partition("/login")[0]
+    secret = httpx2.get(ready).headers["set-cookie"].partition(";")[0]
+    return httpx2.Client(base_url=address, headers={"Origin": address, "Cookie": secret})

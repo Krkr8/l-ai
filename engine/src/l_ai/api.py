@@ -1,0 +1,165 @@
+"""What the page can ask the engine for."""
+
+import json
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from starlette.requests import ClientDisconnect, Request
+from starlette.responses import JSONResponse, Response, StreamingResponse
+from starlette.routing import Route
+
+from . import __version__
+from .chats import Chats, NotFound
+from .hub import Hub
+from .replies import Busy, NoModel, Replies
+from .sources import Sources
+from .store import Store
+
+LONGEST = 1_000_000  # letters in one message
+Handler = Callable[[Request], Awaitable[Response]]
+
+
+class Refused(Exception):
+    """A request that can't be carried out. The page has the words for [code]."""
+
+    def __init__(self, code: str, status: int = 400) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
+async def body(request: Request) -> dict[str, Any]:
+    size = 0
+    parts = []
+    async for part in request.stream():
+        size += len(part)
+        if size > 4 * LONGEST + 100_000:
+            raise Refused("too_big", 413)
+        parts.append(part)
+    try:
+        found = json.loads(b"".join(parts) or b"{}")
+    except ValueError as error:
+        raise Refused("not_understood") from error
+    if not isinstance(found, dict):
+        raise Refused("not_understood")
+    return found
+
+
+def words(values: dict[str, Any], name: str, most: int = 200) -> str:
+    """A text that has to be there."""
+    value = values.get(name)
+    if not isinstance(value, str) or not value.strip():
+        raise Refused("not_understood")
+    if len(value) > most:
+        raise Refused("too_long", 413)
+    return value
+
+
+def maybe(values: dict[str, Any], name: str) -> str | None:
+    return words(values, name) if values.get(name) is not None else None
+
+
+class Api:
+    def __init__(self, store: Store, hub: Hub, chats: Chats, replies: Replies, sources: Sources) -> None:
+        self.store = store
+        self.hub = hub
+        self.chats = chats
+        self.replies = replies
+        self.sources = sources
+
+    def routes(self) -> list[Route]:
+        def route(path: str, handler: Handler, method: str = "GET") -> Route:
+            return Route(f"/api{path}", _answers(handler), methods=[method])
+
+        return [
+            route("/state", self.state),
+            route("/events", self.events),
+            route("/chats", self.new_chat, "POST"),
+            route("/chats/{chat}", self.open_chat),
+            route("/chats/{chat}", self.change_chat, "PATCH"),
+            route("/chats/{chat}/messages", self.send, "POST"),
+            route("/chats/{chat}/stop", self.stop, "POST"),
+            route("/messages/{message}/edit", self.edit, "POST"),
+            route("/messages/{message}/retry", self.retry, "POST"),
+            route("/messages/{message}/show", self.show, "POST"),
+        ]
+
+    async def state(self, _: Request) -> Response:
+        return JSONResponse(
+            {
+                "version": __version__,
+                "chats": self.chats.briefs(),
+                "sources": self.sources.all(),
+                "model": self.store.setting("model"),
+                "now": self.hub.now,
+            }
+        )
+
+    async def events(self, request: Request) -> Response:
+        last = request.headers.get("last-event-id") or request.query_params.get("after", "")
+        return StreamingResponse(
+            self.hub.listen(last), media_type="text/event-stream", headers={"Cache-Control": "no-store"}
+        )
+
+    async def new_chat(self, request: Request) -> Response:
+        values = await body(request)
+        chat = self.chats.create(maybe(values, "model"), maybe(values, "project"))
+        return JSONResponse(self.chats.open(chat), 201)
+
+    async def open_chat(self, request: Request) -> Response:
+        return JSONResponse(self.chats.open(request.path_params["chat"]))
+
+    async def change_chat(self, request: Request) -> Response:
+        values = await body(request)
+        chat = request.path_params["chat"]
+        changes: dict[str, Any] = {}
+        if "title" in values:
+            changes |= {"title": words(values, "title"), "titled_by": "person"}
+        if "model" in values:
+            changes["model"] = maybe(values, "model")
+        if not changes:
+            raise Refused("not_understood")
+        self.chats.change(chat, **changes)
+        return JSONResponse({})
+
+    async def send(self, request: Request) -> Response:
+        values = await body(request)
+        message = self.replies.send(request.path_params["chat"], words(values, "text", LONGEST), words(values, "key"))
+        return JSONResponse({"message": message}, 201)
+
+    async def edit(self, request: Request) -> Response:
+        values = await body(request)
+        message = self.replies.edit(request.path_params["message"], words(values, "text", LONGEST))
+        return JSONResponse({"message": message}, 201)
+
+    async def retry(self, request: Request) -> Response:
+        self.replies.retry(request.path_params["message"])
+        return JSONResponse({})
+
+    async def show(self, request: Request) -> Response:
+        self.chats.show(request.path_params["message"])
+        return JSONResponse({})
+
+    async def stop(self, request: Request) -> Response:
+        await self.replies.stop(request.path_params["chat"])
+        return JSONResponse({})
+
+
+def _answers(handler: Handler) -> Handler:
+    """Turns what can go wrong into an answer the page understands."""
+
+    async def answer(request: Request) -> Response:
+        try:
+            return await handler(request)
+        except Refused as refused:
+            return JSONResponse({"problem": refused.code}, refused.status)
+        except NotFound:
+            return JSONResponse({"problem": "gone"}, 404)
+        except Busy:
+            return JSONResponse({"problem": "busy"}, 409)
+        except NoModel:
+            return JSONResponse({"problem": "no_model_chosen"}, 409)
+        except ClientDisconnect:
+            return Response(status_code=499)
+
+    return answer

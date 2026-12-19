@@ -16,15 +16,13 @@ class Visitor:
 
     def __init__(self, page: Path) -> None:
         self.keys = Keys("the-secret")
-        self.app = build(self.keys, 8750, page)
+        self.app = build(self.keys, 8750, page, [])
 
     def ask(self, path: str, method: str = "GET", **headers: str) -> httpx2.Response:
         async def go() -> httpx2.Response:
             transport = httpx2.ASGITransport(app=self.app)
             async with httpx2.AsyncClient(transport=transport, base_url=HERE) as client:
-                return await client.request(
-                    method, path, headers={k.replace("_", "-"): v for k, v in headers.items()}
-                )
+                return await client.request(method, path, headers={k.replace("_", "-"): v for k, v in headers.items()})
 
         return asyncio.run(go())
 

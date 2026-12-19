@@ -55,7 +55,7 @@ class Session:
         self.node = 0
         loop = GLib.MainLoop()
 
-        def added(_c, _s, _p, _i, _n, parameters) -> None:  # noqa: ANN001
+        def added(_c, _s, _p, _i, _n, parameters) -> None:
             self.node = parameters.unpack()[0]
             loop.quit()
 
@@ -83,7 +83,13 @@ class Session:
         codes = [KEYS.get(name) or ord(name) for name in names]
         for down in (True, False):
             for code in codes if down else reversed(codes):
-                self._call("RemoteDesktop", self.remote, ".Session", "NotifyKeyboardKeysym", GLib.Variant("(ub)", (code, down)))
+                self._call(
+                    "RemoteDesktop",
+                    self.remote,
+                    ".Session",
+                    "NotifyKeyboardKeysym",
+                    GLib.Variant("(ub)", (code, down)),
+                )
                 time.sleep(0.02)
 
     def type(self, text: str) -> None:

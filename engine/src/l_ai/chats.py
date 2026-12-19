@@ -1,0 +1,237 @@
+"""Chats, their messages and the versions of those messages."""
+
+import json
+import sqlite3
+import time
+from typing import Any, Literal
+
+from .hub import Hub
+from .store import Store, new_id
+
+Row = sqlite3.Row
+State = Literal["writing", "done", "stopped", "failed", "interrupted"]
+
+# From the first message down, always following the version that is shown.
+PATH = """
+WITH RECURSIVE path (id, depth) AS (
+  SELECT id, 0 FROM messages WHERE chat = ? AND parent IS NULL AND shown = 1
+  UNION ALL
+  SELECT m.id, depth + 1 FROM messages m JOIN path ON m.parent = path.id WHERE m.shown = 1
+)
+"""
+
+
+class NotFound(Exception):
+    pass
+
+
+class Chats:
+    """Changes are written first and told to the pages right after."""
+
+    def __init__(self, store: Store, hub: Hub) -> None:
+        self.store = store
+        self.hub = hub
+
+    def recover(self) -> None:
+        """After a crash: nothing is being written any more, whatever the database says."""
+        self.store.run(
+            "UPDATE messages SET state = 'interrupted', finished_at = ? WHERE state = 'writing'", time.time()
+        )
+
+    # --- chats
+
+    def briefs(self) -> list[dict[str, Any]]:
+        rows = self.store.all(
+            "SELECT * FROM chats WHERE deleted_at IS NULL ORDER BY pinned_at IS NULL, pinned_at, updated_at DESC"
+        )
+        writing = {row["chat"] for row in self.store.all("SELECT chat FROM messages WHERE state = 'writing'")}
+        return [self._brief(row, row["id"] in writing) for row in rows]
+
+    def _brief(self, row: Row, writing: bool) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "title": row["title"],
+            "project": row["project"],
+            "model": row["model"],
+            "pinned": row["pinned_at"] is not None,
+            "updated": row["updated_at"],
+            "writing": writing,
+        }
+
+    def row(self, chat: str) -> Row:
+        row = self.store.one("SELECT * FROM chats WHERE id = ? AND deleted_at IS NULL", chat)
+        if row is None:
+            raise NotFound(chat)
+        return row
+
+    def brief(self, chat: str) -> dict[str, Any]:
+        writing = self.store.one("SELECT 1 FROM messages WHERE chat = ? AND state = 'writing'", chat)
+        return self._brief(self.row(chat), writing is not None)
+
+    def tell_chat(self, chat: str) -> None:
+        self.hub.tell("chat", chat=self.brief(chat))
+
+    def create(self, model: str | None = None, project: str | None = None) -> str:
+        chat, now = new_id(), time.time()
+        self.store.run(
+            "INSERT INTO chats (id, model, project, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            chat, model, project, now, now,
+        )  # fmt: skip
+        self.tell_chat(chat)
+        return chat
+
+    def change(self, chat: str, **values: Any) -> None:
+        self.row(chat)
+        allowed = {"title", "titled_by", "project", "model", "pinned_at"}
+        assert values.keys() <= allowed, values
+        names = ", ".join(f"{name} = ?" for name in values)
+        self.store.run(f"UPDATE chats SET {names} WHERE id = ?", *values.values(), chat)
+        self.tell_chat(chat)
+
+    def open(self, chat: str) -> dict[str, Any]:
+        """Everything a page needs to show a chat, and the number of the last event that is part of it."""
+        return {"chat": self.brief(chat), "messages": self.path(chat), "now": self.hub.now}
+
+    # --- messages
+
+    def path(self, chat: str) -> list[dict[str, Any]]:
+        """The messages that are shown, in order, each with its parts and its versions."""
+        rows = self.store.all(PATH + "SELECT messages.* FROM path JOIN messages USING (id) ORDER BY depth", chat)
+        parts: dict[str, list[dict[str, Any]]] = {}
+        for part in self.store.all(
+            PATH + "SELECT parts.* FROM path JOIN parts ON parts.message = path.id ORDER BY parts.position",
+            chat,
+        ):
+            parts.setdefault(part["message"], []).append(_part(part))
+        versions: dict[str | None, list[str]] = {}
+        for row in self.store.all("SELECT id, parent FROM messages WHERE chat = ? ORDER BY created_at, rowid", chat):
+            versions.setdefault(row["parent"], []).append(row["id"])
+        return [_message(row, parts.get(row["id"], []), versions[row["parent"]]) for row in rows]
+
+    def message(self, message: str) -> dict[str, Any]:
+        row = self.message_row(message)
+        parts = self.store.all("SELECT * FROM parts WHERE message = ? ORDER BY position", message)
+        versions = self.store.all(
+            "SELECT id FROM messages WHERE chat = ? AND parent IS ? ORDER BY created_at, rowid",
+            row["chat"], row["parent"],
+        )  # fmt: skip
+        return _message(row, [_part(part) for part in parts], [version["id"] for version in versions])
+
+    def message_row(self, message: str) -> Row:
+        row = self.store.one(
+            "SELECT messages.* FROM messages JOIN chats ON chats.id = chat WHERE messages.id = ? "
+            "AND deleted_at IS NULL",
+            message,
+        )
+        if row is None:
+            raise NotFound(message)
+        return row
+
+    def tell_message(self, message: str) -> None:
+        found = self.message(message)
+        self.hub.tell("message", chat=found["chat"], message=found)
+
+    def last_shown(self, chat: str) -> str | None:
+        row = self.store.one(PATH + "SELECT id FROM path ORDER BY depth DESC LIMIT 1", chat)
+        return row["id"] if row else None
+
+    def add(
+        self,
+        chat: str,
+        parent: str | None,
+        role: Literal["person", "assistant"],
+        state: State,
+        parts: list[tuple[str, str, Any]] | None = None,
+        model: str | None = None,
+        sent_key: str | None = None,
+    ) -> str:
+        """Adds a message as the shown version below [parent]. [parts] are (kind, text, data)."""
+        message, now = new_id(), time.time()
+        with self.store.together():
+            self.store.run("UPDATE messages SET shown = 0 WHERE chat = ? AND parent IS ?", chat, parent)
+            self.store.run(
+                "INSERT INTO messages (id, chat, parent, role, state, model, sent_key, created_at, finished_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                message, chat, parent, role, state, model, sent_key, now, None if state == "writing" else now,
+            )  # fmt: skip
+            for position, (kind, text, data) in enumerate(parts or []):
+                self._insert_part(message, position, kind, text, data)
+            self.store.run("UPDATE chats SET updated_at = ? WHERE id = ?", now, chat)
+        return message
+
+    def _insert_part(self, message: str, position: int, kind: str, text: str, data: Any) -> int:
+        row = self.store.run(
+            "INSERT INTO parts (message, position, kind, text, data) VALUES (?, ?, ?, ?, ?)",
+            message, position, kind, text, None if data is None else json.dumps(data),
+        )  # fmt: skip
+        assert row.lastrowid is not None
+        return row.lastrowid
+
+    def show(self, message: str) -> None:
+        """Goes to another version. What was said after it comes back along with it."""
+        row = self.message_row(message)
+        with self.store.together():
+            self.store.run("UPDATE messages SET shown = 0 WHERE chat = ? AND parent IS ?", row["chat"], row["parent"])
+            self.store.run("UPDATE messages SET shown = 1 WHERE id = ?", message)
+        self.tell_path(row["chat"])
+
+    def tell_path(self, chat: str) -> None:
+        """For changes of more than one message: the page gets the whole conversation again."""
+        self.hub.tell("path", chat=chat, messages=self.path(chat))
+
+    # --- what is being written
+
+    def new_part(self, chat: str, message: str, kind: str, text: str = "", data: Any = None) -> int:
+        row = self.store.one("SELECT count(*) AS count FROM parts WHERE message = ?", message)
+        assert row is not None
+        part = self._insert_part(message, row["count"], kind, text, data)
+        self.hub.tell("part", chat=chat, message=message, part=self._read_part(part))
+        return part
+
+    def _read_part(self, part: int) -> dict[str, Any]:
+        row = self.store.one("SELECT * FROM parts WHERE id = ?", part)
+        assert row is not None
+        return _part(row)
+
+    def write(self, chat: str, message: str, part: int, text: str) -> None:
+        self.store.run("UPDATE parts SET text = text || ? WHERE id = ?", text, part)
+        self.hub.tell("text", chat=chat, message=message, part=part, text=text)
+
+    def set_part(self, chat: str, message: str, part: int, data: Any) -> None:
+        self.store.run("UPDATE parts SET data = ? WHERE id = ?", json.dumps(data), part)
+        self.hub.tell("part", chat=chat, message=message, part=self._read_part(part))
+
+    def finish(self, chat: str, message: str, state: State, problem: Any = None) -> None:
+        now = time.time()
+        with self.store.together():
+            self.store.run(
+                "UPDATE messages SET state = ?, problem = ?, finished_at = ? WHERE id = ?",
+                state, None if problem is None else json.dumps(problem), now, message,
+            )  # fmt: skip
+            self.store.run("UPDATE chats SET updated_at = ? WHERE id = ?", now, chat)
+        self.tell_message(message)
+        self.tell_chat(chat)
+
+
+def _part(row: Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "kind": row["kind"],
+        "text": row["text"],
+        "data": json.loads(row["data"]) if row["data"] else None,
+    }
+
+
+def _message(row: Row, parts: list[dict[str, Any]], versions: list[str]) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "chat": row["chat"],
+        "parent": row["parent"],
+        "role": row["role"],
+        "state": row["state"],
+        "problem": json.loads(row["problem"]) if row["problem"] else None,
+        "model": row["model"],
+        "created": row["created_at"],
+        "parts": parts,
+        "versions": versions,
+    }

@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import secrets
+import socket
 import sys
 import threading
 import webbrowser
@@ -21,9 +22,11 @@ from typing import Any
 import uvicorn
 
 from . import __version__, places
+from .engine import Engine
 from .guard import Keys
 from .lock import AlreadyRunning, lock
-from .server import DEFAULT_PORT, build, listen
+from .server import DEFAULT_PORT, listen
+from .store import MadeByNewerVersion
 
 log = logging.getLogger("l_ai")
 
@@ -48,9 +51,7 @@ def secret_of(folder: Path) -> str:
     return made
 
 
-def listen_to_shell(
-    loop: asyncio.AbstractEventLoop, server: uvicorn.Server, keys: Keys, address: str
-) -> None:
+def listen_to_shell(loop: asyncio.AbstractEventLoop, server: uvicorn.Server, keys: Keys, address: str) -> None:
     """Follows the shell's wishes until it is gone."""
 
     def give_ticket(to: object) -> None:
@@ -70,21 +71,35 @@ def listen_to_shell(
     ending.start()
 
 
+class Server(uvicorn.Server):
+    """Ends the replies and the event streams first. The server would wait for them forever."""
+
+    def __init__(self, config: uvicorn.Config, engine: Engine) -> None:
+        super().__init__(config)
+        self.engine = engine
+
+    async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+        await self.engine.end()
+        await super().shutdown(sockets)
+
+
 async def run(options: argparse.Namespace, folder: Path) -> None:
+    engine = Engine(folder)
     sock = listen(options.port)
     port = sock.getsockname()[1]
     address = f"http://127.0.0.1:{port}"
     keys = Keys(secret_of(folder))
-    server = uvicorn.Server(
+    server = Server(
         uvicorn.Config(
-            build(keys, port, places.page_folder()),
+            engine.app(keys, port, places.page_folder()),
             log_config=None,
             access_log=False,
             server_header=False,
             proxy_headers=False,
             lifespan="on",
             timeout_graceful_shutdown=2,
-        )
+        ),
+        engine,
     )
     ready = f"{address}/login?ticket={keys.ticket()}"
     log.info("L-Ai %s listens on port %s", __version__, port)
@@ -96,7 +111,10 @@ async def run(options: argparse.Namespace, folder: Path) -> None:
         print(f"L-Ai is running. Open {ready}", flush=True)
         if options.open:
             webbrowser.open(ready)
-    await server.serve([sock])
+    try:
+        await server.serve([sock])
+    finally:
+        engine.close()
 
 
 def main() -> int:
@@ -121,15 +139,21 @@ def main() -> int:
         return 3
     (folder / "logs").mkdir(exist_ok=True)
     handlers: list[logging.Handler] = [
-        RotatingFileHandler(
-            folder / "logs" / "engine.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8"
-        )
+        RotatingFileHandler(folder / "logs" / "engine.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
     ]
     if not options.shell:
         handlers.append(logging.StreamHandler())
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=handlers)
     with held:
-        asyncio.run(run(options, folder))
+        try:
+            asyncio.run(run(options, folder))
+        except MadeByNewerVersion as error:
+            log.error("%s", error)
+            if options.shell:
+                tell(failed="newer-data")
+            else:
+                print("A newer L-Ai used this data. Install the newest version.", file=sys.stderr)
+            return 4
     log.info("L-Ai ended")
     return 0
 

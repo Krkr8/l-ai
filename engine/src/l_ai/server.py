@@ -41,16 +41,12 @@ def listen(port: int) -> socket.socket:
     raise AssertionError("unreachable")
 
 
-def build(keys: Keys, port: int, page: Path) -> ASGIApp:
+def build(keys: Keys, port: int, page: Path, routes: list[Route]) -> ASGIApp:
     async def login(request: Request) -> Response:
         if not keys.redeem(request.query_params.get("ticket", "")):
-            return PlainTextResponse(
-                "This link was already used. Open L-Ai from its window or its tray icon.", 403
-            )
+            return PlainTextResponse("This link was already used. Open L-Ai from its window or its tray icon.", 403)
         response = RedirectResponse("/", 303)
-        response.set_cookie(
-            f"l-ai-{port}", keys.secret, max_age=YEAR, path="/", httponly=True, samesite="strict"
-        )
+        response.set_cookie(f"l-ai-{port}", keys.secret, max_age=YEAR, path="/", httponly=True, samesite="strict")
         return response
 
     async def about(_: Request) -> Response:
@@ -60,6 +56,7 @@ def build(keys: Keys, port: int, page: Path) -> ASGIApp:
         routes=[
             Route("/login", login),
             Route("/api/about", about),
+            *routes,
             Mount("/", StaticFiles(directory=page, html=True)),
         ],
         middleware=[Middleware(Guard, keys=keys, port=port, open_paths=frozenset({"/login"}))],
