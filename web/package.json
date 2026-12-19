@@ -10,10 +10,19 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "highlight.js": "11.13.0",
+    "katex": "0.19.1",
+    "lucide-react": "1.94.0",
+    "marked": "18.4.2",
+    "radix-ui": "1.9.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "remend": "1.5.2"
   },
   "devDependencies": {
+    "@fontsource-variable/estedad": "5.3.1",
+    "@fontsource/commit-mono": "5.3.1",
+    "@testing-library/react": "16.3.3",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
