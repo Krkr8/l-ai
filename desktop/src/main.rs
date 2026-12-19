@@ -4,13 +4,19 @@
 mod engine;
 
 use engine::{Engine, Event};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 use tauri::{
     AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder,
     webview::{NewWindowResponse, PageLoadEvent},
 };
 
 const MAIN: &str = "main";
+
+/// Whether to open again after ending, as the version that is installed by then.
+static RESTART: AtomicBool = AtomicBool::new(false);
 
 /// Where the engine answers right now. The window may not show anything else.
 type Home = Arc<Mutex<Option<Url>>>;
@@ -20,7 +26,9 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             // A newer version was installed while this one kept running: make room for it.
             if engine::installed_version(app).is_some_and(|found| found != env!("CARGO_PKG_VERSION")) {
-                app.restart();
+                RESTART.store(true, Ordering::SeqCst);
+                app.exit(0);
+                return;
             }
             bring_forward(app);
         }))
@@ -35,6 +43,13 @@ fn main() {
     app.run(|app, event| {
         if let RunEvent::Exit = event {
             app.state::<Engine>().end();
+            if RESTART.load(Ordering::SeqCst) {
+                // In this order: the new one would otherwise find us still here, and end itself.
+                tauri_plugin_single_instance::destroy(app);
+                if let Ok(program) = tauri::process::current_binary(&app.env()) {
+                    let _ = std::process::Command::new(program).spawn();
+                }
+            }
         }
     });
 }

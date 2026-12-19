@@ -61,6 +61,7 @@ const system = windows
         ) === String(app.pid),
     }
   : {
+      covers: [],
       program: second || first.endsWith(".deb") ? "/usr/bin/l-ai" : first,
       folder: "/usr/lib/L-Ai",
       install: (file) => first.endsWith(".deb") && run("dpkg", "-i", file),
@@ -68,9 +69,11 @@ const system = windows
       close: () => run("wmctrl", "-F", "-c", "L-Ai"),
       hasWindow: () => run("wmctrl", "-l").includes("L-Ai"),
       cover: () => {
-        spawn("xterm", ["-T", "cover"], { detached: true, stdio: "ignore", env }).unref();
+        system.covers.push(spawn("xterm", ["-T", "cover"], { stdio: "ignore", env }));
       },
-      uncover: () => run("wmctrl", "-F", "-c", "cover"),
+      uncover: () => {
+        for (const cover of system.covers.splice(0)) cover.kill();
+      },
       inFront: () => run("xdotool", "getactivewindow", "getwindowname") === "L-Ai",
     };
 
