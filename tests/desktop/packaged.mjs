@@ -14,6 +14,7 @@ const windows = process.platform === "win32";
 const [first, second] = process.argv.slice(2).map((path) => resolve(path));
 const shots = resolve("test-results");
 mkdirSync(shots, { recursive: true });
+const VERSION = /L-Ai \d+\.\d+\.\d+/; // it stands in Settings
 const data = mkdtempSync(join(tmpdir(), "l-ai-data-"));
 const env = { ...process.env, L_AI_DATA: data };
 const run = (program, ...rest) =>
@@ -104,7 +105,10 @@ async function read(name) {
         .find((found) => found.url().startsWith("http://127.0.0.1")),
     );
     await page.getByRole("heading", { name: "L-Ai" }).waitFor();
-    await page.getByText("Version").waitFor();
+    await page.getByLabel("Message", { exact: true }).waitFor();
+    await page.screenshot({ path: join(shots, `${name}-start.png`) });
+    await page.evaluate(() => (location.hash = "#/settings"));
+    await page.getByText(VERSION).waitFor();
     const text = await page.locator("body").innerText();
     await page.screenshot({ path: join(shots, `${name}.png`) });
     const ended = new Promise((done) => app.on("exit", done));
@@ -134,10 +138,10 @@ async function read(name) {
     const here = `/session/${session.sessionId}`;
     const text = await until("the page", async () => {
       const found = await ask("POST", `${here}/execute/sync`, {
-        script: "return document.body.innerText",
+        script: "location.hash = '#/settings'; return document.body.innerText",
         args: [],
       });
-      return typeof found === "string" && found.includes("Version") && found;
+      return typeof found === "string" && VERSION.test(found) && found;
     });
     writeFileSync(join(shots, `${name}.png`), Buffer.from(await ask("GET", `${here}/screenshot`), "base64"));
     await ask("DELETE", here);
@@ -154,7 +158,7 @@ const checks = {
   },
   "opens and shows the page": async () => {
     const text = await read("page");
-    assert.match(text, /Version/);
+    assert.match(text, VERSION);
     await gone();
   },
   "a second start brings the open window forward": async () => {
@@ -199,7 +203,7 @@ const checks = {
     await gone();
     const after = await read("after-update");
     assert.notEqual(before, after);
-    console.log(`     ${before.match(/Version \S+/)} became ${after.match(/Version \S+/)}`);
+    console.log(`     ${before.match(VERSION)[0]} became ${after.match(VERSION)[0]}`);
   },
   "uninstalls and keeps the person's data": async () => {
     if (first.endsWith(".AppImage")) return "skipped: an AppImage is one file";

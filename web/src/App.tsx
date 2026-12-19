@@ -1,19 +1,215 @@
-import { useEffect, useState } from "react";
-
-type About = { version: string; port: number };
+import { ChevronDown, Menu, SquarePen } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Palette } from "./palette/Palette";
+import { Mark } from "./pieces/Mark";
+import { SettingsPage } from "./settings/SettingsPage";
+import { ChatMenu, goTo, Name, Sidebar, titleOf } from "./side/Sidebar";
+import * as actions from "./state/actions";
+import { drawer, finding, notice, renaming } from "./state/page";
+import { route } from "./state/route";
+import { useKnown } from "./state/store";
+import { Box } from "./talk/Box";
+import { Conversation, type Handle } from "./talk/Conversation";
+import { Announce, IconButton } from "./talk/Message";
+import { t } from "./words";
 
 export function App() {
-  const [about, setAbout] = useState<About>();
+  const here = route.use();
+  const settings = useKnown((known) => known.settings);
+  const loaded = useKnown((known) => known.loaded);
   useEffect(() => {
-    fetch("/api/about")
-      .then((answer) => answer.json())
-      .then(setAbout);
-  }, []);
+    const { dataset } = document.documentElement;
+    if (!loaded) return; // the engine has sent the page in the right colours already
+    dataset.style = settings.style;
+    dataset.mode = settings.mode;
+  }, [settings, loaded]);
+  useKeys();
   return (
-    <main>
-      <img src="/icon.svg" alt="" width="72" height="72" />
-      <h1>L-Ai</h1>
-      {about && <p>Version {about.version} is running on this computer.</p>}
+    <div className="app">
+      <button type="button" className="skip" onClick={skip}>
+        {t("app.skip")}
+      </button>
+      <Sidebar />
+      {here.at === "settings" ? (
+        <main className="talk">
+          <Top />
+          <SettingsPage />
+        </main>
+      ) : (
+        <Talk chat={here.chat} />
+      )}
+      <Palette />
+      <Notice />
+    </div>
+  );
+}
+
+function skip() {
+  document.querySelector<HTMLElement>(".box textarea, .settings input")?.focus();
+}
+
+function useKeys() {
+  useEffect(() => {
+    const pressed = (event: KeyboardEvent) => {
+      const control = event.ctrlKey || event.metaKey;
+      // `code` is the place of the key, so this works with Arabic letters on the keyboard too.
+      if (control && !event.shiftKey && !event.altKey && event.code === "KeyK") {
+        event.preventDefault();
+        finding.set(!finding.get());
+      } else if (control && event.shiftKey && event.code === "KeyO") {
+        event.preventDefault();
+        finding.set(false);
+        goTo(null);
+      } else if (event.key === "Escape" && !event.defaultPrevented) {
+        const here = route.get();
+        if (document.querySelector("[role=dialog], [role=menu]")) return;
+        if (drawer.get()) drawer.set(false);
+        else if (here.at === "chat" && here.chat) void actions.stop(here.chat).catch(() => {});
+      }
+    };
+    addEventListener("keydown", pressed);
+    return () => removeEventListener("keydown", pressed);
+  }, []);
+}
+
+function Top({ chat }: { chat?: string | null }) {
+  const found = useKnown((known) => known.chats.find((one) => one.id === chat));
+  const [menu, setMenu] = useState(false);
+  const name = renaming.use();
+  return (
+    <header className="top">
+      <button
+        type="button"
+        className="icon narrow"
+        onClick={() => drawer.set(true)}
+        aria-label={t("side.open")}
+      >
+        <Menu size={20} />
+      </button>
+      {found &&
+        (name === found.id && !drawer.get() ? (
+          <Name chat={found} />
+        ) : (
+          <ChatMenu chat={found} open={menu} setOpen={setMenu}>
+            <button type="button" className="title">
+              <span className="one" dir="auto">
+                {titleOf(found)}
+              </span>
+              <ChevronDown size={15} />
+            </button>
+          </ChatMenu>
+        ))}
+      <span className="space" />
+      <div className="narrow">
+        <IconButton label={t("side.new")} onClick={() => goTo(null)}>
+          <SquarePen size={19} />
+        </IconButton>
+      </div>
+    </header>
+  );
+}
+
+function Talk({ chat }: { chat: string | null }) {
+  const handle = useRef<Handle>(null);
+  const writing = useKnown((known) => known.chats.find((one) => one.id === chat)?.writing ?? false);
+  const name = useKnown((known) => known.settings.name);
+  const bottom = useTravel(chat === null);
+  return (
+    <main className="talk" data-start={chat === null || undefined} id="talk">
+      <Top chat={chat} />
+      {chat ? (
+        <div className="stage">
+          <Conversation key={chat} chat={chat} handle={handle} />
+        </div>
+      ) : (
+        <div className="start">
+          <Mark size={52} />
+          <h1>{t("chat.start")}</h1>
+        </div>
+      )}
+      <div className="bottom" ref={bottom}>
+        <Connection />
+        <Box
+          chat={chat}
+          writing={writing}
+          sent={(to) => {
+            if (chat) handle.current?.toEnd();
+            else goTo(to);
+          }}
+        />
+      </div>
+      <Announce writing={writing} name={name} />
     </main>
+  );
+}
+
+/** When a chat begins, the message box travels from the middle to its place at the bottom. */
+function useTravel(start: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  const top = useRef<number>(undefined);
+  const was = useRef(start);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const now = element.getBoundingClientRect().top;
+    const before = top.current;
+    if (
+      was.current &&
+      !start &&
+      before !== undefined &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      element.animate([{ transform: `translateY(${before - now}px)` }, { transform: "none" }], {
+        duration: 250,
+        easing: "cubic-bezier(.2, .8, .2, 1)",
+      });
+    was.current = start;
+    // Where it is when something happens next: read before React changes the page.
+    const watcher = new ResizeObserver(() => {
+      top.current = element.getBoundingClientRect().top;
+    });
+    watcher.observe(element);
+    watcher.observe(document.documentElement);
+    return () => watcher.disconnect();
+  }, [start]);
+  return box;
+}
+
+function Connection() {
+  const connected = useKnown((known) => known.connected);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (connected) return setLate(false);
+    const timer = setTimeout(() => setLate(true), 1500);
+    return () => clearTimeout(timer);
+  }, [connected]);
+  return (
+    <div className="connection" role="status">
+      {late && <p>{t("app.reconnecting")}</p>}
+    </div>
+  );
+}
+
+function Notice() {
+  const now = notice.use();
+  return (
+    <div className="notices" role="status">
+      {now && (
+        <div className="notice">
+          <span>{now.text}</span>
+          {now.undo && (
+            <button
+              type="button"
+              onClick={() => {
+                notice.set(null);
+                now.undo?.();
+              }}
+            >
+              {t("chat.undo")}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

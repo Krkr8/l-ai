@@ -1,0 +1,197 @@
+// Live replies, seen in a real page.
+import assert from "node:assert/strict";
+import { request } from "node:http";
+import { describe, it, test } from "node:test";
+import { shots, until, world } from "./world.mjs";
+
+const text = (page) => page.locator(".reply").last().innerText();
+
+describe("live replies", { concurrency: process.env.CI ? 2 : 4 }, () => {
+  it("go on while the page is closed, and look the same on two pages", async (t) => {
+    const w = await world(t, { model: "slow" });
+    await w.say("Tell me something long");
+    await until(async () => (await text(w.page)).length > 60, "the beginning of the reply");
+    const other = await w.open(`/${new URL(w.page.url()).hash}`);
+    const early = await text(w.page);
+    const address = w.page.url();
+    await w.page.close();
+    await new Promise((done) => setTimeout(done, 1200));
+    const again = await w.context.newPage();
+    await again.goto(address);
+    await again.locator(".reply").waitFor();
+    const reopened = await text(again);
+    assert.ok(reopened.length > early.length, "the reply went on without the page");
+    assert.ok(reopened.startsWith(early.slice(0, 50)));
+    assert.equal(await again.locator(".reply[data-arriving]").count(), 1, "it is still being written");
+    await again.screenshot({ path: `${shots}/m1-reopened.png` });
+    await w.finished(again);
+    await w.finished(other);
+    const [one, two] = await Promise.all([
+      again.locator(".column").innerHTML(),
+      other.locator(".column").innerHTML(),
+    ]);
+    const plain = (html) =>
+      html.replaceAll(/ (class="word"|tabindex="-?\d+")/g, "").replaceAll(/<\/?span>/g, "");
+    assert.equal(plain(one), plain(two));
+    assert.match(await text(again), /And a last sentence to end with\./);
+    assert.equal((await w.log()).length, 1, "the model was asked once");
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("end at the model when they are stopped", async (t) => {
+    const w = await world(t, { model: "steady" });
+    await w.say("Tell me something long");
+    await until(async () => (await text(w.page)).length > 40, "the beginning of the reply");
+    await w.page.getByRole("button", { name: "Stop", exact: true }).click();
+    await w.page.getByText("Stopped.").waitFor();
+    const entry = await until(
+      async () => (await w.log()).find((one) => one.left_early),
+      "the model to be left",
+    );
+    await new Promise((done) => setTimeout(done, 400));
+    const later = (await w.log())[0];
+    assert.equal(later.pieces, entry.pieces, "the model writes nothing more");
+    await w.page.screenshot({ path: `${shots}/m1-stopped.png` });
+  });
+
+  it("keep everything that was shown when the engine is killed", async (t) => {
+    const w = await world(t, { model: "slow" });
+    await w.say("Tell me something long");
+    await until(async () => (await text(w.page)).length > 80, "the beginning of the reply");
+    const seen = await w.page.locator(".reply .markdown").innerText();
+    await w.engine.end("SIGKILL");
+    await w.page.getByText("Connecting to L-Ai again…").waitFor();
+    await w.engine.start();
+    await w.page.getByText("L-Ai was closed while this was being written.").waitFor();
+    const after = await w.page.locator(".reply .markdown").innerText();
+    const same = (one) => one.replaceAll(/\s+/g, " ").trim();
+    assert.ok(same(after).startsWith(same(seen)), `${seen}\n---\n${after}`);
+    await w.page.getByText("Connecting to L-Ai again…").waitFor({ state: "detached" });
+    await w.page.screenshot({ path: `${shots}/m1-after-kill.png` });
+    await w.page.getByRole("button", { name: "Try again" }).click();
+    await w.page.getByText("2/2").waitFor();
+    await w.finished();
+  });
+
+  it("have versions to go between", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    await w.say("The first question");
+    await w.finished();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByLabel("Edit your message").fill("A better question");
+    await page.keyboard.press("Enter");
+    await page.getByText("You said: A better question").waitFor();
+    await w.finished();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.locator(".reply .versions").getByText("2/2").waitFor();
+    await page.locator(".said").hover();
+    await page.screenshot({ path: `${shots}/m1-versions.png` });
+    await page.locator(".said").getByRole("button", { name: "Earlier version" }).click();
+    await page.getByText("You said: The first question").waitFor();
+    await page.locator(".said").getByRole("button", { name: "Later version" }).click();
+    await page.getByText("You said: A better question").waitFor();
+    assert.equal(await page.locator(".reply .versions").innerText(), "2/2");
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("stay sensible in a chat far longer than the model's limit", async (t) => {
+    const w = await world(t, { model: "small" });
+    const filler = "Some more words about the garden and the weather, to fill the space. ".repeat(30);
+    for (let number = 1; number <= 12; number++) {
+      await w.say(`Remember secret-${number}. ${filler}`);
+      await w.page
+        .locator(".said")
+        .nth(number - 1)
+        .waitFor();
+      await w.finished();
+    }
+    await w.say("Which secrets do you know?");
+    await w.page.locator(".said").nth(12).waitFor();
+    await w.finished();
+    const answer = await text(w.page);
+    for (let number = 1; number <= 12; number++) assert.ok(answer.includes(`secret-${number}`), answer);
+    const notes = w.page.getByText(/Summed up the older part/);
+    assert.ok((await notes.count()) > 0, "the page says that it was summed up");
+    assert.equal(await w.page.locator(".said").count(), 13, "the chat itself is complete");
+    await notes.last().scrollIntoViewIfNeeded();
+    await w.page.screenshot({ path: `${shots}/m1-summed-up.png` });
+  });
+
+  it("say what went wrong", async (t) => {
+    const said = {
+      "wrong-key": /didn't accept the key/,
+      "no-credit": /no credit left/,
+      "rate-limit": /Try again in 7 seconds/,
+      overloaded: /overloaded right now/,
+      "cut-off": /connection broke/,
+      "error-inside": /went wrong|ran out of memory/,
+      "broken-json": /can't be read/,
+      empty: /can't be read/,
+      "too-short": /too long for this model/,
+    };
+    await Promise.all(
+      Object.entries(said).map(async ([model, words]) => {
+        const w = await world(t, { model });
+        await w.say("Hello");
+        await w.page.locator(".trouble, .aside").getByText(words).first().waitFor();
+        await w.page.screenshot({ path: `${shots}/problem-${model}.png` });
+      }),
+    );
+  });
+});
+
+test("requests that don't come from the page are refused", async (t) => {
+  const w = await world(t, { model: "echo" });
+  const { port } = w.engine;
+  const cookies = await w.context.cookies();
+  const own = {
+    Host: `127.0.0.1:${port}`,
+    Cookie: cookies.map(({ name, value }) => `${name}=${value}`).join("; "),
+  };
+  const ask = (headers, method = "GET", path = "/api/state") =>
+    new Promise((done, failed) => {
+      const sent = request(
+        { host: "127.0.0.1", port, path, method, headers: { ...own, ...headers } },
+        (answer) => {
+          answer.resume();
+          done(answer.statusCode);
+        },
+      );
+      sent.on("error", failed);
+      sent.end(method === "POST" ? "{}" : undefined);
+    });
+  assert.equal(await ask({}), 200);
+  assert.equal(await ask({ Cookie: "" }), 403);
+  assert.equal(await ask({ Cookie: own.Cookie.replace(/=.*/, "=guess") }), 403);
+  assert.equal(await ask({ Host: "localhost" }), 403);
+  assert.equal(await ask({ Host: `evil.example:${port}` }), 403);
+  assert.equal(await ask({ Origin: "http://evil.example" }), 403);
+  assert.equal(await ask({}, "POST", "/api/chats"), 403, "a change without an origin");
+  assert.equal(await ask({ Origin: `http://127.0.0.1:${port}` }, "POST", "/api/chats"), 201);
+
+  // The same from a real page of somebody else, in a browser that has the cookie.
+  const { createServer } = await import("node:http");
+  const evil = createServer((_, answer) =>
+    answer.setHeader("content-type", "text/html").end("<p>Another page"),
+  );
+  await new Promise((done) => evil.listen(0, "127.0.0.1", done));
+  t.after(() => evil.close());
+  const page = await w.context.newPage();
+  await page.goto(`http://127.0.0.1:${evil.address().port}/`);
+  const statuses = [];
+  page.on("response", (answer) => answer.url().includes(`:${port}/`) && statuses.push(answer.status()));
+  await page.evaluate(async (address) => {
+    for (const method of ["GET", "POST"])
+      await fetch(`${address}/api/chats`, { method, mode: "no-cors", credentials: "include" }).catch(
+        () => {},
+      );
+    const frame = document.createElement("iframe");
+    frame.src = `${address}/`;
+    document.body.append(frame);
+    await new Promise((done) => setTimeout(done, 500));
+  }, w.engine.address);
+  assert.ok(statuses.length > 0 && statuses.every((status) => status === 403), String(statuses));
+  const { chats } = await (await w.page.request.get(`${w.engine.address}/api/state`)).json();
+  assert.equal(chats.length, 1, "only the chat that the own page made");
+});

@@ -1,0 +1,54 @@
+"""Fills a new data folder for the page tests. Everything in it is invented."""
+
+import json
+import sys
+import time
+from pathlib import Path
+
+from l_ai.chats import Chats
+from l_ai.hub import Hub
+from l_ai.store import Store
+
+KINDS = ["echo", "slow", "steady", "fast", "bursts", "rich", "thinking", "waits", "tools", "broken-json", "cut-off",
+         "error-inside", "too-short", "empty", "wrong-key", "no-credit", "rate-limit", "overloaded"]  # fmt: skip
+QUESTIONS = ["What should I plant on a shady balcony?", "Can you explain how tides work?", "كيف أتعلم الطبخ بسرعة؟",
+             "Write a short note to thank a neighbour.", "Which of these two routes is shorter?"]  # fmt: skip
+ANSWERS = [
+    "Ferns, hostas and ivy do well without much sun.\n\n- **Ferns** like it moist\n- **Ivy** forgives almost "
+    "everything\n\nWater them in the morning, and feed them once a month.",
+    "The Moon pulls on the oceans, and the Earth turns below the bulge.\n\n1. High tide faces the Moon\n2. Another "
+    "one is on the far side\n\n```python\nfor hour in range(0, 24, 6):\n    print(hour, 'high' if hour % 12 else 'low')\n```",
+    "ابدأ بثلاث وصفات بسيطة وكررها حتى تتقنها.\n\nثم أضف وصفة جديدة كل أسبوع.",
+    "| Route | Length | Time |\n|---|---|---|\n| Along the river | 4 km | 50 min |\n| Over the hill | 3 km | 55 min |",
+]
+TITLES = ["Plants for a shady balcony", "How tides work", "تعلم الطبخ", "A note for the neighbour", "Two routes",
+          "Packing for a weekend", "Names for a sailing boat", "Why bread rises", "Learning the guitar"]  # fmt: skip
+
+
+def main() -> None:
+    folder, address, plan = Path(sys.argv[1]), sys.argv[2], json.loads(sys.argv[3])
+    folder.mkdir(parents=True, exist_ok=True)
+    store = Store(folder)
+    chats = Chats(store, Hub())
+    models = [{"name": name, "limit": 32_000} for name in KINDS] + [{"name": "small", "limit": 4096}]
+    store.set("sources", [{"id": "test", "kind": "openai", "name": "Test", "address": f"{address}/v1", "models": models}])
+    if plan.get("model"):
+        store.set("model", f"test/{plan['model']}")
+    for name, value in plan.get("settings", {}).items():
+        store.set(name, value)
+    with store.together():
+        for number, count in enumerate(plan.get("chats", [])):
+            chat = chats.create(f"test/{plan['model']}")
+            parent = None
+            for index in range(count):
+                person = index % 2 == 0
+                text = (QUESTIONS if person else ANSWERS)[(index // 2 + number) % (5 if person else 4)]
+                if person:
+                    text = f"{text} ({index // 2 + 1})"
+                parent = chats.add(chat, parent, "person" if person else "assistant", "done", [("text", text, None)])
+            when = time.time() - (len(plan["chats"]) - number) * 3600
+            store.run("UPDATE chats SET title = ?, updated_at = ? WHERE id = ?", TITLES[number % 9], when, chat)
+    store.close()
+
+
+main()

@@ -9,6 +9,7 @@ from typing import Any
 from .chats import Chats
 from .context import Memory, Said, tokens, with_summary
 from .models import Ended, Model, ModelProblem, Request, Text, Thought, ToolCall, Turn
+from .settings import Settings
 
 log = logging.getLogger(__name__)
 
@@ -79,14 +80,27 @@ class Writer:
 
 
 class Replies:
-    def __init__(self, chats: Chats, memory: Memory, find_model: Callable[[str | None], Model]) -> None:
+    def __init__(
+        self, chats: Chats, memory: Memory, settings: Settings, find_model: Callable[[str | None], Model]
+    ) -> None:
         self.chats = chats
         self.memory = memory
+        self.settings = settings
         self.find_model = find_model
         self.jobs: dict[str, Job] = {}
         self.limits: dict[str, int] = {}  # what models said about their size when a chat didn't fit
 
     # --- what a person can do
+
+    def begin(self, model: str | None, project: str | None, text: str, sent_key: str) -> str:
+        """A new chat with its first message."""
+        known = self.chats.store.one("SELECT chat FROM messages WHERE sent_key = ?", sent_key)
+        if known:
+            return str(known["chat"])
+        self.find_model(model)  # complains before there is a chat
+        chat = self.chats.create(model, project)
+        self.send(chat, text, sent_key)
+        return chat
 
     def send(self, chat: str, text: str, sent_key: str) -> str:
         """Adds what the person wrote and starts the reply. The same [sent_key] never counts twice."""
@@ -95,6 +109,7 @@ class Replies:
             return str(known["id"])
         self._must_be_free(chat)
         row = self.chats.row(chat)
+        self.find_model(row["model"])  # complains before anything is written
         parent = self.chats.last_shown(chat)
         message = self.chats.add(chat, parent, "person", "done", [("text", text, None)], sent_key=sent_key)
         self.chats.tell_message(message)
@@ -109,6 +124,7 @@ class Replies:
         if row["role"] != "person":
             raise ValueError("only what the person wrote can be edited")
         self._must_be_free(row["chat"])
+        self.find_model(self.chats.row(row["chat"])["model"])
         others = [
             (part["kind"], part["text"], part["data"])
             for part in self.chats.message(message)["parts"]
@@ -146,7 +162,7 @@ class Replies:
 
     def _start(self, chat: str, question: str) -> None:
         name = self.chats.row(chat)["model"]
-        self.find_model(name)  # complains before anything is written
+        self.find_model(name)
         message = self.chats.add(chat, question, "assistant", "writing", model=name)
         if len(self.chats.message(message)["versions"]) > 1:
             self.chats.tell_path(chat)
@@ -181,7 +197,7 @@ class Replies:
 
     async def _rounds(self, chat: str, message: str, model: Model, writer: Writer) -> None:
         said = self._said(chat, message)
-        system = SYSTEM.format(name="L-Ai")
+        system = SYSTEM.format(name=self.settings["name"])
         extra: list[Turn] = []  # what happened with tools during this reply
         smaller_once = False
         for round in range(MOST_ROUNDS + 1):

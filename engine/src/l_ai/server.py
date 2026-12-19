@@ -2,12 +2,13 @@
 
 import socket
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp
@@ -41,7 +42,13 @@ def listen(port: int) -> socket.socket:
     raise AssertionError("unreachable")
 
 
-def build(keys: Keys, port: int, page: Path, routes: list[Route]) -> ASGIApp:
+def build(keys: Keys, port: int, page: Path, look: Callable[[], dict[str, str]], routes: list[Route]) -> ASGIApp:
+    async def start(_: Request) -> Response:
+        """The page, already in the chosen style, so that no other colour flashes up first."""
+        html = (page / "index.html").read_text("utf-8")
+        chosen = "".join(f'{name}="{value}" ' for name, value in look().items())
+        return HTMLResponse(html.replace("<html ", f"<html {chosen}", 1), headers={"Cache-Control": "no-cache"})
+
     async def login(request: Request) -> Response:
         if not keys.redeem(request.query_params.get("ticket", "")):
             return PlainTextResponse("This link was already used. Open L-Ai from its window or its tray icon.", 403)
@@ -57,6 +64,7 @@ def build(keys: Keys, port: int, page: Path, routes: list[Route]) -> ASGIApp:
             Route("/login", login),
             Route("/api/about", about),
             *routes,
+            Route("/", start),
             Mount("/", StaticFiles(directory=page, html=True)),
         ],
         middleware=[Middleware(Guard, keys=keys, port=port, open_paths=frozenset({"/login"}))],

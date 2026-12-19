@@ -1,0 +1,268 @@
+import { ChevronLeft, ChevronRight, CircleAlert, Pencil, RotateCw } from "lucide-react";
+import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Markdown } from "../markdown/Markdown";
+import { CopyButton } from "../pieces/Copy";
+import { Grow } from "../pieces/Grow";
+import * as actions from "../state/actions";
+import { attempt } from "../state/page";
+import type { Message, Part } from "../state/types";
+import { problem, t, type Word } from "../words";
+import { useArrival } from "./arrival";
+import { Steps } from "./Steps";
+
+const textOf = (parts: Part[]) =>
+  parts
+    .filter((part) => part.kind === "text")
+    .map((part) => part.text)
+    .join("\n\n");
+
+/** [free] says that no reply is being written in this chat, so it can be changed. */
+export const MessageView = memo(function MessageView({ message, free }: { message: Message; free: boolean }) {
+  return message.role === "person" ? (
+    <Said message={message} free={free} />
+  ) : (
+    <Reply message={message} free={free} />
+  );
+});
+
+// --- what the person wrote
+
+const LONG = 900; // letters
+const MANY = 12; // lines
+
+function Said({ message, free }: { message: Message; free: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [whole, setWhole] = useState(false);
+  const text = textOf(message.parts);
+  const lines = text.split("\n");
+  const long = text.length > LONG || lines.length > MANY;
+  if (editing) return <Editor message={message} text={text} close={() => setEditing(false)} />;
+  return (
+    <article className="said" data-message={message.id} aria-label={t("message.you")}>
+      <div className="bubble" data-folded={(long && !whole) || undefined}>
+        {lines.map((line, index) => (
+          <p key={index} dir="auto">
+            {line || "\u200b"}
+          </p>
+        ))}
+      </div>
+      {long && (
+        <button type="button" className="quiet" onClick={() => setWhole(!whole)} aria-expanded={whole}>
+          {t(whole ? "message.less" : "message.more")}
+        </button>
+      )}
+      <div className="actions">
+        <Versions message={message} free={free} />
+        <div className="extra">
+          <CopyButton text={text} label={t("message.copy")} />
+          {free && (
+            <IconButton label={t("message.edit")} onClick={() => setEditing(true)}>
+              <Pencil size={16} />
+            </IconButton>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function Editor({ message, text, close }: { message: Message; text: string; close: () => void }) {
+  const [value, setValue] = useState(text);
+  const save = async () => {
+    if (value.trim() && (await attempt(actions.edit(message.id, value.trim())))) close();
+  };
+  return (
+    <article className="said editing" data-message={message.id}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <Grow
+          value={value}
+          onChange={setValue}
+          label={t("message.edit_label")}
+          autoFocus
+          onEnter={save}
+          onEscape={close}
+        />
+        <div className="buttons">
+          <button type="button" className="button" onClick={close}>
+            {t("message.cancel")}
+          </button>
+          <button type="submit" className="button main" disabled={!value.trim()}>
+            {t("box.send")}
+          </button>
+        </div>
+      </form>
+    </article>
+  );
+}
+
+// --- what the assistant wrote
+
+function Reply({ message, free }: { message: Message; free: boolean }) {
+  const { parts, arriving } = useArrival(message);
+  const groups = together(parts);
+  const text = arriving ? "" : textOf(message.parts);
+  return (
+    <article
+      className="reply"
+      data-message={message.id}
+      aria-busy={arriving}
+      data-arriving={arriving || undefined}
+    >
+      <Pen on={arriving}>
+        {groups.map((group, index) => {
+          const last = index === groups.length - 1;
+          const first = group[0] as Part;
+          if (first.kind === "text")
+            return <Markdown key={first.id} text={first.text} arriving={arriving && last} />;
+          if (first.kind === "note")
+            return (
+              <p key={first.id} className="aside">
+                {t(`note.${first.data?.what}` as Word)}
+              </p>
+            );
+          return <Steps key={first.id} parts={group} busy={arriving && last} />;
+        })}
+      </Pen>
+      {!arriving && <Ending message={message} free={free} />}
+      <div className="actions">
+        <Versions message={message} free={free} />
+        <div className="extra">
+          {text && <CopyButton text={text} label={t("message.copy")} />}
+          {free && <Retry message={message} />}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** Steps and thoughts that follow each other belong together. */
+function together(parts: Part[]): Part[][] {
+  const groups: Part[][] = [];
+  const step = (part?: Part) => part?.kind === "step" || part?.kind === "thought";
+  for (const part of parts) {
+    const last = groups.at(-1);
+    if (last && step(part) && step(last[0])) last.push(part);
+    else groups.push([part]);
+  }
+  return groups;
+}
+
+/**
+ * The sign that a reply is being written: the foot of the L, going down along with the text.
+ * It is moved with a transform, so that it never pushes anything.
+ */
+function Pen({ on, children }: { on: boolean; children: ReactNode }) {
+  const inside = useRef<HTMLDivElement>(null);
+  const pen = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const box = inside.current;
+    if (!on || !box) return;
+    const watcher = new ResizeObserver(([entry]) => {
+      pen.current?.style.setProperty("transform", `translateY(${entry?.contentRect.height ?? 0}px)`);
+    });
+    watcher.observe(box);
+    return () => watcher.disconnect();
+  }, [on]);
+  return (
+    <div className="writing">
+      <div ref={inside}>{children}</div>
+      {on && (
+        <i ref={pen} className="pen">
+          <b />
+        </i>
+      )}
+    </div>
+  );
+}
+
+function Ending({ message, free }: { message: Message; free: boolean }) {
+  if (message.state === "stopped") return <p className="aside">{t("message.stopped")}</p>;
+  if (message.state === "interrupted") return <p className="aside">{t("message.interrupted")}</p>;
+  if (message.state !== "failed" || !message.problem) return null;
+  const { kind, wait, detail } = message.problem;
+  return (
+    <div className="trouble" role="alert">
+      <CircleAlert size={18} />
+      <div>
+        <p>
+          {kind === "too_fast" && wait
+            ? t("problem.too_fast_wait", { seconds: Math.ceil(wait) })
+            : problem(kind)}
+        </p>
+        {detail && <p className="detail">{t("problem.detail", { detail })}</p>}
+        {free && (
+          <button type="button" className="button" onClick={() => attempt(actions.retry(message.id))}>
+            {t("message.retry")}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// --- for both
+
+const Retry = ({ message }: { message: Message }) => (
+  <IconButton label={t("message.retry")} onClick={() => attempt(actions.retry(message.id))}>
+    <RotateCw size={16} />
+  </IconButton>
+);
+
+function Versions({ message, free }: { message: Message; free: boolean }) {
+  const { versions, id } = message;
+  if (versions.length < 2) return null;
+  const at = versions.indexOf(id);
+  const to = (index: number) => () => attempt(actions.show(versions[index] as string));
+  return (
+    <div className="versions">
+      <IconButton label={t("message.earlier")} onClick={to(at - 1)} disabled={!free || at === 0}>
+        <ChevronLeft size={16} className="turns" />
+      </IconButton>
+      <span role="img" aria-label={t("message.version", { number: at + 1, count: versions.length })}>
+        {at + 1}/{versions.length}
+      </span>
+      <IconButton
+        label={t("message.later")}
+        onClick={to(at + 1)}
+        disabled={!free || at === versions.length - 1}
+      >
+        <ChevronRight size={16} className="turns" />
+      </IconButton>
+    </div>
+  );
+}
+
+type IconButtonProps = { label: string; onClick: () => void; disabled?: boolean; children: ReactNode };
+
+export const IconButton = ({ label, onClick, disabled, children }: IconButtonProps) => (
+  <button
+    type="button"
+    className="icon"
+    aria-label={label}
+    title={label}
+    onClick={onClick}
+    disabled={disabled}
+  >
+    {children}
+  </button>
+);
+
+/** Tells people who listen instead of looking when a reply begins and ends. */
+export function Announce({ writing, name }: { writing: boolean; name: string }) {
+  const [text, setText] = useState("");
+  const was = useRef(writing);
+  useEffect(() => {
+    if (was.current !== writing) setText(t(writing ? "message.writing" : "message.finished", { name }));
+    was.current = writing;
+  }, [writing, name]);
+  return (
+    <div className="hidden" role="status">
+      {text}
+    </div>
+  );
+}

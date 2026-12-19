@@ -1,6 +1,7 @@
 """What the page can ask the engine for."""
 
 import json
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -12,6 +13,7 @@ from . import __version__
 from .chats import Chats, NotFound
 from .hub import Hub
 from .replies import Busy, NoModel, Replies
+from .settings import NotAChoice, Settings
 from .sources import Sources
 from .store import Store
 
@@ -60,9 +62,12 @@ def maybe(values: dict[str, Any], name: str) -> str | None:
 
 
 class Api:
-    def __init__(self, store: Store, hub: Hub, chats: Chats, replies: Replies, sources: Sources) -> None:
+    def __init__(
+        self, store: Store, hub: Hub, settings: Settings, chats: Chats, replies: Replies, sources: Sources
+    ) -> None:
         self.store = store
         self.hub = hub
+        self.settings = settings
         self.chats = chats
         self.replies = replies
         self.sources = sources
@@ -74,9 +79,12 @@ class Api:
         return [
             route("/state", self.state),
             route("/events", self.events),
+            route("/settings", self.change_settings, "PATCH"),
             route("/chats", self.new_chat, "POST"),
             route("/chats/{chat}", self.open_chat),
             route("/chats/{chat}", self.change_chat, "PATCH"),
+            route("/chats/{chat}", self.delete_chat, "DELETE"),
+            route("/chats/{chat}/restore", self.restore_chat, "POST"),
             route("/chats/{chat}/messages", self.send, "POST"),
             route("/chats/{chat}/stop", self.stop, "POST"),
             route("/messages/{message}/edit", self.edit, "POST"),
@@ -88,6 +96,7 @@ class Api:
         return JSONResponse(
             {
                 "version": __version__,
+                "settings": self.settings.all(),
                 "chats": self.chats.briefs(),
                 "sources": self.sources.all(),
                 "model": self.store.setting("model"),
@@ -101,9 +110,17 @@ class Api:
             self.hub.listen(last), media_type="text/event-stream", headers={"Cache-Control": "no-store"}
         )
 
+    async def change_settings(self, request: Request) -> Response:
+        self.settings.change(await body(request))
+        return JSONResponse({})
+
     async def new_chat(self, request: Request) -> Response:
         values = await body(request)
-        chat = self.chats.create(maybe(values, "model"), maybe(values, "project"))
+        model, project = maybe(values, "model"), maybe(values, "project")
+        if "text" not in values:
+            return JSONResponse(self.chats.open(self.chats.create(model, project)), 201)
+        text, key = words(values, "text", LONGEST), words(values, "key")
+        chat = self.replies.begin(model, project, text, key)
         return JSONResponse(self.chats.open(chat), 201)
 
     async def open_chat(self, request: Request) -> Response:
@@ -117,9 +134,22 @@ class Api:
             changes |= {"title": words(values, "title"), "titled_by": "person"}
         if "model" in values:
             changes["model"] = maybe(values, "model")
+        if "pinned" in values:
+            changes["pinned_at"] = time.time() if values["pinned"] is True else None
         if not changes:
             raise Refused("not_understood")
         self.chats.change(chat, **changes)
+        return JSONResponse({})
+
+    async def delete_chat(self, request: Request) -> Response:
+        chat = request.path_params["chat"]
+        self.chats.row(chat)
+        await self.replies.stop(chat)
+        self.chats.delete(chat)
+        return JSONResponse({})
+
+    async def restore_chat(self, request: Request) -> Response:
+        self.chats.restore(request.path_params["chat"])
         return JSONResponse({})
 
     async def send(self, request: Request) -> Response:
@@ -157,6 +187,8 @@ def _answers(handler: Handler) -> Handler:
             return JSONResponse({"problem": "gone"}, 404)
         except Busy:
             return JSONResponse({"problem": "busy"}, 409)
+        except NotAChoice:
+            return JSONResponse({"problem": "not_understood"}, 400)
         except NoModel:
             return JSONResponse({"problem": "no_model_chosen"}, 409)
         except ClientDisconnect:

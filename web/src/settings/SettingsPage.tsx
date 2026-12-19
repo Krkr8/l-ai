@@ -1,0 +1,143 @@
+import { useEffect, useRef, useState } from "react";
+import * as actions from "../state/actions";
+import { attempt } from "../state/page";
+import { useKnown } from "../state/store";
+import { type Mode, STYLES, type Style } from "../state/types";
+import { t, type Word } from "../words";
+
+export function SettingsPage() {
+  const version = useKnown((known) => known.version);
+  return (
+    <div className="settings">
+      <div className="column">
+        <h1>{t("settings.title")}</h1>
+        <Look />
+        <Assistant />
+        <section>
+          <h2>{t("settings.keys")}</h2>
+          <dl className="keys">
+            <Keys name={t("side.search")} keys={["Ctrl", "K"]} />
+            <Keys name={t("side.new")} keys={["Ctrl", "Shift", "O"]} />
+            <Keys name={t("settings.key_send")} keys={["Enter"]} />
+            <Keys name={t("settings.key_line")} keys={["Shift", "Enter"]} />
+            <Keys name={t("box.stop")} keys={["Esc"]} />
+          </dl>
+        </section>
+        <section>
+          <h2>{t("settings.about")}</h2>
+          <p className="soft">{t("settings.version", { version })}</p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+const Keys = ({ name, keys }: { name: string; keys: string[] }) => (
+  <div>
+    <dt>{name}</dt>
+    <dd dir="ltr">
+      {keys.map((key) => (
+        <kbd key={key}>{key}</kbd>
+      ))}
+    </dd>
+  </div>
+);
+
+const MODES: [Mode, Word][] = [
+  ["system", "settings.system"],
+  ["light", "settings.light"],
+  ["dark", "settings.dark"],
+];
+
+function Look() {
+  const { style, mode } = useKnown((known) => known.settings);
+  return (
+    <section>
+      <h2>{t("settings.look")}</h2>
+      <fieldset className="switch">
+        <legend>{t("settings.mode")}</legend>
+        {MODES.map(([one, name]) => (
+          <label key={one}>
+            <input
+              type="radio"
+              name="mode"
+              checked={mode === one}
+              onChange={() => attempt(actions.changeSettings({ mode: one }))}
+            />
+            <span>{t(name)}</span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="styles">
+        <legend>{t("settings.style")}</legend>
+        {STYLES.map((one) => (
+          <label key={one}>
+            <input
+              type="radio"
+              name="style"
+              checked={style === one}
+              onChange={() => attempt(actions.changeSettings({ style: one }))}
+            />
+            <Preview style={one} />
+            <strong>{t(`style.${one}`)}</strong>
+            <span>{t(`style.${one}.about`)}</span>
+          </label>
+        ))}
+      </fieldset>
+    </section>
+  );
+}
+
+/** A tiny conversation in the colours of a style, light and dark. */
+const Preview = ({ style }: { style: Style }) => (
+  <div className="preview" aria-hidden="true">
+    {(["light", "dark"] as const).map((mode) => (
+      <div key={mode} data-style={style} data-mode={mode}>
+        <i className="bubble" />
+        <i />
+        <i />
+        <i className="foot" />
+      </div>
+    ))}
+  </div>
+);
+
+function Assistant() {
+  const name = useKnown((known) => known.settings.name);
+  const [text, setText] = useState(name);
+  const [saved, setSaved] = useState(false);
+  const before = useRef(name);
+  useEffect(() => {
+    if (before.current !== name) setText(name);
+    before.current = name;
+  }, [name]);
+  const save = async () => {
+    const wanted = text.trim();
+    if (!wanted) return setText(name);
+    if (wanted === name) return;
+    if (await attempt(actions.changeSettings({ name: wanted }))) setSaved(true);
+  };
+  return (
+    <section>
+      <h2>{t("settings.assistant")}</h2>
+      <label className="line">
+        <span>{t("settings.name")}</span>
+        <input
+          className="input"
+          value={text}
+          maxLength={40}
+          dir="auto"
+          onChange={(event) => {
+            setText(event.target.value);
+            setSaved(false);
+          }}
+          onBlur={save}
+          onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+        />
+      </label>
+      <p className="soft">
+        {t("settings.name_why")} <span role="status">{saved && t("settings.saved")}</span>
+      </p>
+    </section>
+  );
+}

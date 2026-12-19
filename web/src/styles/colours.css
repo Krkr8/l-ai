@@ -1,0 +1,137 @@
+/*
+ * The six styles. Each colour is given for light and for dark; `color-scheme` decides which one counts.
+ * They are registered as colours, so that a change of style or mode can fade.
+ */
+@property --bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #808080;
+}
+@property --side {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #808080;
+}
+@property --card {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #808080;
+}
+@property --bubble {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #808080;
+}
+@property --line {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #808080;
+}
+@property --text {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #808080;
+}
+@property --soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #808080;
+}
+@property --tone {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #808080;
+}
+@property --on {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #808080;
+}
+
+[data-mode="system"] {
+  color-scheme: light dark;
+}
+[data-mode="light"] {
+  color-scheme: light;
+}
+[data-mode="dark"] {
+  color-scheme: dark;
+}
+
+html {
+  transition-property: --bg, --side, --card, --bubble, --line, --text, --soft, --tone, --on;
+  transition-duration: 220ms;
+  transition-timing-function: ease-out;
+}
+
+[data-style="graphite"] {
+  --bg: light-dark(#fbfbfc, #17181b);
+  --side: light-dark(#f2f3f5, #111214);
+  --card: light-dark(#ffffff, #1f2124);
+  --bubble: light-dark(#e8eaed, #292c30);
+  --line: light-dark(#dfe1e6, #303338);
+  --text: light-dark(#1b1d21, #eceef1);
+  --soft: light-dark(#62666f, #9a9fa8);
+  --tone: light-dark(#26292f, #dfe3e8);
+  --on: light-dark(#ffffff, #17181b);
+}
+
+[data-style="onyx"] {
+  --bg: light-dark(#fcfcfb, #000000);
+  --side: light-dark(#f4f3f0, #0a0a0a);
+  --card: light-dark(#ffffff, #121211);
+  --bubble: light-dark(#edeae3, #1d1c19);
+  --line: light-dark(#e2dfd7, #2a2824);
+  --text: light-dark(#171614, #f3f0e8);
+  --soft: light-dark(#69655c, #a09a8c);
+  --tone: light-dark(#7d6127, #dcc08a);
+  --on: light-dark(#ffffff, #1a1508);
+}
+
+[data-style="emerald"] {
+  --bg: light-dark(#f8fbf9, #0c1a14);
+  --side: light-dark(#edf3ef, #08130e);
+  --card: light-dark(#ffffff, #13251d);
+  --bubble: light-dark(#dfeae3, #1b3328);
+  --line: light-dark(#d3e0d8, #244034);
+  --text: light-dark(#10241b, #e8f1eb);
+  --soft: light-dark(#53685d, #93aa9e);
+  --tone: light-dark(#14603f, #d3b067);
+  --on: light-dark(#ffffff, #191305);
+}
+
+[data-style="burgundy"] {
+  --bg: light-dark(#fdf9fa, #1b0c11);
+  --side: light-dark(#f7eef0, #13070b);
+  --card: light-dark(#ffffff, #271319);
+  --bubble: light-dark(#f1e0e4, #371b24);
+  --line: light-dark(#e8d4d9, #45242e);
+  --text: light-dark(#2c1017, #f7e9ec);
+  --soft: light-dark(#785760, #b7959d);
+  --tone: light-dark(#7d1f38, #f0a9b8);
+  --on: light-dark(#ffffff, #2a0b13);
+}
+
+[data-style="petrol"] {
+  --bg: light-dark(#f7fbfb, #08181b);
+  --side: light-dark(#eaf3f4, #051012);
+  --card: light-dark(#ffffff, #0f2327);
+  --bubble: light-dark(#dae9eb, #173136);
+  --line: light-dark(#cddfe2, #203f45);
+  --text: light-dark(#0c2226, #e4f1f2);
+  --soft: light-dark(#4f676b, #8eaaae);
+  --tone: light-dark(#0d5c66, #8fdcd9);
+  --on: light-dark(#ffffff, #062022);
+}
+
+[data-style="cognac"] {
+  --bg: light-dark(#fdfbf9, #1a130e);
+  --side: light-dark(#f5f0eb, #120d09);
+  --card: light-dark(#ffffff, #251b14);
+  --bubble: light-dark(#ece2d8, #35271d);
+  --line: light-dark(#e1d5c9, #433327);
+  --text: light-dark(#26190f, #f4ece4);
+  --soft: light-dark(#6f6053, #b09e8f);
+  --tone: light-dark(#7a431a, #eab47c);
+  --on: light-dark(#ffffff, #25150a);
+}

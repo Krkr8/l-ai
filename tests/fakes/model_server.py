@@ -8,6 +8,7 @@ import argparse
 import asyncio
 import json
 import re
+import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -29,6 +30,44 @@ LONG = (
     "| Day | Plan |\n|---|---|\n| Monday | Read a chapter |\n| Tuesday | Write it down |\n\n"
     "And a last sentence to end with. "
 )  # fmt: skip
+
+RICH = """# A walk through everything
+
+A paragraph with **bold**, *italic*, ~~old~~, `code`, a [link](https://example.org/a_(b)) and money: $5 or $7.
+
+1. First, with a formula $a^2 + b^2 = c^2$ inside
+2. Second
+   - a point below
+   - another one
+3. Third
+
+- [x] done
+- [ ] still open
+
+> Somebody said this once, and it was worth keeping.
+
+$$
+\\int_0^1 x^2\\,dx = \\frac{1}{3}
+$$
+
+```js
+// A comment
+export function add(a, b) {
+  return a + b; // 1 + 2
+}
+```
+
+| Name | What it does | Price |
+|:-----|:------------:|------:|
+| Lamp | Gives light in the evening | 12 |
+| Chair with a longer name | Something to sit on | 48 |
+
+هذه فقرة بالعربية مع كلمة English في وسطها ورقم 42.
+
+---
+
+![a picture](https://example.org/secret.png) <script>alert(1)</script> &amp; the end.
+"""  # fmt: skip
 
 
 @dataclass
@@ -70,6 +109,10 @@ def script(model: str, body: dict[str, Any]) -> Script:
             return Script(LONG, pause=0.06)
         case "fast":
             return Script(LONG * 40, pause=0, size=60)
+        case "steady":  # about sixty words a second, like a good graphics card
+            return Script(LONG * 20, pause=0.016, size=6)
+        case "rich":
+            return Script(RICH, pause=0.008, size=5)
         case "bursts":
             return Script(LONG * 3, pause=0.5, size=180)
         case "thinking":
@@ -234,10 +277,12 @@ class FakeModels:
     async def _pieces(self, text: str, plan: Script, entry: dict[str, Any]) -> AsyncIterator[str]:
         if text and plan.wait:
             await asyncio.sleep(plan.wait)
-        for at in range(0, len(text), plan.size):
+        start = time.monotonic()
+        for number, at in enumerate(range(0, len(text), plan.size), 1):
             yield text[at : at + plan.size]
             entry["pieces"] += 1
-            await asyncio.sleep(plan.pause)
+            # Windows sleeps 16 ms at least. Looking at the clock keeps the pace the same everywhere.
+            await asyncio.sleep(max(0.0, start + number * plan.pause - time.monotonic()))
 
     async def _watched(self, stream: AsyncIterator[str], entry: dict[str, Any]) -> AsyncIterator[str]:
         try:

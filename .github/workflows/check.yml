@@ -39,6 +39,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node scripts/check.mjs repo web engine
+      - run: npx playwright install --only-shell chromium
+      - run: npm run test:page
 
   desktop:
     runs-on: ubuntu-24.04

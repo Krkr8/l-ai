@@ -1,0 +1,29 @@
+/** What is open on this page, as opposed to what the engine knows. */
+import { problem } from "../words";
+import { Problem } from "./api";
+import { shared } from "./little";
+
+export type Notice = { text: string; undo?: () => void };
+
+export const drawer = shared(false);
+export const finding = shared(false);
+export const renaming = shared<string | null>(null);
+export const notice = shared<Notice | null>(null);
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+export function say(text: string, undo?: () => void) {
+  clearTimeout(timer);
+  notice.set(undo ? { text, undo } : { text });
+  timer = setTimeout(() => notice.set(null), undo ? 8000 : 4000);
+}
+
+/** Carries something out and says so when it fails. */
+export async function attempt<T>(what: Promise<T>): Promise<T | undefined> {
+  try {
+    return await what;
+  } catch (error) {
+    say(problem(error instanceof Problem ? error.code : "unknown"));
+    return undefined;
+  }
+}

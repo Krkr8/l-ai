@@ -11,6 +11,8 @@ from .store import Store, new_id
 Row = sqlite3.Row
 State = Literal["writing", "done", "stopped", "failed", "interrupted"]
 
+KEEP_DELETED = 7 * 24 * 60 * 60  # seconds
+
 # From the first message down, always following the version that is shown.
 PATH = """
 WITH RECURSIVE path (id, depth) AS (
@@ -87,6 +89,19 @@ class Chats:
         names = ", ".join(f"{name} = ?" for name in values)
         self.store.run(f"UPDATE chats SET {names} WHERE id = ?", *values.values(), chat)
         self.tell_chat(chat)
+
+    def delete(self, chat: str) -> None:
+        """Out of sight, and gone for good some time later, so that it can be taken back."""
+        self.row(chat)
+        self.store.run("UPDATE chats SET deleted_at = ? WHERE id = ?", time.time(), chat)
+        self.hub.tell("chat_gone", chat=chat)
+
+    def restore(self, chat: str) -> None:
+        self.store.run("UPDATE chats SET deleted_at = NULL WHERE id = ?", chat)
+        self.tell_chat(chat)
+
+    def clear_deleted(self) -> None:
+        self.store.run("DELETE FROM chats WHERE deleted_at < ?", time.time() - KEEP_DELETED)
 
     def open(self, chat: str) -> dict[str, Any]:
         """Everything a page needs to show a chat, and the number of the last event that is part of it."""

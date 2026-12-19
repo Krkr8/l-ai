@@ -1,0 +1,204 @@
+.settings {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.settings .column {
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: 8px 24px 64px;
+}
+.settings h1 {
+  font-size: 27px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.settings section {
+  padding-block-start: 34px;
+}
+.settings h2 {
+  margin-block-end: 14px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.settings legend {
+  padding: 0;
+  margin-block-end: 9px;
+  color: var(--soft);
+  font-size: 14px;
+}
+.settings .soft {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.switch legend {
+  width: 100%;
+}
+.switch label {
+  position: relative;
+  cursor: pointer;
+}
+.switch input,
+.styles input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.switch label span {
+  display: block;
+  padding: 7px 15px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  transition:
+    background-color 140ms ease-out,
+    color 140ms ease-out;
+}
+.switch input:checked + span {
+  background: var(--tone);
+  border-color: var(--tone);
+  color: var(--on);
+}
+.switch input:focus-visible + span,
+.styles label:has(input:focus-visible) {
+  outline: 2px solid var(--tone);
+  outline-offset: 2px;
+}
+
+.styles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 12px;
+  margin-block-start: 24px;
+}
+.styles legend {
+  grid-column: 1 / -1;
+}
+.styles label {
+  position: relative;
+  padding: 6px 6px 11px;
+  border-radius: 18px;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out;
+}
+.styles label:has(:checked) {
+  border-color: var(--tone);
+}
+.styles :is(strong, span) {
+  display: block;
+  padding-inline: 8px;
+}
+.styles strong {
+  margin-block-start: 9px;
+  font-weight: 500;
+}
+.styles span {
+  font-size: 13px;
+  color: var(--soft);
+}
+
+.preview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 92px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.preview div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 10px;
+  background: var(--bg);
+}
+.preview i {
+  height: 4px;
+  width: 88%;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 62%, var(--bg));
+}
+.preview i.bubble {
+  align-self: flex-end;
+  width: 58%;
+  height: 15px;
+  margin-block-end: 4px;
+  border-radius: 8px;
+  background: var(--bubble);
+}
+.preview i + i + i {
+  width: 66%;
+}
+.preview i.foot {
+  width: 15px;
+  margin-block-start: 3px;
+  background: var(--tone);
+}
+
+.line {
+  display: grid;
+  gap: 8px;
+  max-width: 22rem;
+  margin-block-end: 8px;
+}
+.line > span {
+  color: var(--soft);
+  font-size: 14px;
+}
+.input {
+  height: 42px;
+  padding-inline: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.keys {
+  max-width: 26rem;
+}
+.keys div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--line);
+}
+.keys dd {
+  display: flex;
+  gap: 5px;
+}
+.keys kbd {
+  min-width: 28px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  text-align: center;
+}
+
+@media (hover: hover) {
+  .styles label:hover,
+  .switch label:hover input:not(:checked) + span {
+    background: var(--hover);
+  }
+}
+@media (max-width: 820px) {
+  .settings .column {
+    padding-inline: 18px;
+  }
+  .styles {
+    grid-template-columns: 1fr 1fr;
+  }
+  .input {
+    font-size: 16px;
+  }
+}

@@ -14,6 +14,7 @@ from typing import Any
 REMEMBERED = 5000
 WAITING = 10_000
 HEARTBEAT = 20
+RETRY = 400  # milliseconds until a page that lost us asks again
 
 
 class Hub:
@@ -55,6 +56,7 @@ class Hub:
         page: asyncio.Queue[str | None] = asyncio.Queue()
         self._pages.add(page)
         try:
+            yield f"retry: {RETRY}\n\n"
             if missed is None:
                 yield f"id: {self.now}\ndata: {json.dumps({'kind': 'anew'})}\n\n"
             else:

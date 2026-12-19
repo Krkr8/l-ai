@@ -16,7 +16,7 @@ class Visitor:
 
     def __init__(self, page: Path) -> None:
         self.keys = Keys("the-secret")
-        self.app = build(self.keys, 8750, page, [])
+        self.app = build(self.keys, 8750, page, dict, [])
 
     def ask(self, path: str, method: str = "GET", **headers: str) -> httpx2.Response:
         async def go() -> httpx2.Response:

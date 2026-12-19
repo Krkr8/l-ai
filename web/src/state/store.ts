@@ -1,0 +1,209 @@
+/**
+ * Everything the page knows. It is a copy of what the engine has, kept up to date by numbered events.
+ *
+ * A chat is loaded once and then follows the events like the rest, so going back to it is instant.
+ */
+import { useSyncExternalStore } from "react";
+import { ask, Problem } from "./api";
+import type { Chat, Event, Message, Opened, Settings, State } from "./types";
+
+type Talk = { messages: Message[]; since: number };
+
+export type Known = {
+  loaded: boolean;
+  /** Whether the engine can be reached right now. */
+  connected: boolean;
+  version: string;
+  chats: Chat[];
+  settings: Settings;
+  talks: Record<string, Talk>;
+};
+
+const KEPT = 30;
+
+let known: Known = {
+  loaded: false,
+  connected: true,
+  version: "",
+  chats: [],
+  settings: { style: "graphite", mode: "system", name: "L-Ai" },
+  talks: {},
+};
+const listeners = new Set<() => void>();
+const loading = new Map<string, { waiting: { number: number; event: Event }[]; done: Promise<void> }>();
+let used: string[] = [];
+let stream: EventSource | undefined;
+let last = "";
+
+export function get(): Known {
+  return known;
+}
+
+function set(changes: Partial<Known>) {
+  known = { ...known, ...changes };
+  for (const listener of listeners) listener();
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+/** Follows one piece of what is known. [pick] has to return the same object as long as nothing changed. */
+export function useKnown<T>(pick: (known: Known) => T): T {
+  return useSyncExternalStore(subscribe, () => pick(known));
+}
+
+const numberOf = (now: string) => Number(now.slice(now.indexOf("-") + 1));
+
+export async function start(): Promise<void> {
+  try {
+    const state = await ask<State>("GET", "/state");
+    last = state.now;
+    set({
+      loaded: true,
+      connected: true,
+      version: state.version,
+      chats: state.chats,
+      settings: state.settings,
+      talks: {},
+    });
+    const open = used[0];
+    used = [];
+    if (open) void load(open);
+    listen();
+  } catch {
+    set({ connected: false });
+    setTimeout(start, 1000);
+  }
+}
+
+function listen() {
+  stream?.close();
+  stream = new EventSource(`/api/events?after=${encodeURIComponent(last)}`);
+  stream.onopen = () => {
+    if (!known.connected) set({ connected: true });
+  };
+  stream.onmessage = (message) => {
+    last = message.lastEventId;
+    const event = JSON.parse(message.data) as Event;
+    if (event.kind === "anew") {
+      stream?.close();
+      void start();
+    } else take(numberOf(last), event);
+  };
+  stream.onerror = () => {
+    set({ connected: false });
+    // The browser tries again by itself, unless the engine answered with a refusal.
+    if (stream?.readyState === EventSource.CLOSED) setTimeout(start, 1000);
+  };
+}
+
+/** Phones cut the connection when they sleep and don't always notice on waking up. */
+export function wake() {
+  if (known.loaded && document.visibilityState === "visible") listen();
+}
+
+function take(number: number, event: Event) {
+  switch (event.kind) {
+    case "settings":
+      return set({ settings: event.settings });
+    case "chat":
+      return set({ chats: withChat(known.chats, event.chat) });
+    case "chat_gone": {
+      const { [event.chat]: _, ...talks } = known.talks;
+      return set({ chats: known.chats.filter((chat) => chat.id !== event.chat), talks });
+    }
+    case "anew":
+      return;
+  }
+  loading.get(event.chat)?.waiting.push({ number, event });
+  const talk = known.talks[event.chat];
+  if (!talk || number <= talk.since) return;
+  const messages = apply(talk.messages, event);
+  if (messages !== talk.messages) set({ talks: { ...known.talks, [event.chat]: { ...talk, messages } } });
+}
+
+function withChat(chats: Chat[], chat: Chat): Chat[] {
+  const others = chats.filter((one) => one.id !== chat.id);
+  const at = others.findIndex((one) => !one.pinned && one.updated <= chat.updated);
+  if (chat.pinned) {
+    const old = chats.findIndex((one) => one.id === chat.id && one.pinned);
+    const place = old >= 0 ? old : others.filter((one) => one.pinned).length;
+    return [...others.slice(0, place), chat, ...others.slice(place)];
+  }
+  return at < 0 ? [...others, chat] : [...others.slice(0, at), chat, ...others.slice(at)];
+}
+
+/** What a chat looks like after an event. Messages that didn't change stay the same objects. */
+export function apply(messages: Message[], event: Event): Message[] {
+  if (event.kind === "path") {
+    const old = new Map(messages.map((message) => [message.id, message]));
+    return event.messages.map((message) => {
+      const before = old.get(message.id);
+      return before && JSON.stringify(before) === JSON.stringify(message) ? before : message;
+    });
+  }
+  if (event.kind === "message") {
+    const at = messages.findIndex((message) => message.id === event.message.id);
+    return at < 0
+      ? [...messages, event.message]
+      : messages.map((message, index) => (index === at ? event.message : message));
+  }
+  if (event.kind !== "part" && event.kind !== "text") return messages;
+  // It is nearly always the last one.
+  const at = messages.findLastIndex((message) => message.id === event.message);
+  const message = messages[at];
+  if (!message) return messages;
+  let parts: Message["parts"];
+  if (event.kind === "text") {
+    parts = message.parts.map((part) =>
+      part.id === event.part ? { ...part, text: part.text + event.text } : part,
+    );
+  } else {
+    const known = message.parts.some((part) => part.id === event.part.id);
+    parts = known
+      ? message.parts.map((part) => (part.id === event.part.id ? event.part : part))
+      : [...message.parts, event.part];
+  }
+  const changed = messages.slice();
+  changed[at] = { ...message, parts };
+  return changed;
+}
+
+/** Makes sure a chat is there. Call it early, for example when the pointer comes near. */
+export function load(chat: string): Promise<void> {
+  used = [chat, ...used.filter((one) => one !== chat)];
+  if (known.talks[chat]) return Promise.resolve();
+  const already = loading.get(chat);
+  if (already) return already.done;
+  const waiting: { number: number; event: Event }[] = [];
+  const done = (async () => {
+    try {
+      const opened = await ask<Opened>("GET", `/chats/${chat}`);
+      keep(opened, waiting);
+    } finally {
+      loading.delete(chat);
+    }
+  })();
+  loading.set(chat, { waiting, done });
+  return done;
+}
+
+/** Puts a snapshot in place, and what happened since on top of it. */
+export function keep(opened: Opened, waiting: { number: number; event: Event }[] = []) {
+  const since = numberOf(opened.now);
+  let messages = opened.messages;
+  let newest = since;
+  for (const { number, event } of waiting)
+    if (number > since) {
+      messages = apply(messages, event);
+      newest = number;
+    }
+  const talks = { ...known.talks, [opened.chat.id]: { messages, since: newest } };
+  for (const old of used.slice(KEPT)) delete talks[old];
+  used = used.slice(0, KEPT);
+  set({ talks, chats: withChat(known.chats, opened.chat) });
+}
+
+export { Problem };

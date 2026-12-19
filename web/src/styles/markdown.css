@@ -1,0 +1,239 @@
+.markdown {
+  overflow-wrap: anywhere;
+}
+.markdown > * {
+  margin-block: 0 0.85em;
+}
+.markdown > :last-child {
+  margin-block-end: 0.25em;
+}
+.markdown .word {
+  animation: arrive 240ms ease-out;
+}
+
+.markdown :is(h3, h4, h5, h6) {
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+.markdown > :is(h3, h4, h5, h6):not(:first-child) {
+  margin-block-start: 1.35em;
+}
+.markdown > :is(h3, h4, h5, h6) {
+  margin-block-end: 0.5em;
+}
+.markdown .h1 {
+  font-size: 1.38em;
+}
+.markdown .h2 {
+  font-size: 1.22em;
+}
+.markdown .h3 {
+  font-size: 1.08em;
+}
+.markdown :is(.h4, .h5, .h6) {
+  font-size: 1em;
+}
+
+.markdown strong {
+  font-weight: 650;
+}
+.markdown a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--tone) 55%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color 120ms ease-out;
+}
+.markdown a:hover {
+  text-decoration-color: var(--tone);
+}
+
+.markdown :is(ul, ol) {
+  padding-inline-start: 1.7em;
+}
+.markdown ul {
+  list-style: disc;
+}
+.markdown ul ul {
+  list-style: circle;
+}
+.markdown li {
+  margin-block: 0.28em;
+  padding-inline-start: 0.2em;
+}
+.markdown li::marker {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.markdown li > * {
+  margin-block: 0.28em;
+}
+.markdown li > :first-child {
+  margin-block-start: 0;
+}
+.markdown li > :last-child {
+  margin-block-end: 0;
+}
+.markdown li.task {
+  position: relative;
+  list-style: none;
+}
+.markdown li input {
+  position: absolute;
+  inset-block-start: 0.42em;
+  inset-inline-start: -1.35em;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+.markdown li > input + * {
+  margin-block-start: 0;
+}
+
+.markdown blockquote {
+  margin-inline: 0;
+  padding-inline-start: 16px;
+  border-inline-start: 3px solid var(--line);
+  color: color-mix(in srgb, var(--text) 82%, var(--bg));
+}
+.markdown blockquote > * + * {
+  margin-block-start: 0.7em;
+}
+.markdown hr {
+  height: 1px;
+  border: 0;
+  background: var(--line);
+  margin-block: 1.6em;
+}
+
+/* Code */
+
+.markdown code {
+  font-family: var(--mono);
+  font-size: 0.875em;
+  font-feature-settings: "ss01", "ss03";
+}
+.markdown :not(pre) > code {
+  padding: 0.14em 0.38em;
+  border-radius: 6px;
+  background: var(--bubble);
+  unicode-bidi: isolate;
+}
+.markdown .code {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--side);
+  overflow: hidden;
+}
+.markdown figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding-inline: 16px 4px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.markdown figcaption .icon {
+  width: 28px;
+  height: 28px;
+}
+.markdown pre {
+  margin: 0;
+  padding: 2px 16px 14px;
+  overflow-x: auto;
+  line-height: 1.62;
+  tab-size: 4;
+  overflow-wrap: normal;
+  outline-offset: -2px;
+  border-radius: 0 0 13px 13px;
+}
+
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--soft);
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-built_in,
+.hljs-section,
+.hljs-tag .hljs-name {
+  color: light-dark(#7a2e8e, #d5a6e8);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-selector-attr {
+  color: light-dark(#1f6b3a, #9fd3a8);
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable.constant_ {
+  color: light-dark(#8a4a00, #e8bd85);
+}
+.hljs-title,
+.hljs-type,
+.hljs-title.class_ {
+  color: light-dark(#1b5490, #9cc5f2);
+}
+.hljs-deletion {
+  color: var(--danger);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 700;
+}
+
+/* Tables */
+
+.markdown .table {
+  overflow-x: auto;
+  outline-offset: -2px;
+}
+.markdown table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.94em;
+  line-height: 1.5;
+}
+.markdown :is(th, td) {
+  padding: 9px 12px 9px 0;
+  padding-inline: 0 14px;
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--line);
+}
+.markdown th {
+  font-weight: 600;
+  border-block-end-color: color-mix(in srgb, var(--text) 28%, var(--bg));
+}
+.markdown tbody tr {
+  animation: arrive 240ms ease-out;
+}
+
+/* Formulas */
+
+.markdown .maths {
+  unicode-bidi: isolate;
+}
+.markdown .maths.display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 4px;
+  text-align: center;
+}
+.markdown .katex {
+  font-size: 1.1em;
+}
+.markdown .katex-display {
+  margin: 0;
+}

@@ -1,0 +1,191 @@
+/* What lies on top: menus, search, notices. */
+
+.menu {
+  min-width: 184px;
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--float);
+  font-size: 14px;
+  z-index: 40;
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: open 140ms var(--ease);
+}
+.menu[data-state="closed"] {
+  animation: close 100ms ease-in forwards;
+}
+.menu [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding-inline: 10px;
+  border-radius: 9px;
+  outline: none;
+  cursor: pointer;
+  user-select: none;
+}
+.menu [role="menuitem"] svg {
+  color: var(--soft);
+}
+.menu [data-highlighted] {
+  background: var(--hover);
+}
+.menu .danger,
+.menu .danger svg {
+  color: var(--danger);
+}
+@media (hover: none) {
+  .menu [role="menuitem"] {
+    height: 44px;
+    font-size: 16px;
+  }
+}
+
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes close {
+  to {
+    opacity: 0;
+  }
+}
+
+.shade {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgb(0 0 0 / 0.36);
+  animation: arrive 160ms ease-out;
+}
+.shade[data-state="closed"] {
+  animation: close 120ms ease-in forwards;
+}
+
+.palette {
+  position: fixed;
+  z-index: 31;
+  inset-block-start: max(12vh, env(safe-area-inset-top));
+  inset-inline: 0;
+  width: min(38rem, calc(100vw - 24px));
+  max-height: min(30rem, 70dvh);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--float);
+  overflow: hidden;
+  outline: none;
+  animation: open 160ms var(--ease);
+}
+.palette[data-state="closed"] {
+  animation: close 120ms ease-in forwards;
+}
+.palette .ask {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  height: 54px;
+  padding-inline: 18px;
+  border-block-end: 1px solid var(--line);
+}
+.palette .ask svg {
+  color: var(--soft);
+}
+.palette input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font-size: 16px;
+  outline: none;
+}
+.palette input::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.palette .found {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  font-size: 14.5px;
+  outline: none;
+}
+.palette h3 {
+  padding: 10px 12px 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--soft);
+}
+.palette [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding-inline: 12px;
+  border-radius: 11px;
+  cursor: pointer;
+}
+.palette [role="option"] svg {
+  color: var(--soft);
+}
+.palette [role="option"] span {
+  flex: 1;
+  min-width: 0;
+}
+.palette [role="option"] .enter {
+  opacity: 0;
+}
+.palette [aria-selected="true"] {
+  background: var(--hover);
+}
+.palette [aria-selected="true"] .enter {
+  opacity: 1;
+}
+.palette .none {
+  padding: 26px 12px;
+  text-align: center;
+  color: var(--soft);
+}
+
+.notices {
+  position: fixed;
+  inset-block-end: max(104px, calc(84px + env(safe-area-inset-bottom)));
+  inset-inline: 16px;
+  z-index: 45;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 18px;
+  border-radius: 14px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 14px;
+  box-shadow: var(--float);
+  pointer-events: auto;
+  animation: rise 200ms var(--ease);
+}
+.notice button {
+  margin-inline-end: -8px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--bg) 16%, transparent);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}

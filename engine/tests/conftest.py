@@ -129,7 +129,14 @@ class World:
 
     async def send(self, page: Page, text: str) -> httpx2.Response:
         self.keys += 1
-        return await self.http.post(f"/api/chats/{page.chat}/messages", json={"text": text, "key": f"key-{self.keys}"})
+        answer = await self.http.post(
+            f"/api/chats/{page.chat}/messages", json={"text": text, "key": f"key-{self.keys}"}
+        )
+        if answer.status_code == 201:
+            # The page hears about it a moment later. Until then it must not take an older reply for the new one.
+            sent = answer.json()["message"]
+            await page.until(lambda: any(one["id"] == sent for one in page.messages))
+        return answer
 
 
 MODELS = ["echo", "slow", "fast", "bursts", "thinking", "waits", "tools", "bad-tools", "broken-json", "cut-off",
@@ -153,7 +160,7 @@ def sources(address: str) -> list[dict[str, Any]]:
 async def world(folder: Path) -> AsyncIterator[World]:
     page = folder / "page"
     page.mkdir(exist_ok=True)
-    (page / "index.html").write_text("<p>hello</p>")
+    (page / "index.html").write_text('<html lang="en"><p>hello</p></html>')
     data = folder / "data"
     data.mkdir(exist_ok=True)
     fake = FakeModels()
