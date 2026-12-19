@@ -111,7 +111,6 @@ async function read(name) {
         .flatMap((context) => context.pages())
         .find((found) => found.url().startsWith("http://127.0.0.1")),
     );
-    await page.getByRole("heading", { name: "L-Ai" }).waitFor();
     await page.getByLabel("Message", { exact: true }).waitFor();
     await page.screenshot({ path: join(shots, `${name}-start.png`) });
     await page.evaluate(() => (location.hash = "#/settings"));

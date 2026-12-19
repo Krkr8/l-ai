@@ -138,7 +138,7 @@ function Table({ token, live }: { token: Tokens.Table; live: boolean }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: wide tables have to be scrollable from the keyboard
     <div className="table" tabIndex={0}>
-      <table style={{ minWidth: `${Math.min(all, sizes.length * 14)}ch` }}>
+      <table style={{ minWidth: `${Math.min(all, sizes.length * 11)}ch` }}>
         <colgroup>
           {sizes.map((size, index) => (
             <col key={index} style={{ width: `${(100 * size) / all}%` }} />
