@@ -39,7 +39,20 @@ for (const [size, options] of Object.entries({ desk: {}, phone }))
           await page.locator(`html[data-mode=${mode}]`).waitFor();
           await page.waitForTimeout(300);
           const look = async (name) => {
+            if (name === "menu") await page.getByRole("menu").waitFor();
             await page.waitForTimeout(280);
+            await page
+              .waitForFunction(
+                () =>
+                  document
+                    .getAnimations()
+                    .every(
+                      (one) => one.playState !== "running" || one.effect.getComputedTiming().endTime > 5000,
+                    ),
+                null,
+                { timeout: 1500 },
+              )
+              .catch(() => {});
             await page.screenshot({ path: `${shots}/look-${size}-${style}-${mode}-${name}.png` });
             assert.deepEqual(await problems(page), [], `${name}, ${mode}`);
           };

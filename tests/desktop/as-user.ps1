@@ -13,6 +13,13 @@ whoami /groups | findstr /i "S-1-16 S-1-5-32-544" > "$log"
 node tests\desktop\packaged.mjs "$Older" "$Newer" >> "$log" 2>&1
 echo %errorlevel% > "$done"
 "@ | Set-Content -Encoding oem $script
+# WebView2 takes no debugging port from a process that began as administrator, unless the whole computer says so.
+# This is only for GitHub's throw-away computers.
+if ($env:GITHUB_ACTIONS) {
+  $policy = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+  New-Item -Force $policy | Out-Null
+  Set-ItemProperty $policy "l-ai.exe" "--remote-debugging-port=9333"
+}
 runas /trustlevel:0x20000 "cmd /c $script"
 $end = (Get-Date).AddMinutes(8)
 while (-not (Test-Path $done) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 500 }
