@@ -1,6 +1,6 @@
 """Models that speak the language of OpenAI's chat completions: llama-server, Ollama, LM Studio and most clouds."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Any
 
 import httpx2
@@ -41,7 +41,7 @@ class OpenAI:
         self.extra = extra or {}
         self.quick = quick or {}
 
-    async def answer(self, request: Request) -> AsyncIterator[Piece]:
+    async def answer(self, request: Request) -> AsyncGenerator[Piece]:
         body: dict[str, Any] = {
             "model": self.name,
             "messages": [

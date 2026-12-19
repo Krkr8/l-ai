@@ -55,6 +55,7 @@ class Chats:
             "title": row["title"],
             "project": row["project"],
             "model": row["model"],
+            "think": None if row["think"] is None else bool(row["think"]),
             "pinned": row["pinned_at"] is not None,
             "updated": row["updated_at"],
             "writing": writing,
@@ -73,18 +74,18 @@ class Chats:
     def tell_chat(self, chat: str) -> None:
         self.hub.tell("chat", chat=self.brief(chat))
 
-    def create(self, model: str | None = None, project: str | None = None) -> str:
+    def create(self, model: str | None = None, project: str | None = None, think: bool | None = None) -> str:
         chat, now = new_id(), time.time()
         self.store.run(
-            "INSERT INTO chats (id, model, project, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-            chat, model, project, now, now,
+            "INSERT INTO chats (id, model, project, think, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            chat, model, project, think, now, now,
         )  # fmt: skip
         self.tell_chat(chat)
         return chat
 
     def change(self, chat: str, **values: Any) -> None:
         self.row(chat)
-        allowed = {"title", "titled_by", "project", "model", "pinned_at"}
+        allowed = {"title", "titled_by", "project", "model", "think", "pinned_at"}
         assert values.keys() <= allowed, values
         names = ", ".join(f"{name} = ?" for name in values)
         self.store.run(f"UPDATE chats SET {names} WHERE id = ?", *values.values(), chat)

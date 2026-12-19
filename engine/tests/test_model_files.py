@@ -1,0 +1,79 @@
+"""Reading model files, finding them, and what is suggested for which computer."""
+
+from pathlib import Path
+
+import pytest
+
+from files import gguf
+from l_ai import catalog
+from l_ai.computer import GB, Card, Computer
+from l_ai.gguf import NotAModel, eyes_for, is_first, read
+from l_ai.sources import look_into
+
+
+def test_a_model_file_says_what_it_is(tmp_path: Path) -> None:
+    about = read(gguf(tmp_path / "a.gguf", "Small Thing", 4096))
+    assert (about.name, about.limit, about.eyes) == ("Small Thing", 4096, False)
+    assert read(gguf(tmp_path / "b.gguf", kind="clip")).eyes
+
+
+@pytest.mark.parametrize("content", [b"", b"GGUF", b"PK\3\4" + bytes(100), b"GGUF" + b"\xff" * 100])
+def test_other_files_are_no_models(tmp_path: Path, content: bytes) -> None:
+    path = tmp_path / "a.gguf"
+    path.write_bytes(content)
+    with pytest.raises(NotAModel):
+        read(path)
+
+
+def test_the_part_that_sees_is_found_next_to_the_model(tmp_path: Path) -> None:
+    model, eyes = gguf(tmp_path / "Robin-4B-Q4_K_M.gguf"), gguf(tmp_path / "mmproj-F16.gguf", kind="clip")
+    assert eyes_for(model) == eyes
+    other = gguf(tmp_path / "Wren-2B-Q4_K_M.gguf")
+    assert eyes_for(model) is None  # whose is it?
+    named = gguf(tmp_path / "mmproj-Wren-2B-F16.gguf", kind="clip")
+    assert (eyes_for(other), eyes_for(model)) == (named, None)
+
+
+def test_only_the_first_part_counts() -> None:
+    assert is_first(Path("a.gguf"))
+    assert is_first(Path("a-00001-of-00003.gguf"))
+    assert not is_first(Path("a-00002-of-00003.gguf"))
+
+
+def test_a_folder_shows_folders_and_models(tmp_path: Path) -> None:
+    (tmp_path / "More").mkdir()
+    (tmp_path / ".hidden").mkdir()
+    (tmp_path / "notes.txt").write_text("no model")
+    gguf(tmp_path / "a.gguf")
+    found = look_into(str(tmp_path))
+    assert [one["name"] for one in found["folders"]] == ["More"]
+    assert [one["name"] for one in found["files"]] == ["a.gguf"]
+    assert found["parent"] == str(tmp_path.parent)
+
+
+@pytest.mark.parametrize(
+    ("memory", "card", "disk", "expected"),
+    [
+        (32, 24, 500, "qwen3.5-9b"),
+        (16, 6, 500, "qwen3.5-4b"),
+        (16, 0, 500, "qwen3.5-4b"),
+        (64, 0, 500, "qwen3.5-4b"),  # larger ones would fit, but write too slowly without a card
+        (8, 0, 500, "qwen3.5-2b"),
+        (8, 0, 2, None),
+        (4, 0, 500, None),
+    ],
+)
+def test_one_model_is_suggested_that_fits(memory: int, card: int, disk: int, expected: str | None) -> None:
+    computer = Computer(memory * GB, memory * GB, (Card("Card", card * GB, "other"),))
+    found = catalog.suggestion(computer, disk * GB)
+    assert (found and found.id) == expected
+
+
+def test_everything_that_can_be_fetched_is_pinned() -> None:
+    files = [file for one in catalog.OFFERS for file in (one.model, one.eyes)]
+    files += [file for group in catalog.PROGRAMS.values() for file in group]
+    for file in files:
+        assert file.url.startswith("https://")
+        assert len(file.sha256) == 64
+        assert file.size > 1_000_000
+        assert "/main/" not in file.url

@@ -31,7 +31,9 @@ def main() -> None:
     store = Store(folder)
     chats = Chats(store, Hub())
     models = [{"name": name, "limit": 1_000_000} for name in KINDS] + [{"name": "small", "limit": 4096}]
-    store.set("sources", [{"id": "test", "kind": "openai", "name": "Test", "address": f"{address}/v1", "models": models}])
+    store.set(
+        "sources", [{"id": "test", "kind": "openai", "name": "Test", "address": f"{address}/v1", "models": models}]
+    )
     if plan.get("model"):
         store.set("model", f"test/{plan['model']}")
     for name, value in plan.get("settings", {}).items():

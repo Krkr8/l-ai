@@ -1,0 +1,364 @@
+"""Runs a model file on this computer with llama-server: starts it when it is needed and ends it when it isn't."""
+
+import asyncio
+import contextlib
+import logging
+import os
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+import time
+import zipfile
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Coroutine
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import httpx2
+
+from . import catalog, computer
+from .downloads import Download, Downloads, Problem
+from .hub import Hub
+from .models import ModelProblem, Piece, Request
+from .models.openai import OpenAI
+from .settings import Settings
+
+log = logging.getLogger(__name__)
+
+PROGRAM = "llama-server.exe" if sys.platform == "win32" else "llama-server"
+PATIENCE = 300  # seconds for a large model on a slow disk
+Step = Callable[[str], Awaitable[None]]
+
+
+@dataclass(frozen=True)
+class ModelFile:
+    id: str
+    name: str
+    path: Path
+    eyes: Path | None
+    limit: int  # what it was made for
+
+
+class LocalServer:
+    """One model at a time. Asking for another one ends the first, once nobody uses it any more."""
+
+    def __init__(self, hub: Hub, settings: Settings, downloads: Downloads, folder: Path) -> None:
+        self.hub = hub
+        self.settings = settings
+        self.downloads = downloads
+        self.programs = folder / "programs"
+        self.log_path = folder / "logs" / "model.log"
+        self.state = "off"  # off, starting, ready
+        self.file: ModelFile | None = None
+        self.limit = 0
+        self.on_card = ""  # all, part or none of it lies on the graphics card
+        self.process: asyncio.subprocess.Process | None = None
+        self.port = 0
+        self.key = ""
+        self.users = 0
+        self.paused = False
+        self._change = asyncio.Condition()
+        self._sleep: asyncio.TimerHandle | None = None
+        self._background: set[asyncio.Task[None]] = set()
+
+    def as_data(self) -> dict[str, Any]:
+        return {
+            "state": self.state, "model": self.file.id if self.file else None, "paused": self.paused,
+            "on_card": self.on_card, "limit": self.limit,
+        }  # fmt: skip
+
+    def _tell(self) -> None:
+        self.hub.tell("local", local=self.as_data())
+
+    # --- use
+
+    @contextlib.asynccontextmanager
+    async def using(self, file: ModelFile, step: Step | None = None) -> AsyncIterator[OpenAI]:
+        """The model, running. It isn't ended while someone is in here, except by [pause]."""
+        async with self._change:
+            if self.paused:
+                raise ModelProblem("paused")
+            await self._change.wait_for(lambda: self.file in (None, file) or not self.users or self.paused)
+            if self.paused:
+                raise ModelProblem("paused")
+            if self.file != file or self.process is None or self.process.returncode is not None:
+                await self._end_process()
+                await self._start(file, step)
+            self.users += 1
+            self._stay_awake()
+        try:
+            yield OpenAI(
+                f"http://127.0.0.1:{self.port}/v1", file.id, self.limit, self.key,
+                quick={"chat_template_kwargs": {"enable_thinking": False}},
+            )  # fmt: skip
+        except ModelProblem as problem:
+            if self.paused:
+                raise ModelProblem("paused") from problem
+            if problem.kind in ("cut_off", "unreachable") and await self._has_ended():
+                raise ModelProblem("model_ended", self._last_words()) from problem
+            raise
+        finally:
+            self.users -= 1
+            self.rest_later()
+            self._later(self._wake_waiting())
+
+    async def _has_ended(self) -> bool:
+        """The connection breaks a moment before the end of the program is known."""
+        if self.process is None:
+            return True
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self.process.wait(), 1)
+        return self.process.returncode is not None
+
+    async def _wake_waiting(self) -> None:
+        async with self._change:
+            self._change.notify_all()
+
+    async def pause(self) -> None:
+        """Frees the graphics card at once, also in the middle of a reply."""
+        self.paused = True
+        if process := self.process:
+            if process.returncode is None:
+                process.kill()
+            await process.wait()
+        # Whoever is using or starting it finds out by itself. This must not wait for them.
+        self._later(self._clear())
+        self._tell()
+
+    async def _clear(self) -> None:
+        async with self._change:
+            if self.paused:
+                await self._end_process()
+            self._change.notify_all()
+        self._tell()
+
+    def _later(self, work: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.get_running_loop().create_task(work)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    def resume(self) -> None:
+        self.paused = False
+        self._tell()
+
+    async def rest(self) -> None:
+        """Ends the model when nobody uses it."""
+        async with self._change:
+            if not self.users:
+                await self._end_process()
+                self._tell()
+
+    async def end(self) -> None:
+        if self._sleep:
+            self._sleep.cancel()
+        await self._end_process()
+
+    def _stay_awake(self) -> None:
+        if self._sleep:
+            self._sleep.cancel()
+            self._sleep = None
+
+    def rest_later(self) -> None:
+        """Ends the model some minutes from now, as the person chose."""
+        self._stay_awake()
+        minutes = self.settings["rest_after"]
+        if minutes and not self.users:
+            loop = asyncio.get_running_loop()
+            self._sleep = loop.call_later(minutes * 60, lambda: self._later(self.rest()))
+
+    # --- the program
+
+    async def variant(self) -> str:
+        chosen: str = self.settings["graphics"]
+        if chosen != "auto":
+            return chosen
+        found = await asyncio.to_thread(computer.look)
+        return "vulkan" if found.cards else "cpu"
+
+    async def program(self, step: Step | None = None) -> Path:
+        """Where llama-server is. Fetches it the first time."""
+        variant = await self.variant()
+        folder = self.programs / f"llama-{catalog.BUILD}-{variant}"
+        if not (folder / PROGRAM).is_file():
+            files = catalog.programs(variant)
+            if not files:
+                raise ModelProblem("no_program")
+            if step:
+                await step("fetching_program")
+            self.downloads.add(
+                Download("llama.cpp", "llama.cpp", files, self.programs, lambda done: self._unpack(done, folder))
+            )
+            self.downloads.resume("llama.cpp")
+            try:
+                await self.downloads.finished("llama.cpp")
+            except Problem as problem:
+                raise ModelProblem("no_program", problem.kind) from problem
+        return folder / PROGRAM
+
+    async def _unpack(self, download: Download, folder: Path) -> None:
+        archives = [download.folder / file.name for file in download.files]
+        await asyncio.to_thread(unpack, archives, folder)
+        for old in self.programs.iterdir():
+            if old.is_dir() and not old.name.startswith(f"llama-{catalog.BUILD}-"):
+                await asyncio.to_thread(shutil.rmtree, old, True)
+
+    async def _start(self, file: ModelFile, step: Step | None) -> None:
+        if not file.path.is_file():
+            raise ModelProblem("no_file", str(file.path))
+        program = await self.program(step)
+        if step:
+            await step("starting_model")
+        self.state, self.file = "starting", file
+        self._tell()
+        try:
+            for attempt in (1, 2):
+                try:
+                    await self._launch(program, file)
+                    break
+                except ModelProblem:
+                    if attempt == 2 or self.paused:
+                        raise
+                    await self._end_process()
+                    self.state, self.file = "starting", file
+        except BaseException:
+            await self._end_process()
+            self._tell()
+            raise
+        self.state = "ready"
+        self._tell()
+
+    async def _launch(self, program: Path, file: ModelFile) -> None:
+        self.port, self.key = _free_port(), secrets.token_urlsafe(24)
+        memory = (await asyncio.to_thread(computer.look)).memory
+        room = min(file.limit, 8192 if memory < 12 * computer.GB else 16384)
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        parts = [
+            str(program), "--model", str(file.path), *(["--mmproj", str(file.eyes)] if file.eyes else []),
+            "--host", "127.0.0.1", "--port", str(self.port), "--ctx-size", str(room), "--parallel", "1",
+            "--cache-ram", "1024", "--no-ui", "--offline", "--jinja",
+        ]  # fmt: skip
+        with self.log_path.open("wb") as out:
+            self.process = await asyncio.create_subprocess_exec(
+                *parts,
+                stdin=subprocess.DEVNULL, stdout=out, stderr=out, cwd=program.parent,
+                env={**_plain_environment(), "LLAMA_API_KEY": self.key},  # others on this computer can't use it
+                **_dependent(),
+            )  # fmt: skip
+        if sys.platform == "win32":
+            from .windows import end_with_us
+
+            end_with_us(self.process.pid)
+        address = f"http://127.0.0.1:{self.port}"
+        headers = {"Authorization": f"Bearer {self.key}"}
+        deadline = time.monotonic() + PATIENCE
+        async with httpx2.AsyncClient(base_url=address, headers=headers, trust_env=False, timeout=5) as http:
+            while True:
+                if self.paused:
+                    raise ModelProblem("paused")
+                if self.process.returncode is not None:
+                    raise ModelProblem("model_ended", self._last_words())
+                if time.monotonic() > deadline:
+                    raise ModelProblem("silent")
+                with contextlib.suppress(httpx2.HTTPError):
+                    if (await http.get("/health")).status_code == 200:
+                        break
+                await asyncio.sleep(0.1)
+            about = (await http.get("/props")).json()
+        self.limit = int(about["default_generation_settings"]["n_ctx"])
+        self.on_card = _on_card(self.log_path)
+
+    async def _end_process(self) -> None:
+        process, self.process = self.process, None
+        if process and process.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+        if process:
+            await process.wait()
+        self.state, self.file, self.on_card, self.limit = "off", None, "", 0
+
+    def _last_words(self) -> str:
+        """The reason why it ended, as far as it said one."""
+        try:
+            lines = self.log_path.read_text("utf-8", "replace").splitlines()
+        except OSError:
+            return ""
+        telling = [line for line in lines if re.search(r"error|failed|unable|not enough|unknown", line, re.I)]
+        return " ".join((telling or lines)[-1:])[-300:]
+
+
+class LocalModel:
+    """A model file, as a chat sees it."""
+
+    def __init__(self, server: LocalServer, file: ModelFile) -> None:
+        self.server = server
+        self.file = file
+        self.name = file.id
+        self.limit = server.limit if server.file == file and server.limit else min(file.limit, 8192)
+
+    async def prepare(self, step: Step) -> None:
+        async with self.server.using(self.file, step) as model:
+            self.limit = model.limit
+
+    async def answer(self, request: Request) -> AsyncGenerator[Piece]:
+        async with self.server.using(self.file) as model, contextlib.aclosing(model.answer(request)) as pieces:
+            async for piece in pieces:
+                yield piece
+
+
+def unpack(archives: list[Path], folder: Path) -> None:
+    """Puts what is in the archives into [folder], without the folder they have inside."""
+    unfinished = folder.with_name(folder.name + ".part")
+    shutil.rmtree(unfinished, ignore_errors=True)
+    unfinished.mkdir(parents=True)
+    for archive in archives:
+        if archive.suffix == ".zip":
+            with zipfile.ZipFile(archive) as file:
+                file.extractall(unfinished)  # noqa: S202 - it keeps every name inside the folder
+        else:
+            with tarfile.open(archive) as file:
+                file.extractall(unfinished, filter="data")
+    inside = [one for one in unfinished.iterdir() if one.is_dir()]
+    for one in inside:
+        for part in one.iterdir():
+            if not (unfinished / part.name).exists():
+                part.rename(unfinished / part.name)
+        shutil.rmtree(one, ignore_errors=True)
+    if not (unfinished / PROGRAM).is_file():
+        raise Problem("damaged")
+    shutil.rmtree(folder, ignore_errors=True)
+    unfinished.rename(folder)
+    for archive in archives:
+        archive.unlink()
+
+
+def _on_card(path: Path) -> str:
+    found = re.findall(r"offloaded (\d+)/(\d+) layers", path.read_text("utf-8", "replace"))
+    if not found or found[-1][0] == "0":
+        return "none"
+    return "all" if found[-1][0] == found[-1][1] else "part"
+
+
+def _free_port() -> int:
+    with socket.socket() as one:
+        one.bind(("127.0.0.1", 0))
+        port: int = one.getsockname()[1]
+        return port
+
+
+def _plain_environment() -> dict[str, str]:
+    """Settings for llama.cpp that the person made for another program don't apply here."""
+    return {name: value for name, value in os.environ.items() if not name.startswith(("LLAMA_", "GGML_"))}
+
+
+def _dependent() -> dict[str, Any]:
+    """The model ends with the engine, also when the engine is killed."""
+    if sys.platform == "win32":
+        return {"creationflags": subprocess.CREATE_NO_WINDOW}
+    else:
+        from .linux import end_with_parent
+
+        return {"preexec_fn": end_with_parent}

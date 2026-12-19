@@ -2,7 +2,7 @@
 
 import ipaddress
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit
@@ -22,6 +22,11 @@ Problem = Literal[
     "cut_off",  # the connection ended in the middle
     "refused",  # the provider declined to answer
     "failed",  # anything else it complained about
+    "paused",  # the person paused the AI on this computer
+    "no_file",  # the model file isn't there any more
+    "no_program",  # llama.cpp could not be fetched
+    "model_ended",  # llama.cpp ended by itself
+    "no_key",  # the key can't be read any more
 ]
 
 
@@ -107,11 +112,24 @@ class Ended:
 Piece = Text | Thought | ToolCall | Ended
 
 
+class Answering(Protocol):
+    """What can answer a request."""
+
+    name: str
+    limit: int
+
+    def answer(self, request: Request) -> AsyncGenerator[Piece]: ...
+
+
 class Model(Protocol):
     name: str
     limit: int  # tokens that fit, for reading and writing together
 
-    def answer(self, request: Request) -> AsyncIterator[Piece]:
+    async def prepare(self, step: Callable[[str], Awaitable[None]]) -> None:
+        """Gets ready: starts it, or fetches its key. [step] is told about anything that takes a while."""
+        ...
+
+    def answer(self, request: Request) -> AsyncGenerator[Piece]:
         """Pieces as they arrive, and [Ended] last. Closing it early ends the model's work."""
         ...
 

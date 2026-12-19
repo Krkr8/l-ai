@@ -226,6 +226,6 @@ def test_bad_requests_are_refused(live: Live) -> None:
         answer = await world.http.post(
             f"/api/chats/{gone.json()['chat']['id']}/messages", json={"text": "Hi", "key": "b"}
         )
-        assert answer.json() == {"problem": "no_model_chosen"}
+        assert answer.json() == {"problem": "model_gone"}
 
     live(check)

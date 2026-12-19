@@ -2,9 +2,8 @@
 
 import asyncio
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from .chats import Chats
 from .context import Memory, Said, tokens, with_summary
@@ -29,9 +28,16 @@ class NoModel(Exception):
     """No model is chosen, or it is gone."""
 
 
+class Models(Protocol):
+    def find(self, name: str | None) -> Model: ...
+
+    def is_away(self, name: str | None) -> bool: ...
+
+
 @dataclass
 class Job:
     message: str
+    model: str | None
     task: asyncio.Task[None]
 
 
@@ -80,25 +86,24 @@ class Writer:
 
 
 class Replies:
-    def __init__(
-        self, chats: Chats, memory: Memory, settings: Settings, find_model: Callable[[str | None], Model]
-    ) -> None:
+    def __init__(self, chats: Chats, memory: Memory, settings: Settings, models: Models) -> None:
         self.chats = chats
         self.memory = memory
         self.settings = settings
-        self.find_model = find_model
+        self.models = models
         self.jobs: dict[str, Job] = {}
         self.limits: dict[str, int] = {}  # what models said about their size when a chat didn't fit
 
     # --- what a person can do
 
-    def begin(self, model: str | None, project: str | None, text: str, sent_key: str) -> str:
+    def begin(self, model: str | None, project: str | None, text: str, sent_key: str, think: bool | None) -> str:
         """A new chat with its first message."""
         known = self.chats.store.one("SELECT chat FROM messages WHERE sent_key = ?", sent_key)
         if known:
             return str(known["chat"])
-        self.find_model(model)  # complains before there is a chat
-        chat = self.chats.create(model, project)
+        model = model or self.settings["model"]  # the chat keeps it, also when another one is chosen for new chats
+        self.models.find(model)  # complains before there is a chat
+        chat = self.chats.create(model, project, think)
         self.send(chat, text, sent_key)
         return chat
 
@@ -109,7 +114,7 @@ class Replies:
             return str(known["id"])
         self._must_be_free(chat)
         row = self.chats.row(chat)
-        self.find_model(row["model"])  # complains before anything is written
+        self.models.find(row["model"])  # complains before anything is written
         parent = self.chats.last_shown(chat)
         message = self.chats.add(chat, parent, "person", "done", [("text", text, None)], sent_key=sent_key)
         self.chats.tell_message(message)
@@ -124,7 +129,7 @@ class Replies:
         if row["role"] != "person":
             raise ValueError("only what the person wrote can be edited")
         self._must_be_free(row["chat"])
-        self.find_model(self.chats.row(row["chat"])["model"])
+        self.models.find(self.chats.row(row["chat"])["model"])
         others = [
             (part["kind"], part["text"], part["data"])
             for part in self.chats.message(message)["parts"]
@@ -146,6 +151,12 @@ class Replies:
             job.task.cancel()
             await asyncio.wait([job.task])
 
+    def stop_here(self) -> None:
+        """Ends every reply that a model on this computer is writing, because the person paused the AI."""
+        for job in self.jobs.values():
+            if not self.models.is_away(job.model):
+                job.task.cancel("paused")
+
     async def end(self) -> None:
         """The engine is ending. What was written so far is saved already."""
         tasks = [job.task for job in self.jobs.values()]
@@ -161,15 +172,15 @@ class Replies:
     # --- writing
 
     def _start(self, chat: str, question: str) -> None:
-        name = self.chats.row(chat)["model"]
-        self.find_model(name)
+        name = self.chats.row(chat)["model"] or self.settings["model"]
+        self.models.find(name)
         message = self.chats.add(chat, question, "assistant", "writing", model=name)
         if len(self.chats.message(message)["versions"]) > 1:
             self.chats.tell_path(chat)
         else:
             self.chats.tell_message(message)
         task = asyncio.create_task(self._write(chat, message, name))
-        self.jobs[chat] = Job(message, task)
+        self.jobs[chat] = Job(message, name, task)
         task.add_done_callback(lambda _: self._never_started(chat, message))
         self.chats.tell_chat(chat)
 
@@ -183,9 +194,12 @@ class Replies:
         writer = Writer(self.chats, chat, message)
         state, problem = "done", None
         try:
-            await self._rounds(chat, message, self.find_model(name), writer)
+            await self._rounds(chat, message, self.models.find(name), writer)
         except asyncio.CancelledError as cancelled:
-            state = "interrupted" if cancelled.args == ("ending",) else "stopped"
+            if cancelled.args == ("paused",):
+                state, problem = "failed", {"kind": "paused", "detail": ""}
+            else:
+                state = "interrupted" if cancelled.args == ("ending",) else "stopped"
         except ModelProblem as error:
             state, problem = "failed", error.as_data()
         except Exception as error:
@@ -196,6 +210,16 @@ class Replies:
         self.chats.finish(chat, message, state, problem)  # type: ignore[arg-type]
 
     async def _rounds(self, chat: str, message: str, model: Model, writer: Writer) -> None:
+
+        async def step(what: str) -> None:
+            writer.end()
+            self._end_step(chat, message)
+            self.chats.new_part(chat, message, "step", data={"what": what, "state": "busy"})
+
+        await model.prepare(step)
+        self._end_step(chat, message)
+        row = self.chats.row(chat)
+        think = self.models.is_away(row["model"]) if row["think"] is None else bool(row["think"])
         said = self._said(chat, message)
         system = SYSTEM.format(name=self.settings["name"])
         extra: list[Turn] = []  # what happened with tools during this reply
@@ -205,15 +229,11 @@ class Replies:
             writing = min(8192, limit // 4)
             sized = _Sized(model, limit)
 
-            async def starting() -> None:
-                writer.end()
-                self.chats.new_part(chat, message, "step", data={"what": "summing_up", "state": "busy"})
-
             fixed = tokens(system) + sum(tokens(turn.text) + 20 for turn in extra)
-            fitted = await self.memory.fit(sized, said, fixed, writing, starting)
+            fitted = await self.memory.fit(sized, said, fixed, writing, lambda: step("summing_up"))
             if fitted.summed_up:
                 self._end_step(chat, message)
-            request = Request(with_summary(system, fitted.summary), (*fitted.turns, *extra), most=writing)
+            request = Request(with_summary(system, fitted.summary), (*fitted.turns, *extra), most=writing, think=think)
             text, calls, ended = "", [], None
             try:
                 async for piece in model.answer(request):

@@ -1,6 +1,7 @@
 """One way to talk to any model."""
 
 from .base import (
+    Answering,
     Ended,
     Image,
     Model,
@@ -15,6 +16,7 @@ from .base import (
 )
 
 __all__ = [
+    "Answering",
     "Ended",
     "Image",
     "Model",

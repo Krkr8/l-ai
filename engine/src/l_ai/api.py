@@ -12,10 +12,12 @@ from starlette.routing import Route
 from . import __version__
 from .chats import Chats, NotFound
 from .hub import Hub
+from .models import ModelProblem
+from .providers import places
 from .replies import Busy, NoModel, Replies
 from .settings import NotAChoice, Settings
-from .sources import Sources
-from .store import Store
+from .sources import CantAdd, Sources
+from .vault import NoKeyring
 
 LONGEST = 1_000_000  # letters in one message
 Handler = Callable[[Request], Awaitable[Response]]
@@ -61,11 +63,19 @@ def maybe(values: dict[str, Any], name: str) -> str | None:
     return words(values, name) if values.get(name) is not None else None
 
 
+def yes_no_or_nothing(values: dict[str, Any], name: str) -> bool | None:
+    value = values.get(name)
+    if value is not None and not isinstance(value, bool):
+        raise Refused("not_understood")
+    return value
+
+
+def route(path: str, handler: Handler, method: str = "GET") -> Route:
+    return Route(f"/api{path}", _answers(handler), methods=[method])
+
+
 class Api:
-    def __init__(
-        self, store: Store, hub: Hub, settings: Settings, chats: Chats, replies: Replies, sources: Sources
-    ) -> None:
-        self.store = store
+    def __init__(self, hub: Hub, settings: Settings, chats: Chats, replies: Replies, sources: Sources) -> None:
         self.hub = hub
         self.settings = settings
         self.chats = chats
@@ -73,9 +83,6 @@ class Api:
         self.sources = sources
 
     def routes(self) -> list[Route]:
-        def route(path: str, handler: Handler, method: str = "GET") -> Route:
-            return Route(f"/api{path}", _answers(handler), methods=[method])
-
         return [
             route("/state", self.state),
             route("/events", self.events),
@@ -98,8 +105,10 @@ class Api:
                 "version": __version__,
                 "settings": self.settings.all(),
                 "chats": self.chats.briefs(),
-                "sources": self.sources.all(),
-                "model": self.store.setting("model"),
+                "sources": self.sources.as_data(),
+                "places": places(),
+                "local": self.sources.server.as_data(),
+                "downloads": [one.as_data() for one in self.sources.downloads.all.values()],
                 "now": self.hub.now,
             }
         )
@@ -111,7 +120,12 @@ class Api:
         )
 
     async def change_settings(self, request: Request) -> Response:
-        self.settings.change(await body(request))
+        values = await body(request)
+        self.settings.change(values)
+        if "graphics" in values:
+            await self.sources.server.rest()  # it starts again the new way
+        if "rest_after" in values:
+            self.sources.server.rest_later()
         return JSONResponse({})
 
     async def new_chat(self, request: Request) -> Response:
@@ -120,7 +134,7 @@ class Api:
         if "text" not in values:
             return JSONResponse(self.chats.open(self.chats.create(model, project)), 201)
         text, key = words(values, "text", LONGEST), words(values, "key")
-        chat = self.replies.begin(model, project, text, key)
+        chat = self.replies.begin(model, project, text, key, yes_no_or_nothing(values, "think"))
         return JSONResponse(self.chats.open(chat), 201)
 
     async def open_chat(self, request: Request) -> Response:
@@ -134,6 +148,8 @@ class Api:
             changes |= {"title": words(values, "title"), "titled_by": "person"}
         if "model" in values:
             changes["model"] = maybe(values, "model")
+        if "think" in values:
+            changes["think"] = yes_no_or_nothing(values, "think")
         if "pinned" in values:
             changes["pinned_at"] = time.time() if values["pinned"] is True else None
         if not changes:
@@ -189,8 +205,14 @@ def _answers(handler: Handler) -> Handler:
             return JSONResponse({"problem": "busy"}, 409)
         except NotAChoice:
             return JSONResponse({"problem": "not_understood"}, 400)
-        except NoModel:
-            return JSONResponse({"problem": "no_model_chosen"}, 409)
+        except NoModel as error:
+            return JSONResponse({"problem": "model_gone" if error.args else "no_model_chosen"}, 409)
+        except CantAdd as error:
+            return JSONResponse({"problem": error.code}, 400)
+        except NoKeyring:
+            return JSONResponse({"problem": "no_keyring"}, 409)
+        except ModelProblem as error:
+            return JSONResponse({"problem": error.kind, "facts": error.as_data()}, 502)
         except ClientDisconnect:
             return Response(status_code=499)
 

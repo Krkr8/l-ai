@@ -1,6 +1,6 @@
 """Anthropic's own Messages API."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Any
 
 import httpx2
@@ -42,7 +42,7 @@ class Anthropic:
         self.most = most
         self.adaptive = adaptive
 
-    async def answer(self, request: Request) -> AsyncIterator[Piece]:
+    async def answer(self, request: Request) -> AsyncGenerator[Piece]:
         body: dict[str, Any] = {
             "model": self.name,
             "max_tokens": min(request.most, self.most),

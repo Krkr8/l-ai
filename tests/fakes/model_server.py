@@ -1,7 +1,8 @@
-"""A model server with scripted answers. It speaks like OpenAI's chat completions and like Anthropic's messages.
+"""A model server with scripted answers. It speaks like OpenAI, Anthropic, Google, OpenRouter, DeepSeek, Ollama and
+LM Studio, and it hands out large files slowly.
 
 Run it with `uv run --project engine python tests/fakes/model_server.py --port 9100`. The name of the model chooses
-what happens; see SCRIPTS. `GET /log` lists what was asked and whether the asker left early.
+what happens; see `script`. So does the key: `wrong` and `empty` are refused. `GET /log` lists what was asked and whether the asker left early.
 """
 
 import argparse
@@ -68,6 +69,16 @@ export function add(a, b) {
 
 ![a picture](https://example.org/secret.png) <script>alert(1)</script> &amp; the end.
 """  # fmt: skip
+
+
+def _refused(request: Request) -> Response | None:
+    """What a cloud says to a key that is no good."""
+    said = " ".join(request.headers.get(name, "") for name in ("authorization", "x-api-key", "x-goog-api-key"))
+    if "wrong" in said:
+        return JSONResponse({"error": {"message": "Incorrect API key provided.", "code": "invalid_api_key"}}, 401)
+    if "empty" in said:
+        return JSONResponse({"error": {"message": "You exceeded your quota.", "code": "insufficient_quota"}}, 429)
+    return None
 
 
 @dataclass
@@ -157,23 +168,170 @@ def script(model: str, body: dict[str, Any]) -> Script:
     return Script(f"Hello! I am {model}.")
 
 
+NAMES = ["echo", "slow", "fast", "bursts", "thinking", "tools", "error-inside", "small"]
+MANY = [f"maker-{number // 10}/model-{number}" for number in range(60)]
+
+
 class FakeModels:
     def __init__(self) -> None:
         self.log: list[dict[str, Any]] = []
+        self.loaded: dict[str, int] = {}  # what Ollama and LM Studio hold, and how much of a chat fits
+        self.file_pace = 40_000_000  # bytes in a second
 
     def app(self) -> Starlette:
         return Starlette(
             routes=[
                 Route("/v1/models", self.models),
+                Route("/v1/key", self.key),
                 Route("/v1/chat/completions", self.openai, methods=["POST"]),
                 Route("/v1/messages", self.anthropic, methods=["POST"]),
+                Route("/v1beta/models", self.google_models),
+                Route("/v1beta/openai/chat/completions", self.openai, methods=["POST"]),
+                Route("/many/v1/models", self.many_models),
+                Route("/many/v1/key", self.key),
+                Route("/many/v1/chat/completions", self.openai, methods=["POST"]),
+                Route("/api/version", lambda _: JSONResponse({"version": "0.99.0"})),
+                Route("/api/tags", self.ollama_tags),
+                Route("/api/show", self.ollama_show, methods=["POST"]),
+                Route("/api/chat", self.ollama, methods=["POST"]),
+                Route("/api/generate", self.ollama_generate, methods=["POST"]),
+                Route("/api/v1/models", self.lmstudio_models),
+                Route("/api/v1/models/load", self.lmstudio_load, methods=["POST"]),
+                Route("/api/v1/models/unload", self.lmstudio_unload, methods=["POST"]),
+                Route("/files/{path:path}", self.file),
                 Route("/log", self.show_log),
             ]
         )
 
-    async def models(self, _: Request) -> Response:
-        names = ["echo", "slow", "fast", "bursts", "thinking", "tools", "small"]
-        return JSONResponse({"object": "list", "data": [{"id": name, "object": "model"} for name in names]})
+    # --- lists of models
+
+    async def models(self, request: Request) -> Response:
+        if refused := _refused(request):
+            return refused
+        if request.headers.get("x-api-key"):
+            can = {"image_input": {"supported": True}, "thinking": {"types": {"adaptive": {"supported": True}}}}
+            return JSONResponse(
+                {
+                    "data": [
+                        {"type": "model", "id": name, "display_name": f"Claude {name}", "max_input_tokens": 200_000,
+                         "max_tokens": 64_000, "capabilities": can}
+                        for name in NAMES
+                    ],
+                    "has_more": False,
+                }
+            )  # fmt: skip
+        return JSONResponse({"object": "list", "data": [{"id": name, "object": "model"} for name in NAMES]})
+
+    async def many_models(self, _: Request) -> Response:
+        """Like OpenRouter: open to everyone, and long."""
+        return JSONResponse(
+            {
+                "data": [
+                    {"id": name, "name": name.replace("/", ": ").replace("-", " ").title(), "context_length": 65_536,
+                     "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]}}
+                    for name in ["echo", "slow", *MANY]
+                ]
+            }
+        )  # fmt: skip
+
+    async def key(self, request: Request) -> Response:
+        return _refused(request) or JSONResponse({"data": {"label": "test", "usage": 0}})
+
+    async def google_models(self, request: Request) -> Response:
+        if refused := _refused(request):
+            return refused
+        return JSONResponse(
+            {
+                "models": [
+                    {"name": f"models/{name}", "displayName": f"Gemini {name}", "inputTokenLimit": 1_000_000,
+                     "supportedGenerationMethods": ["generateContent"]}
+                    for name in NAMES
+                ]
+            }
+        )  # fmt: skip
+
+    # --- Ollama
+
+    async def ollama_tags(self, _: Request) -> Response:
+        cloud = {"name": "large-cloud", "remote_host": "https://ollama.com:443", "remote_model": "large"}
+        return JSONResponse({"models": [*({"name": f"{name}:latest"} for name in NAMES), cloud]})
+
+    async def ollama_show(self, request: Request) -> Response:
+        name = (await request.json())["model"]
+        can = ["completion", "tools", *(["thinking"] if name.startswith("thinking") else [])]
+        return JSONResponse({"capabilities": can, "model_info": {"fake.context_length": 131_072}})
+
+    async def ollama_generate(self, request: Request) -> Response:
+        body = await request.json()
+        if body.get("keep_alive") == 0:
+            self.loaded.pop(body["model"], None)
+        return JSONResponse({"model": body["model"], "done": True})
+
+    async def ollama(self, request: Request) -> Response:
+        body = await request.json()
+        name = body["model"].removesuffix(":latest")
+        entry = self._note(body, request)
+        plan = script(name, body)
+        if plan.status != 200:
+            return JSONResponse({"error": plan.error["message"]}, plan.status)
+        self.loaded[body["model"]] = body.get("options", {}).get("num_ctx", 4096)
+
+        def line(message: dict[str, Any], **more: Any) -> str:
+            return (
+                json.dumps({"model": name, "message": {"role": "assistant", "content": "", **message}, **more}) + "\n"
+            )
+
+        async def stream() -> AsyncIterator[str]:
+            if body.get("think", True):
+                async for piece in self._pieces(plan.thought, plan, entry):
+                    yield line({"thinking": piece}, done=False)
+            async for piece in self._pieces(plan.text, plan, entry):
+                yield line({"content": piece}, done=False)
+            for called, values in plan.calls:
+                function = {"name": called, "arguments": json.loads(values)}
+                yield line({"tool_calls": [{"function": function}]}, done=False)
+            if plan.end == "error":
+                yield json.dumps({"error": "The graphics card ran out of memory."}) + "\n"
+            elif plan.end != "cut":
+                yield line({}, done=True, done_reason=plan.end, prompt_eval_count=100, eval_count=20)
+            entry["finished"] = True
+
+        return StreamingResponse(self._watched(stream(), entry), media_type="application/x-ndjson")
+
+    # --- LM Studio
+
+    async def lmstudio_models(self, _: Request) -> Response:
+        def about(name: str) -> dict[str, Any]:
+            room = self.loaded.get(name)
+            loaded = [{"id": name, "config": {"context_length": room}}] if room else []
+            return {"type": "llm", "key": name, "display_name": name.title(), "max_context_length": 131_072,
+                    "capabilities": {"vision": False}, "loaded_instances": loaded}  # fmt: skip
+
+        return JSONResponse({"models": [*map(about, NAMES), {"type": "embedding", "key": "embed"}]})
+
+    async def lmstudio_load(self, request: Request) -> Response:
+        body = await request.json()
+        self.loaded[body["model"]] = body["context_length"]
+        return JSONResponse({"status": "loaded", "instance_id": body["model"]})
+
+    async def lmstudio_unload(self, request: Request) -> Response:
+        self.loaded.pop((await request.json())["instance_id"], None)
+        return JSONResponse({})
+
+    # --- files
+
+    async def file(self, request: Request) -> Response:
+        """Zeros, as many as wanted. It can go on in the middle."""
+        start = int((request.headers.get("range") or "bytes=0-").removeprefix("bytes=").rstrip("-"))
+
+        async def zeros() -> AsyncIterator[bytes]:
+            while True:
+                yield bytes(self.file_pace // 50)
+                await asyncio.sleep(0.02)
+
+        return StreamingResponse(zeros(), 206 if start else 200, media_type="application/octet-stream")
+
+    # --- answers
 
     async def show_log(self, _: Request) -> Response:
         return JSONResponse(self.log)
@@ -185,6 +343,8 @@ class FakeModels:
         return entry
 
     async def openai(self, request: Request) -> Response:
+        if refused := _refused(request):
+            return refused
         body = await request.json()
         entry = self._note(body, request)
         plan = script(body["model"], body)
@@ -218,6 +378,8 @@ class FakeModels:
         return StreamingResponse(self._watched(stream(), entry), media_type="text/event-stream")
 
     async def anthropic(self, request: Request) -> Response:
+        if refused := _refused(request):
+            return refused
         body = await request.json()
         entry = self._note(body, request)
         plan = script(body["model"], body)

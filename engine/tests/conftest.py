@@ -20,6 +20,12 @@ from l_ai.server import listen
 from model_server import FakeModels
 
 
+@pytest.fixture(autouse=True)
+def no_real_keyring(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never write into the keyring of whoever runs them."""
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nowhere/at/all")
+
+
 @asynccontextmanager
 async def serving(app: ASGIApp, port: int, sock: Any) -> AsyncIterator[str]:
     server = uvicorn.Server(uvicorn.Config(app, log_config=None, timeout_graceful_shutdown=1))
@@ -123,7 +129,10 @@ class World:
 
     async def chat(self, model: str, kind: str = "openai") -> Page:
         answer = await self.http.post("/api/chats", json={"model": f"fake-{kind}/{model}"})
-        page = await Page(self.http, answer.json()["chat"]["id"]).open()
+        return await self.follow(answer.json()["chat"]["id"])
+
+    async def follow(self, chat: str) -> Page:
+        page = await Page(self.http, chat).open()
         self.pages.append(page)
         return page
 
@@ -150,7 +159,10 @@ def sources(address: str) -> list[dict[str, Any]]:
             "kind": kind,
             "name": "Fake",
             "address": f"{address}/v1",
-            "models": [{"name": name, "limit": 32_000} for name in MODELS] + [{"name": "small", "limit": 4096}],
+            "models": [
+                {"name": name, "label": name, "limit": 4096 if name == "small" else 32_000, "sees": True, "away": False}
+                for name in [*MODELS, "small"]
+            ],
         }
         for kind in ("openai", "anthropic")
     ]
@@ -165,7 +177,17 @@ async def world(folder: Path) -> AsyncIterator[World]:
     data.mkdir(exist_ok=True)
     fake = FakeModels()
     fake_socket = listen(0)
-    engine = Engine(data)
+    fake_home = f"http://127.0.0.1:{fake_socket.getsockname()[1]}"
+    engine = Engine(
+        data,
+        {
+            **dict.fromkeys(("ollama", "lmstudio"), fake_home),
+            **dict.fromkeys(("openai", "anthropic", "deepseek"), f"{fake_home}/v1"),
+            "google": f"{fake_home}/v1beta",
+            "openrouter": f"{fake_home}/many/v1",
+            "files": f"{fake_home}/files",
+        },
+    )
     sock = listen(0)
     port = sock.getsockname()[1]
     async with (

@@ -8,7 +8,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 
-from .models import Ended, Model, ModelProblem, Request, Text, Turn
+from .models import Answering, Ended, ModelProblem, Request, Text, Turn
 from .store import Store
 
 SUMMARY_TOKENS = 700
@@ -62,7 +62,7 @@ class Memory:
 
     async def fit(
         self,
-        model: Model,
+        model: Answering,
         said: list[Said],
         fixed: int,
         writing: int,
@@ -112,7 +112,7 @@ class Memory:
                 return row["text"], said[index + 1 :]
         return "", said
 
-    async def _sum_up(self, model: Model, before: str, chunk: list[Said]) -> str:
+    async def _sum_up(self, model: Answering, before: str, chunk: list[Said]) -> str:
         names = {"person": "Person", "assistant": "Assistant", "tool": "Result"}
         record = "\n\n".join(f"{names[one.turn.role]}: {one.turn.text}" for one in chunk)
         ask = f"What was noted so far:\n{before}\n\n" if before else ""

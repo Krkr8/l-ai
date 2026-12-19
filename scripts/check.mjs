@@ -21,6 +21,12 @@ const checks = {
     "engine format": [...uv, "ruff", "format", "--check", "."],
     "engine style": [...uv, "ruff", "check", "."],
     "engine types": [...uv, "mypy"],
+    "engine types for the other system": [
+      ...uv,
+      "mypy",
+      "--cache-dir=.mypy_cache/other",
+      `--platform=${process.platform === "win32" ? "linux" : "win32"}`,
+    ],
     "engine tests": [...uv, "pytest"],
   },
   desktop: {

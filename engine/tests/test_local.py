@@ -1,0 +1,132 @@
+"""Running a model file: starting, using, pausing and resting. With a stand-in for llama-server."""
+
+import asyncio
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from conftest import Check, Page, World
+from files import gguf
+from l_ai import catalog
+from l_ai.local import PROGRAM
+
+Live = Callable[[Check], None]
+FAKE = Path(__file__).parents[2] / "tests/fakes/llama_server.py"
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the stand-in is a script")
+
+
+async def chat_with(world: World, folder: Path, name: str = "Robin") -> Page:
+    """A chat with a model file, and the program for it in its place."""
+    world.engine.settings.change({"graphics": "cpu"})
+    program = world.engine.store.folder / "programs" / f"llama-{catalog.BUILD}-cpu" / PROGRAM
+    program.parent.mkdir(parents=True, exist_ok=True)
+    program.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" "$@"\n')
+    program.chmod(0o755)
+    path = gguf(folder / f"{name}.gguf", name)
+    model = (await world.http.post("/api/model-files", json={"path": str(path)})).json()["model"]
+    return await world.follow((await world.http.post("/api/chats", json={"model": model})).json()["chat"]["id"])
+
+
+def alive(pid: int) -> bool:
+    return Path(f"/proc/{pid}").exists()
+
+
+def test_the_first_message_starts_the_model(live: Live, tmp_path: Path) -> None:
+    async def check(world: World) -> None:
+        page = await chat_with(world, tmp_path)
+        await world.send(page, "Hello")
+        reply = await page.finished()
+        assert page.text() == "You said: Hello", reply
+        assert [part["data"]["what"] for part in reply["parts"] if part["kind"] == "step"] == ["starting_model"]
+        local = (await world.http.get("/api/state")).json()["local"]
+        assert (local["state"], local["on_card"], local["limit"]) == ("ready", "all", 16_384)
+        first = world.engine.server.process
+        await world.send(page, "Again")
+        await page.until(lambda: page.text() == "You said: Again")
+        assert world.engine.server.process is first
+
+        other = await chat_with(world, tmp_path, "Wren")
+        await world.send(other, "Hi")
+        await other.finished()
+        assert other.text() == "You said: Hi"
+        assert first
+        assert not alive(first.pid)
+
+    live(check)
+
+
+@pytest.mark.parametrize("when", ["writing", "starting"])
+def test_pausing_frees_the_memory_at_once(live: Live, tmp_path: Path, when: str) -> None:
+    async def check(world: World) -> None:
+        page = await chat_with(world, tmp_path, "Robin" if when == "writing" else "lazy")
+        await world.send(page, "Tell me slowly")
+        if when == "writing":
+            await page.until(page.text)
+        else:
+            await page.until(lambda: world.engine.server.process)
+        assert world.engine.server.process
+        pid = world.engine.server.process.pid
+        start = time.monotonic()
+        await world.http.post("/api/pause", json={"on": True})
+        assert not alive(pid)
+        assert time.monotonic() - start < 2
+        reply = await page.finished()
+        assert (reply["state"], reply["problem"]["kind"]) == ("failed", "paused")
+        await page.until(lambda: world.engine.server.state == "off")
+
+        await world.http.post("/api/pause", json={"on": False})
+        await world.http.post(f"/api/messages/{reply['id']}/retry")
+        await page.until(page.text)
+        await world.http.post(f"/api/chats/{page.chat}/stop")
+
+    live(check)
+
+
+def test_a_model_that_ends_says_why(live: Live, tmp_path: Path) -> None:
+    async def check(world: World) -> None:
+        page = await chat_with(world, tmp_path, "dies")
+        await world.send(page, "Hello")
+        problem = (await page.finished())["problem"]
+        assert problem["kind"] == "model_ended"
+        assert "unknown model architecture" in problem["detail"]
+        assert world.engine.server.state == "off"
+
+        page = await chat_with(world, tmp_path, "Robin")
+        await world.send(page, "Tell me slowly, then crash now")
+        assert (await page.finished())["problem"]["kind"] == "model_ended"
+        await world.send(page, "Hello")
+        await page.until(lambda: page.text() == "You said: Hello")
+
+    live(check)
+
+
+def test_an_unused_model_rests(live: Live, tmp_path: Path) -> None:
+    async def check(world: World) -> None:
+        page = await chat_with(world, tmp_path)
+        await world.send(page, "Hello")
+        await page.finished()
+        server = world.engine.server
+        assert server._sleep
+        assert 890 < server._sleep.when() - asyncio.get_running_loop().time() < 901
+        await world.http.patch("/api/settings", json={"rest_after": 0})
+        assert server._sleep is None
+        process = server.process
+        assert process
+        await server.rest()
+        assert (server.state, alive(process.pid)) == ("off", False)
+
+    live(check)
+
+
+def test_two_chats_share_one_model(live: Live, tmp_path: Path) -> None:
+    async def check(world: World) -> None:
+        pages: list[Page] = [await chat_with(world, tmp_path) for _ in range(2)]
+        await asyncio.gather(*(world.send(page, "Hello") for page in pages))
+        replies: list[dict[str, Any]] = [await page.finished() for page in pages]
+        assert [reply["state"] for reply in replies] == ["done", "done"]
+
+    live(check)

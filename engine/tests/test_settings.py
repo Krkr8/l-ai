@@ -15,9 +15,9 @@ def test_choices_are_kept_and_told_to_every_page(live: Live) -> None:
         answer = await world.http.patch("/api/settings", json={"style": "emerald", "mode": "dark", "name": "Robin"})
         assert answer.status_code == 200
         chosen = {"style": "emerald", "mode": "dark", "name": "Robin"}
-        assert (await world.http.get("/api/state")).json()["settings"] == chosen
+        assert (await world.http.get("/api/state")).json()["settings"].items() >= chosen.items()
         await page.until(lambda: any(event["kind"] == "settings" for event in page.events))
-        assert page.events[-1]["settings"] == chosen
+        assert page.events[-1]["settings"].items() >= chosen.items()
 
     live(check)
 
