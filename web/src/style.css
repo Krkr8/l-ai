@@ -1,0 +1,27 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  background: light-dark(#fbfbfc, #17181b);
+  color: light-dark(#1b1d21, #eceef1);
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+
+h1 {
+  margin: 16px 0 4px;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+  color: light-dark(#62666f, #9a9fa8);
+}

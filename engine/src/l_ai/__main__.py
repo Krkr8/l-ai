@@ -1,0 +1,138 @@
+"""Starts the engine.
+
+With `--shell`, the desktop shell is in charge. Both sides then talk in lines of JSON: the engine writes to
+standard output, the shell to the engine's standard input. When that input closes, the shell is gone and the
+engine ends.
+"""
+
+import argparse
+import asyncio
+import json
+import logging
+import os
+import secrets
+import sys
+import threading
+import webbrowser
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from typing import Any
+
+import uvicorn
+
+from . import __version__, places
+from .guard import Keys
+from .lock import AlreadyRunning, lock
+from .server import DEFAULT_PORT, build, listen
+
+log = logging.getLogger("l_ai")
+
+
+def tell(**message: Any) -> None:
+    """Says something to the shell."""
+    sys.stdout.write(json.dumps(message) + "\n")
+    sys.stdout.flush()
+
+
+def secret_of(folder: Path) -> str:
+    """The secret of this install, made on the first start. Only this user can read it."""
+    path = folder / "session.key"
+    try:
+        if found := path.read_text("ascii").strip():
+            return found
+    except FileNotFoundError:
+        pass
+    made = secrets.token_urlsafe(32)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+        file.write(made)
+    return made
+
+
+def listen_to_shell(
+    loop: asyncio.AbstractEventLoop, server: uvicorn.Server, keys: Keys, address: str
+) -> None:
+    """Follows the shell's wishes until it is gone."""
+
+    def give_ticket(to: object) -> None:
+        tell(ticket=f"{address}/login?ticket={keys.ticket()}", to=to)
+
+    for line in sys.stdin:
+        try:
+            wish = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if wish.get("want") == "ticket":
+            loop.call_soon_threadsafe(give_ticket, wish.get("for"))
+    server.should_exit = True
+    # A request that hangs must not keep the engine alive.
+    ending = threading.Timer(5, lambda: os._exit(0))
+    ending.daemon = True
+    ending.start()
+
+
+async def run(options: argparse.Namespace, folder: Path) -> None:
+    sock = listen(options.port)
+    port = sock.getsockname()[1]
+    address = f"http://127.0.0.1:{port}"
+    keys = Keys(secret_of(folder))
+    server = uvicorn.Server(
+        uvicorn.Config(
+            build(keys, port, places.page_folder()),
+            log_config=None,
+            access_log=False,
+            server_header=False,
+            proxy_headers=False,
+            lifespan="on",
+            timeout_graceful_shutdown=2,
+        )
+    )
+    ready = f"{address}/login?ticket={keys.ticket()}"
+    log.info("L-Ai %s listens on port %s", __version__, port)
+    if options.shell:
+        loop = asyncio.get_running_loop()
+        threading.Thread(target=listen_to_shell, args=(loop, server, keys, address), daemon=True).start()
+        tell(ready=ready, version=__version__)  # the socket already listens, so the window can open
+    else:
+        print(f"L-Ai is running. Open {ready}", flush=True)
+        if options.open:
+            webbrowser.open(ready)
+    await server.serve([sock])
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="l-ai-engine", description="The engine of L-Ai.")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--open", action="store_true", help="open L-Ai in the browser")
+    parser.add_argument("--shell", action="store_true", help="used by the desktop app")
+    parser.add_argument("--version", action="version", version=__version__)
+    options = parser.parse_args()
+
+    if not (places.page_folder() / "index.html").is_file():
+        print("The page isn't built yet. Run `npm run build` first.", file=sys.stderr)
+        return 2
+    folder = places.data_folder()
+    try:
+        held = lock(folder)
+    except AlreadyRunning:
+        if options.shell:
+            tell(failed="in-use")
+        else:
+            print("L-Ai is already running with this data folder.", file=sys.stderr)
+        return 3
+    (folder / "logs").mkdir(exist_ok=True)
+    handlers: list[logging.Handler] = [
+        RotatingFileHandler(
+            folder / "logs" / "engine.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8"
+        )
+    ]
+    if not options.shell:
+        handlers.append(logging.StreamHandler())
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=handlers)
+    with held:
+        asyncio.run(run(options, folder))
+    log.info("L-Ai ended")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

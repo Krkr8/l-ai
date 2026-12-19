@@ -1,0 +1,22 @@
+# Third-party notices
+
+L-Ai is MIT-licensed and contains or uses the work of others. Each keeps its own licence.
+
+## In the app
+
+| Project                                                                                                                                     | Used for        | Licence                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------- |
+| [Python](https://www.python.org/), built by [python-build-standalone](https://github.com/astral-sh/python-build-standalone)                 | Runs the engine | PSF-2.0; the libraries inside it have their own licences |
+| [Starlette](https://github.com/Kludex/starlette)                                                                                            | Web server      | BSD-3-Clause                                             |
+| [Uvicorn](https://github.com/Kludex/uvicorn)                                                                                                | Web server      | BSD-3-Clause                                             |
+| [AnyIO](https://github.com/agronholm/anyio)                                                                                                 | Web server      | MIT                                                      |
+| [h11](https://github.com/python-hyper/h11)                                                                                                  | Web server      | MIT                                                      |
+| [Click](https://github.com/pallets/click)                                                                                                   | Part of Uvicorn | BSD-3-Clause                                             |
+| [idna](https://github.com/kjd/idna)                                                                                                         | Part of AnyIO   | BSD-3-Clause                                             |
+| [React](https://github.com/facebook/react)                                                                                                  | The page        | MIT                                                      |
+| [Tauri](https://github.com/tauri-apps/tauri) and its plugins                                                                                | The window      | MIT or Apache-2.0                                        |
+| [windows-rs](https://github.com/microsoft/windows-rs), [libc](https://github.com/rust-lang/libc), [serde](https://github.com/serde-rs/json) | The window      | MIT or Apache-2.0                                        |
+
+## Only for building and testing
+
+Vite, TypeScript, Vitest, jsdom, Biome, Playwright, uv, Ruff, mypy, pytest and HTTPX2.

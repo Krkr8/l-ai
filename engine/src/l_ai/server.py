@@ -1,0 +1,66 @@
+"""The local web server: the page and its API."""
+
+import socket
+import sys
+from pathlib import Path
+
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+from starlette.types import ASGIApp
+
+from . import __version__
+from .guard import Guard, Keys
+
+DEFAULT_PORT = 8750
+YEAR = 365 * 24 * 60 * 60
+
+
+def listen(port: int) -> socket.socket:
+    """A socket on this computer only: [port] when it is free, another one otherwise."""
+    for wanted in (port, 0):
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if sys.platform == "win32":
+            # Without this, Windows lets two programs listen on the same port.
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            server.bind(("127.0.0.1", wanted))
+            server.listen(128)
+        except OSError:
+            server.close()
+            if wanted == 0:
+                raise
+            continue
+        server.setblocking(False)
+        return server
+    raise AssertionError("unreachable")
+
+
+def build(keys: Keys, port: int, page: Path) -> ASGIApp:
+    async def login(request: Request) -> Response:
+        if not keys.redeem(request.query_params.get("ticket", "")):
+            return PlainTextResponse(
+                "This link was already used. Open L-Ai from its window or its tray icon.", 403
+            )
+        response = RedirectResponse("/", 303)
+        response.set_cookie(
+            f"l-ai-{port}", keys.secret, max_age=YEAR, path="/", httponly=True, samesite="strict"
+        )
+        return response
+
+    async def about(_: Request) -> Response:
+        return JSONResponse({"version": __version__, "port": port, "default_port": DEFAULT_PORT})
+
+    return Starlette(
+        routes=[
+            Route("/login", login),
+            Route("/api/about", about),
+            Mount("/", StaticFiles(directory=page, html=True)),
+        ],
+        middleware=[Middleware(Guard, keys=keys, port=port, open_paths=frozenset({"/login"}))],
+    )

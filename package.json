@@ -1,0 +1,28 @@
+{
+  "name": "l-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A calm home for your AI chats, on your own computer.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "web",
+    "tests"
+  ],
+  "scripts": {
+    "build": "npm run build -w web",
+    "start": "npm run build && uv run --project engine python -m l_ai --open",
+    "desktop": "npm run build && node scripts/bundle-engine.mjs && tauri dev",
+    "package": "npm run build && node scripts/bundle-engine.mjs && tauri build",
+    "check": "node scripts/check.mjs",
+    "format": "biome check --write . && uv run --project engine ruff format engine && uv run --project engine ruff check --fix engine && cargo fmt --manifest-path desktop/Cargo.toml",
+    "test:packaged": "node tests/desktop/packaged.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

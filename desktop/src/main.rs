@@ -1,0 +1,118 @@
+//! The window around the engine. It starts the engine, shows its page and ends it again.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod engine;
+
+use engine::{Engine, Event};
+use std::sync::{Arc, Mutex};
+use tauri::{
+    AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder,
+    webview::{NewWindowResponse, PageLoadEvent},
+};
+
+const MAIN: &str = "main";
+
+/// Where the engine answers right now. The window may not show anything else.
+type Home = Arc<Mutex<Option<Url>>>;
+
+fn main() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            // A newer version was installed while this one kept running: make room for it.
+            if engine::installed_version(app).is_some_and(|found| found != env!("CARGO_PKG_VERSION")) {
+                app.restart();
+            }
+            bring_forward(app);
+        }))
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let home = Home::default();
+            app.manage(Engine::start(app.handle(), move |event| on_engine(&handle, &home, event))?);
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("the window system didn't start");
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            app.state::<Engine>().end();
+        }
+    });
+}
+
+fn bring_forward(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn on_engine(app: &AppHandle, home: &Home, event: Event) {
+    let target = match event {
+        Event::Ready(address) => {
+            *home.lock().unwrap() = Some(address.clone());
+            WebviewUrl::External(address)
+        }
+        Event::InUse => WebviewUrl::App("in-use.html".into()),
+        Event::Failed => WebviewUrl::App("failed.html".into()),
+    };
+    let (app, home) = (app.clone(), home.clone());
+    let _ = app.clone().run_on_main_thread(move || show(&app, &home, target));
+}
+
+fn show(app: &AppHandle, home: &Home, target: WebviewUrl) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        // The engine was started again: the page signs in with its new ticket.
+        if let WebviewUrl::External(address) = target {
+            let _ = window.navigate(address);
+        }
+        return;
+    }
+    let home = home.clone();
+    let window = WebviewWindowBuilder::new(app, MAIN, target)
+        .title("L-Ai")
+        .inner_size(1180.0, 800.0)
+        .min_inner_size(360.0, 480.0)
+        .center()
+        .visible(false)
+        .on_navigation(move |url| is_ours(url, home.lock().unwrap().as_ref()))
+        .on_new_window(|url, _| {
+            if matches!(url.scheme(), "http" | "https" | "mailto") {
+                let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+            }
+            NewWindowResponse::Deny
+        })
+        .on_page_load(|window, load| {
+            if load.event() == PageLoadEvent::Finished {
+                let _ = window.show();
+            }
+        })
+        .build();
+    if let Err(error) = window {
+        eprintln!("the window didn't open: {error}");
+        app.exit(1);
+    }
+}
+
+fn is_ours(url: &Url, home: Option<&Url>) -> bool {
+    home.is_some_and(|home| url.origin() == home.origin())
+        || url.scheme() == "tauri"
+        || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_our_own_page_is_shown() {
+        let home: Url = "http://127.0.0.1:8750/login?ticket=x".parse().unwrap();
+        let ours = |url: &str| is_ours(&url.parse().unwrap(), Some(&home));
+        assert!(ours("http://127.0.0.1:8750/"));
+        assert!(ours("tauri://localhost/failed.html"));
+        assert!(!ours("http://127.0.0.1:8751/"));
+        assert!(!ours("https://example.com/"));
+        assert!(!ours("http://tauri.localhost.example.com/"));
+        assert!(!is_ours(&"http://127.0.0.1:8750/".parse().unwrap(), None));
+    }
+}

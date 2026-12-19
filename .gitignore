@@ -1,0 +1,17 @@
+.local/
+node_modules/
+dist/
+target/
+target-win/
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.tsbuildinfo
+desktop/resources/engine/
+desktop/resources/.work/
+desktop/gen/
+test-results/
+.DS_Store
