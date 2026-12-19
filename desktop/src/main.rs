@@ -69,6 +69,7 @@ fn on_engine(app: &AppHandle, home: &Home, event: Event) {
             WebviewUrl::External(address)
         }
         Event::InUse => WebviewUrl::App("in-use.html".into()),
+        Event::NewerData => WebviewUrl::App("newer-data.html".into()),
         Event::Failed => WebviewUrl::App("failed.html".into()),
     };
     let (app, home) = (app.clone(), home.clone());

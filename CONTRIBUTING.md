@@ -49,6 +49,16 @@ npm run check
 
 This runs formatting, linting, type checks and unit tests for all three parts. `npm run check engine` runs only one part: `repo`, `web`, `engine` or `desktop`. `npm run format` fixes the formatting.
 
+The page is also tested in a real browser, with invented chats and a pretend model:
+
+```sh
+npx playwright install chromium
+npm run build
+npm run test:page
+```
+
+The first line is needed only once. It fetches the browser for the tests.
+
 The check for secrets needs [gitleaks](https://github.com/gitleaks/gitleaks). Without it, that check is skipped on your computer and runs on GitHub.
 
 ## Build the installers
@@ -71,4 +81,4 @@ On Windows this makes the installer, on Linux an AppImage and a `.deb`. Build Li
 
 ## Sending a change
 
-Keep it small and about one thing. Run `npm run check` first. Say what a person notices, and how you tried it.
+Keep it small and about one thing. Run `npm run check` and `npm run test:page` first. Say what a person notices, and how you tried it.

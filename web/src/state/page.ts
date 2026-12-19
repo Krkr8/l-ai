@@ -7,7 +7,8 @@ export type Notice = { text: string; undo?: () => void };
 
 export const drawer = shared(false);
 export const finding = shared(false);
-export const renaming = shared<string | null>(null);
+/** The chat that is getting another name, and where: in the list or above the conversation. */
+export const renaming = shared<`${"side" | "top"} ${string}` | null>(null);
 export const notice = shared<Notice | null>(null);
 
 let timer: ReturnType<typeof setTimeout> | undefined;

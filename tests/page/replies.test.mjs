@@ -130,14 +130,18 @@ describe("live replies", { concurrency: process.env.CI ? 2 : 4 }, () => {
       empty: /can't be read/,
       "too-short": /too long for this model/,
     };
-    await Promise.all(
-      Object.entries(said).map(async ([model, words]) => {
-        const w = await world(t, { model });
-        await w.say("Hello");
-        await w.page.locator(".trouble, .aside").getByText(words).first().waitFor();
-        await w.page.screenshot({ path: `${shots}/problem-${model}.png` });
-      }),
-    );
+    const w = await world(t, { model: "echo" });
+    for (const [model, words] of Object.entries(said)) {
+      const chat = await w.page.evaluate(async (name) => {
+        const body = JSON.stringify({ model: `test/${name}`, text: "Hello", key: name });
+        const answer = await fetch("/api/chats", { method: "POST", body });
+        return (await answer.json()).chat.id;
+      }, model);
+      await w.page.evaluate((id) => (location.hash = `#/chat/${id}`), chat);
+      await w.page.locator(".trouble, .aside").getByText(words).first().waitFor();
+      await w.page.waitForTimeout(250);
+      await w.page.screenshot({ path: `${shots}/problem-${model}.png` });
+    }
   });
 });
 

@@ -4,6 +4,10 @@ name: Package
 
 on:
   workflow_dispatch:
+    inputs:
+      run:
+        description: Only try the installers of this earlier run (its number), without building again
+        default: ""
   push:
     branches: [main]
     paths:
@@ -17,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: package-${{ github.ref }}
+  group: package-${{ github.ref }}-${{ inputs.run }}
   cancel-in-progress: true
 
 env:
@@ -26,6 +30,7 @@ env:
 
 jobs:
   build:
+    if: ${{ !inputs.run }}
     strategy:
       fail-fast: false
       matrix:
@@ -76,6 +81,10 @@ jobs:
 
   try:
     needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.run) }}
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -97,6 +106,8 @@ jobs:
         with:
           name: ${{ matrix.name }}
           path: out
+          run-id: ${{ inputs.run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Try it on Windows
         if: matrix.name == 'windows'
         run: node tests/desktop/packaged.mjs "$(ls out/*setup.exe | grep -v 0.99)" "$(ls out/*0.99*setup.exe)"

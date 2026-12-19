@@ -24,9 +24,14 @@ const powershell = (script) => run("powershell.exe", "-NoProfile", "-NonInteract
 async function until(what, check, seconds = 20) {
   const end = Date.now() + seconds * 1000;
   for (;;) {
-    const found = await check();
-    if (found) return found;
-    if (Date.now() > end) throw new Error(`Waited ${seconds} s for: ${what}`);
+    let problem = "";
+    try {
+      const found = await check();
+      if (found) return found;
+    } catch (error) {
+      problem = error.message; // a window can go away while it is being looked at
+    }
+    if (Date.now() > end) throw new Error(`Waited ${seconds} s for: ${what} ${problem}`);
     await sleep(100);
   }
 }
@@ -51,7 +56,7 @@ const system = windows
       install: (file) => run(file, "/S"),
       uninstall: () => run(join(process.env.LOCALAPPDATA, "L-Ai", "uninstall.exe"), "/S"),
       close: (app) => powershell(`(Get-Process -Id ${app.pid}).CloseMainWindow()`),
-      hasWindow: (app) => powershell(`(Get-Process -Id ${app.pid}).MainWindowHandle`) !== "0",
+      hasWindow: (app) => Number(powershell(`(Get-Process -Id ${app.pid}).MainWindowHandle`)) > 0,
       cover: () => {
         spawn("notepad.exe", { detached: true, stdio: "ignore" }).unref();
       },
@@ -95,8 +100,8 @@ async function read(name) {
       env: { ...env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" },
       stdio: "ignore",
     });
-    const browser = await until("the page", () =>
-      chromium.connectOverCDP("http://127.0.0.1:9333").catch(() => null),
+    const browser = await until("a way to look into the window", () =>
+      chromium.connectOverCDP("http://127.0.0.1:9333"),
     );
     const page = await until("the page", () =>
       browser
@@ -124,6 +129,7 @@ async function read(name) {
     const ask = async (method, path, body) => {
       const answer = await fetch(`http://127.0.0.1:4455${path}`, {
         method,
+        headers: { "Content-Type": "application/json" },
         body: body && JSON.stringify(body),
       });
       return (await answer.json()).value;
@@ -214,6 +220,34 @@ const checks = {
   },
 };
 
+/** What the computer looked like when a check failed, and then a clean table for the next check. */
+function lookAndClear(number) {
+  try {
+    if (windows) {
+      const picture = join(shots, `failed-${number}.png`);
+      console.log(
+        powershell(
+          `Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'l-ai|python|msedgewebview2|notepad' } | Select-Object -First 12 | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" };
+          Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -ErrorAction SilentlyContinue | ForEach-Object { "listening: $($_.LocalPort) by $($_.OwningProcess)" };
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing;
+          $b = [Windows.Forms.SystemInformation]::VirtualScreen;
+          $p = New-Object Drawing.Bitmap $b.Width, $b.Height;
+          [Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size);
+          $p.Save('${picture}')`,
+        ),
+      );
+      powershell("Stop-Process -Name l-ai, notepad -Force -ErrorAction SilentlyContinue; exit 0");
+    } else {
+      console.log(
+        run("sh", "-c", "ps -eo pid,ppid,args | grep -i 'l-ai\\|l_ai' | head -12; pkill -x l-ai; true"),
+      );
+      system.uncover();
+    }
+  } catch (error) {
+    console.log(`(couldn't look: ${error.message})`);
+  }
+}
+
 let failed = 0;
 for (const [name, check] of Object.entries(checks)) {
   const started = Date.now();
@@ -223,6 +257,7 @@ for (const [name, check] of Object.entries(checks)) {
   } catch (error) {
     failed++;
     console.log(`FAILED ${name}\n${error.stack}\n${error.stderr ?? ""}`);
+    lookAndClear(failed);
   }
 }
 process.exit(failed ? 1 : 0);

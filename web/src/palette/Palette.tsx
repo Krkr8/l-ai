@@ -10,7 +10,7 @@ import {
   SunMoon,
 } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { goTo, titleOf } from "../side/Sidebar";
 import * as actions from "../state/actions";
 import { attempt, finding } from "../state/page";
@@ -50,8 +50,8 @@ function Find() {
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
   const chats = useKnown((known) => known.chats);
+  const loaded = useKnown((known) => known.loaded);
   const list = useRef<HTMLDivElement>(null);
-  const wanted = useDeferredValue(text);
 
   const all = useMemo<Found[]>(
     () => [
@@ -100,7 +100,7 @@ function Find() {
     [chats],
   );
   const found = useMemo(() => {
-    const words = simple(wanted).split(/\s+/).filter(Boolean);
+    const words = simple(text).split(/\s+/).filter(Boolean);
     const fits = words.length
       ? all.filter((one) => words.every((word) => simple(one.name).includes(word)))
       : all.filter((one) => one.group === "chats" || one.key === "new" || one.key === "settings");
@@ -109,7 +109,7 @@ function Find() {
       fits.filter((one) => one.group === group).slice(0, words.length ? MOST : 8),
     );
     return some;
-  }, [all, wanted]);
+  }, [all, text]);
 
   const chosen = Math.min(at, found.length - 1);
   useEffect(() => {
@@ -175,7 +175,7 @@ function Find() {
             </div>
           </div>
         ))}
-        {!found.length && <p className="none">{t("find.nothing", { text: wanted })}</p>}
+        {!found.length && loaded && <p className="none">{t("find.nothing", { text })}</p>}
       </div>
     </>
   );

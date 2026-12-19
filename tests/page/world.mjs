@@ -75,32 +75,37 @@ export class Engine {
   }
 }
 
+/** The fake model server. */
+export async function startModels() {
+  const port = await freePort();
+  const address = `http://127.0.0.1:${port}`;
+  const fake = start([join(root, "tests/fakes/model_server.py"), "--port", String(port)]);
+  const answers = () =>
+    fetch(`${address}/log`).then(
+      () => true,
+      () => false,
+    );
+  await until(answers, "the fake models");
+  return { address, end: () => fake.kill() };
+}
+
 /**
  * Ends by itself with the test. plan: { model, settings, chats: [number of messages, …], browser: "chromium" | "webkit", page: options }
  */
 export async function world(test, plan = {}) {
   const folder = mkdtempSync(join(tmpdir(), "l-ai-test-"));
   const data = join(folder, "data");
-  const modelsPort = await freePort();
-  const models = `http://127.0.0.1:${modelsPort}`;
   const ending = [() => rmSync(folder, { recursive: true, force: true, maxRetries: 10 })];
   const end = async () => {
     for (const one of ending.splice(0).reverse()) await one();
   };
   test?.after(end);
-  const fake = start([join(root, "tests/fakes/model_server.py"), "--port", String(modelsPort)]);
-  ending.push(() => fake.kill());
+  const fake = await startModels();
+  const models = fake.address;
+  ending.push(fake.end);
   const seeding = start([join(root, "tests/page/seed.py"), data, models, JSON.stringify(plan)]);
   const seeded = await new Promise((done) => seeding.once("exit", done));
   if (seeded !== 0) throw new Error("the test data wasn't made");
-  await until(
-    () =>
-      fetch(`${models}/log`).then(
-        () => true,
-        () => false,
-      ),
-    "the fake models",
-  );
   const engine = new Engine(data, await freePort());
   const login = await engine.start();
   ending.push(() => engine.end());

@@ -127,7 +127,7 @@ const Tick = ({ checked }: { checked: boolean }) => (
 function Table({ token, live }: { token: Tokens.Table; live: boolean }) {
   // Widths come from the first lines only: later ones must not move what is already there.
   const sizes = token.header.map((cell, index) =>
-    Math.min(44, Math.max(7, cell.text.length + 2, token.rows[0]?.[index]?.text.length ?? 0)),
+    Math.min(44, Math.max(11, cell.text.length + 2, token.rows[0]?.[index]?.text.length ?? 0)),
   );
   const all = sizes.reduce((sum, size) => sum + size, 0);
   const cell = (one: Tokens.TableCell, index: number, Tag: "th" | "td", fading: boolean) => (

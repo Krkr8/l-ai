@@ -20,6 +20,8 @@ const HEALTHY: Duration = Duration::from_secs(20);
 pub enum Event {
     Ready(Url),
     InUse,
+    /// A newer version has used this data, so this one must not touch it.
+    NewerData,
     Failed,
 }
 
@@ -99,6 +101,9 @@ fn run_once(folder: &Path, shared: &Shared, tell: &impl Fn(Event)) -> std::io::R
         } else if message["failed"] == "in-use" {
             explained = true;
             tell(Event::InUse);
+        } else if message["failed"] == "newer-data" {
+            explained = true;
+            tell(Event::NewerData);
         }
     }
     // The output closed, so the engine is ending. [Engine::end] may have taken it already.

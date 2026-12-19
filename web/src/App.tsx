@@ -87,10 +87,10 @@ function Top({ chat }: { chat?: string | null }) {
         <Menu size={20} />
       </button>
       {found &&
-        (name === found.id && !drawer.get() ? (
-          <Name chat={found} />
+        (name === `top ${found.id}` ? (
+          <Name chat={found} at="top" />
         ) : (
-          <ChatMenu chat={found} open={menu} setOpen={setMenu}>
+          <ChatMenu chat={found} at="top" open={menu} setOpen={setMenu}>
             <button type="button" className="title">
               <span className="one" dir="auto">
                 {titleOf(found)}

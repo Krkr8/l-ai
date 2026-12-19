@@ -94,13 +94,13 @@ const Group = ({ name, chats, current }: { name: string; chats: Chat[]; current:
 
 const Row = memo(function Row({ chat, on }: { chat: Chat; on: boolean }) {
   const [menu, setMenu] = useState(false);
-  const name = renaming.use() === chat.id;
+  const name = renaming.use() === `side ${chat.id}`;
   // The menu is only made for a row somebody is on: there can be many rows.
   const [near, setNear] = useState(false);
   if (name)
     return (
       <li className="chat">
-        <Name chat={chat} />
+        <Name chat={chat} at="side" />
       </li>
     );
   return (
@@ -130,7 +130,7 @@ const Row = memo(function Row({ chat, on }: { chat: Chat; on: boolean }) {
       </button>
       {chat.writing && <i className="busy" role="img" aria-label={t("side.writing")} />}
       {near || on ? (
-        <ChatMenu chat={chat} open={menu} setOpen={setMenu} />
+        <ChatMenu chat={chat} at="side" open={menu} setOpen={setMenu} />
       ) : (
         <button
           type="button"
@@ -145,9 +145,16 @@ const Row = memo(function Row({ chat, on }: { chat: Chat; on: boolean }) {
   );
 });
 
-type MenuProps = { chat: Chat; open: boolean; setOpen: (open: boolean) => void; children?: ReactNode };
+type Place = "side" | "top";
+type MenuProps = {
+  chat: Chat;
+  at: Place;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  children?: ReactNode;
+};
 
-export function ChatMenu({ chat, open, setOpen, children }: MenuProps) {
+export function ChatMenu({ chat, at, open, setOpen, children }: MenuProps) {
   const rename = useRef(false);
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
@@ -168,7 +175,7 @@ export function ChatMenu({ chat, open, setOpen, children }: MenuProps) {
             if (!rename.current) return;
             rename.current = false;
             event.preventDefault();
-            renaming.set(chat.id);
+            renaming.set(`${at} ${chat.id}`);
           }}
         >
           <DropdownMenu.Item
@@ -202,9 +209,9 @@ async function remove(chat: string) {
   });
 }
 
-export function Name({ chat }: { chat: Chat }) {
+export function Name({ chat, at }: { chat: Chat; at: Place }) {
   const save = (value: string) => {
-    if (renaming.get() !== chat.id) return;
+    if (renaming.get() !== `${at} ${chat.id}`) return;
     renaming.set(null);
     const title = value.trim();
     if (title && title !== chat.title) void attempt(actions.changeChat(chat.id, { title }));
@@ -217,7 +224,9 @@ export function Name({ chat }: { chat: Chat }) {
       maxLength={200}
       dir="auto"
       ref={(input) => {
-        if (input && document.activeElement !== input) input.select();
+        if (!input || document.activeElement === input) return;
+        input.focus();
+        input.select();
       }}
       onBlur={(event) => save(event.target.value)}
       onKeyDown={(event) => {

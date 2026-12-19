@@ -6,6 +6,7 @@ person at the computer. It needs mutter (part of GNOME), PyGObject and GStreamer
 
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -109,3 +110,13 @@ class Session:
     def end(self) -> None:
         self.mutter.terminate()
         self.mutter.wait(10)
+
+
+if __name__ == "__main__":
+    # Runs any command in a session of its own.
+    session = Session()
+    try:
+        code = subprocess.run(sys.argv[1:], env=session.env).returncode
+    finally:
+        session.end()
+    sys.exit(code)
