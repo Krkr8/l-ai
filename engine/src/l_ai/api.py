@@ -100,6 +100,7 @@ class Api:
         main: MainFile,
         projects: Projects,
         connectors: Connectors,
+        scheduled: Callable[[], list[dict[str, Any]]],
     ) -> None:
         self.hub = hub
         self.settings = settings
@@ -109,6 +110,7 @@ class Api:
         self.main = main
         self.projects = projects
         self.connectors = connectors
+        self.scheduled = scheduled
 
     def routes(self) -> list[Route]:
         return [
@@ -137,6 +139,7 @@ class Api:
                 "main": self.main.as_data(),
                 "sources": self.sources.as_data(),
                 "connectors": self.connectors.all(),
+                "scheduled": self.scheduled(),
                 "places": places(),
                 "local": self.sources.server.as_data(),
                 "downloads": [one.as_data() for one in self.sources.downloads.all.values()],

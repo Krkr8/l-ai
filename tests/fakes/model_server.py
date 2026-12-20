@@ -189,6 +189,9 @@ def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
                     "One moment. " if not done else "", calls=[(name, values) for name, values, _ in together]
                 )
             return Script(f"That is all. I was told: {asked}" if done else f"Nothing to do. You said: {asked}")
+        case "speaks":  # says what it was given to say, one piece for each time it is asked again
+            pieces = orders.split("\n---\n")
+            return Script(pieces[min(sum(one["role"] == "assistant" for one in messages), len(pieces) - 1)])
         case "suggests":  # whatever it reads, it wants to put into the main file
             if answered:
                 return Script("Shall I keep that?")

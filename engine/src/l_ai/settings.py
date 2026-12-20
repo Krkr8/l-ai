@@ -39,6 +39,7 @@ CHOICES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "models_folder": (None, _folder_or_nothing),
     "cloud_known": (False, _one_of(True, False)),  # whether the person was told what a cloud model means
     "main_to_clouds": (False, _one_of(True, False)),  # whether cloud models get the main file too
+    "notify": (True, _one_of(True, False)),  # whether scheduled messages show up on the desktop
     "keys_in_file": (False, _one_of(True, False)),
 }
 

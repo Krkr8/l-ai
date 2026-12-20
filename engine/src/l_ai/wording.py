@@ -1,0 +1,242 @@
+"""Puts a scheduled message into words.
+
+The list of entries is written by code and stands below, so the model only says a few sentences about it. It names
+entries by their number, and code puts in the exact title. What it writes is checked: every day, time and number has to
+come from the lookups. After two bad tries there are no words, only the list.
+"""
+
+import json
+import re
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+from . import dates
+from .context import shorten
+from .dealing import RESULTS, wrapped
+from .facts import Group
+from .models import Ended, Model, ModelProblem, Request, Text, Turn
+from .words import plain
+
+SYSTEM = (
+    "You are {name}. You write one short message that the person gets at a time they set. Write in the language of "
+    "what they want to hear. Be warm, calm and plain."
+)
+LISTED = (
+    "The app puts the list of entries right below your words, with all titles and dates. So don't repeat the list and "
+    "don't write one. Write one to three short sentences: what the day looks like, and what matters most.\n"
+    "- To name an entry, write only its number in brackets, such as [2]. The app puts in the title. Never write a "
+    "title yourself.\n"
+    "- Never mention a task, a date, a time or a number that doesn't stand below. Don't give advice about how to do "
+    "something, and don't guess why it matters."
+)
+NOTHING = (
+    "There is nothing on the list. Say that in one short sentence, in a friendly way. Don't invent anything to do, and "
+    "don't name any date, time or number."
+)
+READ = (
+    "Sum up what matters for the person in at most five short sentences. Say only what stands in the results. Copy "
+    "names, dates, times and numbers exactly. Leave out links."
+)
+FREE = "Write one to four short sentences. Don't invent appointments, tasks or facts about the person's day."
+AGAIN = "That can't be sent: {why}. Write the whole message again without that."
+GROUPS = {
+    "overdue": "Should have been done before today",
+    "today": "Today",
+    "next": "Coming up",
+    "undated": "Without a date",
+    "done": "Done today",
+}
+LIST_LINE = re.compile(r"^\s*(?:[-*•–]|\d{1,3}[.)]|#+)\s+", re.M)
+MARK = re.compile(r"\*{0,2}\[(\d{1,3})\]\*{0,2}")
+CLOCK = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])")
+COUNTS = {
+    **{word: number for number, words in enumerate((
+        "two zwei اثنان اثنين", "three drei ثلاث ثلاثه", "four vier اربع اربعه", "five funf خمس خمسه",
+        "six sechs ست سته", "seven sieben سبع سبعه", "eight acht ثمان ثمانيه", "nine neun تسع تسعه",
+        "ten zehn عشر عشره", "eleven elf", "twelve zwolf",
+    ), 2) for word in words.split()},
+}  # fmt: skip
+MOST = 900  # letters
+
+
+@dataclass(frozen=True)
+class Material:
+    """What a message is about."""
+
+    wish: str  # what the person wants to hear, in their words
+    now: datetime
+    groups: list[Group]
+    texts: list[tuple[str, str]]  # connector and what it said, when that was no list
+    asked: bool  # whether anything was looked up at all
+    ahead: int = 0
+    main: str = ""  # what the person wrote for all chats
+
+    @property
+    def numbered(self) -> list[str]:
+        return [one.title for group in self.groups for one in group.entries]
+
+
+def ask(material: Material, name: str, limit: int) -> Request:
+    today = material.now.date()
+    parts = [f"It is {dates.named(today)}, {material.now:%H:%M}."]
+    if material.main:
+        parts.append(f"What the person wrote about themselves:\n{shorten(material.main, limit // 5)}")
+    number, lines = 0, []
+    for group in material.groups:
+        lines.append(f"{GROUPS[group.what]}, {len(group.entries)} in all:")
+        for one in group.entries:
+            number += 1
+            if number <= 40:
+                facts = [_when(one.day, today) if group.what in ("overdue", "next") else "", one.time, one.details]
+                lines.append(f"[{number}] {one.title}" + "".join(f", {fact}" for fact in facts if fact))
+    if lines:
+        parts.append(wrapped("the lookups", "list", "\n".join(lines)))
+    for where, text in material.texts:
+        parts.append(wrapped(where, "lookup", shorten(text, limit * 4 // 10 // len(material.texts))))
+    parts.append(f"What the person wants in this message: {material.wish}")
+    parts.append(LISTED if lines else READ if material.texts else NOTHING if material.asked else FREE)
+    system = SYSTEM.format(name=name)
+    if lines or material.texts:
+        system += f"\n\n{RESULTS}"
+    return Request(system, (Turn("person", "\n\n".join(parts)),), (), min(600, limit // 4), False, careful=True)
+
+
+def _when(day: date | None, today: date) -> str:
+    if day is None:
+        return ""
+    return "tomorrow" if day == today + timedelta(1) else f"{dates.DAYS[day.weekday()]}, {day.day} {dates.MONTHS[day.month - 1]}"  # fmt: skip  # noqa: E501
+
+
+async def write(model: Model, material: Material, name: str) -> str:
+    """The words, or nothing when the model can't do it without making something up."""
+    request = ask(material, name, model.limit)
+    for _ in range(2):
+        text = await _answer(model, request)
+        wrong = check(text, material)
+        if not wrong:
+            return filled(text, material.numbered)
+        request = Request(
+            request.system, (*request.turns, Turn("assistant", text), Turn("person", AGAIN.format(why=wrong))), (),
+            request.most, False, careful=True,
+        )  # fmt: skip
+    return ""
+
+
+async def _answer(model: Model, request: Request) -> str:
+    text = ""
+    async for piece in model.answer(request):
+        if isinstance(piece, Text):
+            text += piece.text
+        elif isinstance(piece, Ended) and piece.why == "length":
+            return ""
+    if not text.strip():
+        raise ModelProblem("broken", "The answer was empty.")
+    return text.strip()
+
+
+def filled(text: str, titles: list[str]) -> str:
+    """Puts the exact titles in the place of their numbers."""
+
+    def title(match: re.Match[str]) -> str:
+        return "**" + re.sub(r"([\\`*_\[\]<>#|~!$])", r"\\\1", titles[int(match[1]) - 1]) + "**"
+
+    return MARK.sub(title, text)
+
+
+def check(text: str, material: Material) -> str:
+    """What can't stay in this text, in words for the model. Nothing when everything in it is known."""
+    today = material.now.date()
+    if not text:
+        return "it was too long"
+    titles = material.numbered
+    used = [int(match[1]) for match in MARK.finditer(text)]
+    if any(not 1 <= number <= len(titles) for number in used):
+        return "it uses a number in brackets that isn't on the list"
+    if len(text) > MOST * (1 if material.groups or not material.texts else 2):
+        return "it is too long"
+    if re.search(r"https?:|www\.|\]\(", text):
+        return "it has a link"
+    if material.groups and LIST_LINE.search(text):
+        return "it has a list, but the app adds the list itself"
+    bare = MARK.sub(" ◆ ", text)
+    source = "\n".join([material.wish, material.main, *titles, *(said for _, said in material.texts)])
+    source += "\n" + "\n".join(f"{one.time} {one.details}" for group in material.groups for one in group.entries)
+    return _wrong_days(text, bare, source, material, today) or _wrong_numbers(bare, source, material) or (
+        _wrong_names(bare, source)
+    )  # fmt: skip
+
+
+def _wrong_days(text: str, bare: str, source: str, material: Material, today: date) -> str:
+    ordered = [one for group in material.groups for one in group.entries]
+    known = {one.day for one in ordered if one.day} | {today}
+    for found in dates.find(source, today):
+        known |= {found.first, found.last}
+    for match in dates.ISO.finditer(source):
+        try:
+            known.add(date(int(match[1]), int(match[2]), int(match[3])))
+        except ValueError:
+            continue
+    nearby = {today + timedelta(days) for days in range(material.ahead + 1)}
+    for found in dates.find(bare, today):
+        if not found.exact or found.first in known or found.first in nearby:
+            continue
+        # "since Friday" means the last one, not the next.
+        if any(day.weekday() == found.first.weekday() and abs((day - today).days) <= 7 for day in known) and (
+            plain(found.words).split()[-1] in dates.WEEKDAYS
+        ):
+            continue
+        return f'"{found.words}" stands nowhere in the results'
+    for sentence in re.split(r"(?<=[.!?؟])\s+|\n+", text):
+        days = {ordered[int(match[1]) - 1].day for match in MARK.finditer(sentence)}
+        if not days:
+            continue
+        for found in dates.find(MARK.sub(" ◆ ", sentence), today):
+            fits = any(day and (day == found.first or day.weekday() == found.first.weekday()) for day in days)
+            if found.exact and found.first != today and not fits:
+                return f'"{found.words}" is the wrong day for what that sentence names'
+    return ""
+
+
+def _wrong_numbers(bare: str, source: str, material: Material) -> str:
+    sizes = [len(group.entries) for group in material.groups]
+    counts = {
+        *sizes,
+        sum(sizes),
+        sum(len(group.entries) for group in material.groups if group.what in ("overdue", "today")),
+    }
+    numbers = {int(one) for one in re.findall(r"\d+", source)} | counts | {material.now.day, material.now.year}
+    clocks = {(int(match[1]), match[2]) for match in CLOCK.finditer(source)}
+    for match in CLOCK.finditer(bare):
+        if (int(match[1]), match[2]) not in clocks and match[0] != f"{material.now:%H:%M}":
+            return f"the time {match[0]} stands nowhere in the results"
+    rest = CLOCK.sub(" ", bare)
+    for found in reversed(dates.find(rest, material.now.date())):
+        rest = rest[: found.at[0]] + " " + rest[found.at[1] :]
+    for one in re.findall(r"\d+", rest):
+        if int(one) not in numbers:
+            return f"the number {one} stands nowhere in the results"
+    said = {word for word in plain(source).split() if word in COUNTS}
+    for word in plain(rest).split():
+        if word in COUNTS and COUNTS[word] not in numbers and word not in said:
+            return f'"{word}" is a wrong count'
+    return ""
+
+
+def _wrong_names(bare: str, source: str) -> str:
+    """Something in quotes or in bold is a title, and titles are never the model's own."""
+    known = plain(source)
+    for match in re.finditer(r"\*\*([^*\n]{3,80})\*\*|[\"“„«]([^\"”“»\n]{3,80})[\"”“»]", bare):
+        name = match[1] or match[2]
+        if "◆" not in name and plain(name).strip(" .,:;!?") not in known:
+            return f'"{name}" stands nowhere in the results'
+    return ""
+
+
+def as_text(groups: list[Group], texts: list[tuple[str, str]]) -> str:
+    """The list for a later question in the same chat."""
+    lines = []
+    for group in groups:
+        lines.append(f"{GROUPS[group.what]}:")
+        lines += [f"- {one.title}" + (f" ({one.day} {one.time})".replace(" )", ")") if one.day else "")
+                  for one in group.entries]  # fmt: skip
+    return "\n".join([*lines, *(f"{where}: {json.dumps(text[:300], ensure_ascii=False)}" for where, text in texts)])

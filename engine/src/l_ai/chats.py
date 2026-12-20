@@ -62,6 +62,7 @@ class Chats:
             "model": row["model"],
             "think": None if row["think"] is None else bool(row["think"]),
             "pinned": row["pinned_at"] is not None,
+            "today": row["kind"] == "today",
             "updated": row["updated_at"],
             "writing": "writing" in busy,
             "waiting": "waiting" in busy,
@@ -82,11 +83,19 @@ class Chats:
     def tell_chat(self, chat: str) -> None:
         self.hub.tell("chat", chat=self.brief(chat))
 
-    def create(self, model: str | None = None, project: str | None = None, think: bool | None = None) -> str:
+    def create(
+        self,
+        model: str | None = None,
+        project: str | None = None,
+        think: bool | None = None,
+        kind: str | None = None,
+        title: str = "",
+    ) -> str:
         chat, now = new_id(), time.time()
         self.store.run(
-            "INSERT INTO chats (id, model, project, think, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-            chat, model, project, think, now, now,
+            "INSERT INTO chats (id, title, titled_by, model, project, think, kind, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            chat, title, "person" if title else "nobody", model, project, think, kind, now, now,
         )  # fmt: skip
         self.tell_chat(chat)
         return chat
@@ -106,6 +115,11 @@ class Chats:
         self.hub.tell("chat_gone", chat=chat)
 
     def restore(self, chat: str) -> None:
+        # There is one chat for today. When a new one was begun in the meantime, the old one comes back as a usual chat.
+        self.store.run(
+            "UPDATE chats SET kind = NULL WHERE id = ? AND EXISTS "
+            "(SELECT 1 FROM chats WHERE kind = 'today' AND deleted_at IS NULL)", chat,
+        )  # fmt: skip
         self.store.run("UPDATE chats SET deleted_at = NULL WHERE id = ?", chat)
         self.tell_chat(chat)
 
@@ -187,7 +201,7 @@ class Chats:
     def index(self, message: str) -> None:
         """Makes the words of a message findable."""
         rows = self.store.all(
-            "SELECT text FROM parts WHERE message = ? AND kind IN ('text', 'file') ORDER BY position", message
+            "SELECT text FROM parts WHERE message = ? AND kind IN ('text', 'file', 'facts') ORDER BY position", message
         )
         words = plain("\n".join(row["text"] for row in rows))
         if words.strip():
@@ -262,6 +276,12 @@ class Chats:
         """Takes back something that turned out to be wrong while the reply is still being written."""
         self.store.run("DELETE FROM parts WHERE id = ? AND message = ?", part, message)
         self.tell_message(message)
+
+    def empty(self, message: str, keep: str) -> None:
+        """Takes everything out of a message except parts of the kind [keep], to write it once more."""
+        with self.store.together():
+            self.store.run("DELETE FROM parts WHERE message = ? AND kind != ?", message, keep)
+            self.store.run("DELETE FROM turns WHERE message = ?", message)
 
     def begin_again(self, message: str) -> None:
         """A reply that waited, or broke off, goes on."""

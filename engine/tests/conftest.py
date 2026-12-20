@@ -128,6 +128,7 @@ class World:
     connectors: FakeConnectors
     connector_home: str
     opened: list[str]  # addresses that were shown in the person's browser
+    noticed: list[tuple[str, str, str]]  # what was shown on the desktop
     keys: int = 0
     pages: list[Page] = field(default_factory=list)
 
@@ -166,7 +167,7 @@ class World:
         return answer
 
 
-MODELS = ["echo", "slow", "fast", "bursts", "thinking", "waits", "tools", "bad-tools", "broken-json", "cut-off", "doer", "boaster",
+MODELS = ["echo", "slow", "fast", "bursts", "thinking", "waits", "tools", "bad-tools", "broken-json", "cut-off", "doer", "speaks", "boaster",
           "error-inside", "too-short", "empty", "suggests", "quiet", "wrong-key", "no-credit", "rate-limit", "overloaded"]  # fmt: skip
 
 
@@ -200,6 +201,7 @@ async def world(folder: Path, before: World | None = None) -> AsyncIterator[Worl
     connectors = before.connectors if before else FakeConnectors()
     connector_socket = listen(int(before.connector_home.rsplit(":")[-1]) if before else 0)
     opened: list[str] = []
+    noticed: list[tuple[str, str, str]] = []
     engine = Engine(
         data,
         {
@@ -210,6 +212,7 @@ async def world(folder: Path, before: World | None = None) -> AsyncIterator[Worl
             "files": f"{fake_home}/files",
         },
         opened.append,
+        lambda title, text, chat: noticed.append((title, text, chat)),
     )
     sock = listen(0)
     port = sock.getsockname()[1]
@@ -223,7 +226,7 @@ async def world(folder: Path, before: World | None = None) -> AsyncIterator[Worl
     ):
         engine.store.set("sources", sources(fake_address))
         engine.store.set("model", "fake-openai/echo")
-        here = World(engine, http, fake, connectors, connector_home, opened)
+        here = World(engine, http, fake, connectors, connector_home, opened, noticed)
         try:
             yield here
         finally:

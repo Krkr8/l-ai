@@ -12,6 +12,7 @@ from .api import Api
 from .api_connectors import ConnectorsApi
 from .api_models import ModelsApi
 from .api_notes import NotesApi
+from .api_scheduled import ScheduledApi
 from .chats import Chats
 from .connectors import Connectors
 from .context import Memory
@@ -23,6 +24,7 @@ from .local import LocalServer
 from .mainfile import MainFile
 from .projects import Projects
 from .replies import Replies
+from .scheduled import Scheduled
 from .search import Search
 from .server import build
 from .settings import Settings
@@ -37,9 +39,10 @@ class Engine:
         folder: Path,
         addresses: dict[str, str] | None = None,
         open_page: Callable[[str], object] = webbrowser.open,
+        notify: Callable[[str, str, str], object] = lambda *_: None,
     ) -> None:
         """[addresses] puts test servers in the place of Ollama, LM Studio and the clouds. [open_page] shows an
-        address in the browser of the person."""
+        address in the browser of the person, [notify] a title and a text on the desktop that lead to a chat."""
         self.store = Store(folder)
         self.hub = Hub()
         self.settings = Settings(self.store, self.hub)
@@ -51,7 +54,7 @@ class Engine:
         self.files = Files(self.store, folder)
         self.files.clear_unused()
         self.main = MainFile(self.store, self.hub, folder)
-        self._watching: asyncio.Task[None] | None = None
+        self._watching: list[asyncio.Task[None]] = []
         addresses = addresses or {}
         self.downloads = Downloads(self.hub, addresses.get("files"))
         self.server = LocalServer(self.hub, self.settings, self.downloads, folder)
@@ -65,9 +68,14 @@ class Engine:
             self.chats, Memory(self.store), self.settings, self.sources, self.main, self.projects, self.files,
             self.connectors, self.actions,
         )  # fmt: skip
+        self.scheduled = Scheduled(
+            self.hub, self.chats, self.replies, self.connectors, self.settings, self.main, notify
+        )  # fmt: skip
+        self.scheduled_api = ScheduledApi(self.scheduled)
         self.api = Api(
-            self.hub, self.settings, self.chats, self.replies, self.sources, self.main, self.projects, self.connectors
-        )
+            self.hub, self.settings, self.chats, self.replies, self.sources, self.main, self.projects, self.connectors,
+            self.scheduled.all,
+        )  # fmt: skip
         self.connectors_api = ConnectorsApi(self.connectors, self.actions, self.replies)
         search = Search(self.store, self.projects, self.main)
         self.notes_api = NotesApi(self.chats, self.main, self.projects, self.files, search)
@@ -76,17 +84,19 @@ class Engine:
     def app(self, keys: Keys, port: int, page: Path) -> ASGIApp:
         self.connectors.port = port
         routes = [
-            *self.api.routes(), *self.models_api.routes(), *self.notes_api.routes(), *self.connectors_api.routes()
+            *self.api.routes(), *self.models_api.routes(), *self.notes_api.routes(), *self.connectors_api.routes(),
+            *self.scheduled_api.routes(),
         ]  # fmt: skip
         return build(keys, port, page, self.settings.look, routes, self.start)
 
     async def start(self) -> None:
-        self._watching = asyncio.create_task(self.main.watch())
+        self._watching = [asyncio.create_task(self.main.watch()), asyncio.create_task(self.scheduled.watch())]
 
     async def end(self) -> None:
         """Called while the server still runs, so that open pages hear about it."""
-        if self._watching:
-            self._watching.cancel()
+        for task in self._watching:
+            task.cancel()
+        await self.scheduled.end()
         await self.replies.end()
         await self.connectors.end()
         await self.downloads.end()

@@ -6,6 +6,7 @@ import contextlib
 import json
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Protocol
@@ -57,6 +58,7 @@ SUGGEST = Tool(
         "required": ["line"],
     },
 )
+RECENT = 36 * 60 * 60  # seconds that count in the chat "Today"
 MOST_SUGGESTIONS = 3  # in one reply
 LONGEST_SUGGESTION = 500  # letters
 
@@ -82,6 +84,7 @@ class Job:
     message: str
     model: str | None
     task: asyncio.Task[None]
+    by_itself: bool = False  # a scheduled message, which can do without the model
 
 
 class Writer:
@@ -159,6 +162,7 @@ class Replies:
         self.untitled: dict[str, str | None] = {}  # chats whose title waits until this computer is free again
         self.limits: dict[str, int] = {}  # what models said about their size when a chat didn't fit
         self.no_tools: set[str] = set()  # models that turned out not to know tools
+        self.redo: Callable[[str], None] | None = None  # writes a scheduled message once more
 
     # --- what a person can do
 
@@ -240,6 +244,9 @@ class Replies:
         """Another version of a reply, or the missing reply to what the person wrote."""
         row = self.chats.message_row(message)
         self._must_be_free(row["chat"])
+        if self.redo and _scheduled(self.chats.message(message)):
+            self.redo(message)
+            return
         self.actions.drop(row["chat"])
         broken_off = row["state"] in ("failed", "interrupted", "stopped")
         if broken_off and any(one["changes"] and one["decided_at"] for one in self.actions.of(message)):
@@ -290,7 +297,7 @@ class Replies:
     def stop_here(self) -> None:
         """Ends every reply that a model on this computer is writing, because the person paused the AI."""
         for job in self.jobs.values():
-            if not self.models.is_away(job.model):
+            if not job.by_itself and not self.models.is_away(job.model):
                 job.task.cancel("paused")
         for model, task in self.titles.values():
             if not self.models.is_away(model):
@@ -329,9 +336,15 @@ class Replies:
             self.chats.tell_message(message)
         self._run(chat, message, name)
 
-    def _run(self, chat: str, message: str, name: str | None) -> None:
-        task = asyncio.create_task(self._write(chat, message, name))
-        self.jobs[chat] = Job(message, name, task)
+    def speak(self, chat: str, message: str, name: str | None, work: Callable[[], Awaitable[None]]) -> None:
+        """A message that comes by itself. [work] writes it, in the place of a model that answers."""
+        self._run(chat, message, name, work)
+
+    def _run(
+        self, chat: str, message: str, name: str | None, work: Callable[[], Awaitable[None]] | None = None
+    ) -> None:
+        task = asyncio.create_task(self._write(chat, message, name, work))
+        self.jobs[chat] = Job(message, name, task, work is not None)
         task.add_done_callback(lambda _: self._never_started(chat, message))
         self.chats.tell_chat(chat)
 
@@ -341,11 +354,15 @@ class Replies:
             del self.jobs[chat]
             self.chats.finish(chat, message, "stopped")
 
-    async def _write(self, chat: str, message: str, name: str | None) -> None:
+    async def _write(
+        self, chat: str, message: str, name: str | None, work: Callable[[], Awaitable[None]] | None = None
+    ) -> None:
         writer = Writer(self.chats, chat, message)
         state, problem = "done", None
         try:
-            if await self._rounds(chat, message, name, writer):
+            if work:
+                await work()
+            elif await self._rounds(chat, message, name, writer):
                 state = "waiting"
         except asyncio.CancelledError as cancelled:
             if cancelled.args == ("paused",):
@@ -615,12 +632,18 @@ class Replies:
         if hidden and dealing.away:
             notes.append({"what": "left_out"})
         given: dict[str, frozenset[int]] = {}  # which pieces of the long files the model has already
-        for message in self.chats.path(chat):
+        path = self.chats.path(chat)
+        if self.chats.row(chat)["kind"] == "today":
+            path = _lately(path, until)
+        for message in path:
             if message["id"] == until:
                 break
             private = message["id"] in hidden
             if private and dealing.away:
                 continue
+            if about := _scheduled(message):
+                heading = f'[From the app: the scheduled message "{about["name"]}" was due on {about["day"]}.]'
+                found.append(Said(message["id"], Turn("person", heading), private))
             if message["role"] == "assistant" and (kept := self.turns.of(message["id"])):
                 for turn in dealing.answered(kept, message["id"]):
                     if turn.role == "tool":  # enough to know what it was about
@@ -701,6 +724,16 @@ class Replies:
                     name = only_visible(row["name"]).replace('"', "'")
                     found.append(f'<file name="{name}" part="more">\n{_inside(used.text)}\n</file>')
         return found
+
+
+def _scheduled(message: dict[str, Any]) -> dict[str, Any] | None:
+    return next((part["data"] for part in message["parts"] if part["kind"] == "scheduled"), None)
+
+
+def _lately(path: list[dict[str, Any]], until: str) -> list[dict[str, Any]]:
+    """The last day and a half before a message. What was on last week only confuses a question about today."""
+    then = next((one["created"] for one in path if one["id"] == until), 0)
+    return [one for one in path if one["created"] > then - RECENT]
 
 
 def _text(message: dict[str, Any]) -> str:

@@ -91,7 +91,13 @@ async def run(options: argparse.Namespace, folder: Path) -> None:
         else:
             webbrowser.open(address)
 
-    engine = Engine(folder, json.loads(os.environ.get("L_AI_PROVIDERS", "{}")), open_page)  # the middle one for tests
+    def notify(title: str, text: str, chat: str) -> None:
+        if options.shell:
+            tell(notify={"title": title, "text": text[:300], "chat": chat})
+
+    engine = Engine(
+        folder, json.loads(os.environ.get("L_AI_PROVIDERS", "{}")), open_page, notify
+    )  # the middle one for tests
     sock = listen(options.port)
     port = sock.getsockname()[1]
     address = f"http://127.0.0.1:{port}"

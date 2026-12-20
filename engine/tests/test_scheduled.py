@@ -1,0 +1,517 @@
+"""Scheduled messages: when they come, that they come once, and that nothing in them is made up."""
+
+import asyncio
+import json
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from conftest import Check, Page, World, world
+from l_ai import facts, lookups, wording
+from l_ai.models import ModelProblem
+from l_ai.scheduled import coming, slots
+from l_ai.toolbox import Usable
+
+Live = Callable[[Check], None]
+EVERY = [0, 1, 2, 3, 4, 5, 6]
+
+
+class Clock:
+    """A computer whose clock we move. It remembers what it sent, like the database does."""
+
+    def __init__(self, zone: str, start: str, days: list[int], at: str, useful: int = 3) -> None:
+        self.zone = ZoneInfo(zone)
+        self.now = datetime.fromisoformat(start).replace(tzinfo=self.zone).astimezone(UTC)
+        self.days, self.at, self.useful = days, at, useful
+        self.since = self.now.timestamp()
+        self.known: set[str] = set()
+        self.sent: list[str] = []  # the time on the clock when it came
+
+    def look(self) -> None:
+        here = self.now.astimezone(self.zone)
+        due, missed = slots(self.days, self.at, here, self.since, self.useful)
+        fresh = [f"{one:%Y-%m-%d %H:%M}" for one in due if f"{one:%Y-%m-%d %H:%M}" not in self.known]
+        self.known |= {*missed, *fresh}
+        if fresh:
+            self.sent.append(f"{here:%Y-%m-%d %H:%M}")
+
+    def run(self, minutes: int) -> None:
+        for _ in range(minutes):
+            self.now += timedelta(minutes=1)
+            self.look()
+
+    def sleep(self, minutes: int) -> None:
+        self.now += timedelta(minutes=minutes)
+        self.look()
+
+
+DAY = 24 * 60
+
+
+def test_every_day_at_its_time() -> None:
+    clock = Clock("Europe/Vienna", "2026-03-10 12:00", EVERY, "07:30")
+    clock.run(3 * DAY)
+    assert clock.sent == ["2026-03-11 07:30", "2026-03-12 07:30", "2026-03-13 07:30"]
+
+
+@pytest.mark.parametrize("at", ["00:00", "23:59"])
+def test_around_midnight(at: str) -> None:
+    clock = Clock("Europe/Vienna", "2026-03-10 12:00", [2, 3], at)  # Wednesday and Thursday
+    clock.run(7 * DAY)
+    assert clock.sent == [f"2026-03-11 {at}", f"2026-03-12 {at}"]
+
+
+def test_a_night_asleep_over_midnight() -> None:
+    clock = Clock("Europe/Vienna", "2026-03-10 22:00", EVERY, "23:30")
+    clock.sleep(3 * 60)  # until 01:00 on the next day
+    assert clock.sent == ["2026-03-11 01:00"]
+    clock.run(DAY)
+    assert clock.sent == ["2026-03-11 01:00", "2026-03-11 23:30"]
+
+
+def test_too_late_is_not_sent_any_more() -> None:
+    clock = Clock("Europe/Vienna", "2026-03-10 06:00", EVERY, "07:30", useful=3)
+    clock.sleep(6 * 60)
+    assert clock.sent == []
+    clock.run(DAY)
+    assert clock.sent == ["2026-03-11 07:30"]
+
+
+def test_after_a_week_away_only_the_newest_comes() -> None:
+    clock = Clock("Europe/Vienna", "2026-03-10 12:00", EVERY, "07:30", useful=72)
+    clock.sleep(7 * DAY)
+    assert clock.sent == ["2026-03-17 12:00"]
+    clock.run(60)
+    assert len(clock.sent) == 1
+
+
+@pytest.mark.parametrize("at", ["01:30", "02:30", "03:30"])
+def test_clocks_change_in_spring(at: str) -> None:
+    """The hour from 2 to 3 doesn't exist on 29 March 2026."""
+    clock = Clock("Europe/Vienna", "2026-03-28 12:00", EVERY, at)
+    clock.run(2 * DAY)
+    assert clock.sent == [f"2026-03-29 {'03:00' if at == '02:30' else at}", f"2026-03-30 {at}"]
+
+
+@pytest.mark.parametrize("at", ["01:30", "02:30", "03:30"])
+def test_clocks_change_in_autumn(at: str) -> None:
+    """The hour from 2 to 3 comes twice on 25 October 2026."""
+    clock = Clock("Europe/Vienna", "2026-10-24 12:00", EVERY, at)
+    clock.run(2 * DAY)
+    assert clock.sent == [f"2026-10-25 {at}", f"2026-10-26 {at}"]
+
+
+@pytest.mark.parametrize("there", ["America/New_York", "Pacific/Honolulu", "Asia/Tokyo", "Pacific/Auckland"])
+def test_travelling_never_sends_a_day_twice(there: str) -> None:
+    for hour in range(0, 24, 3):
+        clock = Clock("Europe/Vienna", "2026-03-10 12:00", EVERY, "07:30")
+        clock.run(hour * 60)
+        clock.zone = ZoneInfo(there)
+        clock.look()
+        clock.run(2 * DAY)
+        clock.zone = ZoneInfo("Europe/Vienna")
+        clock.look()
+        clock.run(2 * DAY)
+        days = [one[:10] for one in clock.sent]
+        assert len(days) == len(set(days)) and 3 <= len(days) <= 5, (there, hour, clock.sent)
+
+
+def test_a_time_that_has_passed_when_it_is_set_waits_for_the_next_day() -> None:
+    clock = Clock("Europe/Vienna", "2026-03-10 12:00", EVERY, "07:30", useful=72)
+    clock.run(60)
+    assert clock.sent == []
+
+
+def test_the_next_time() -> None:
+    now = datetime(2026, 3, 10, 12, tzinfo=UTC)  # a Tuesday
+    assert coming([1], "07:30", now, set()) == datetime(2026, 3, 17, 7, 30)
+    assert coming([1], "13:00", now, set()) == datetime(2026, 3, 10, 13)
+    assert coming([1], "13:00", now, {"2026-03-10 13:00"}) == datetime(2026, 3, 17, 13)
+
+
+# --- what lookups say
+
+TODAY = date(2026, 3, 18)  # a Wednesday
+
+
+def titles(text: str, ahead: int = 0) -> dict[str, list[str]]:
+    found = facts.entries(text, "x")
+    assert found is not None
+    return {group.what: [one.title for one in group.entries] for group in facts.groups(found, TODAY, ahead)}
+
+
+def test_tasks_are_sorted_by_when_they_matter() -> None:
+    tasks = [
+        {"id": 1, "title": "Taxes", "due_date": "2026-03-16", "status": "open"},
+        {"id": 2, "title": "Roses", "due_date": "2026-03-18", "due_time": "15:00", "status": "open"},
+        {"id": 3, "title": "Milk", "due_date": "2026-03-18", "due_time": "09:00", "status": "open"},
+        {"id": 4, "title": "Books", "due_date": "2026-03-19", "status": "open"},
+        {"id": 5, "title": "Later", "due_date": "2026-05-01", "status": "open"},
+        {"id": 6, "title": "Some day", "due_date": None, "status": "open"},
+        {"id": 7, "title": "Bread", "due_date": "2026-03-18", "status": "done", "completed_at": "2026-03-18T08:00:00"},
+        {"id": 8, "title": "Old", "due_date": "2026-03-01", "status": "done"},
+    ]
+    text = json.dumps({"tasks": tasks, "categories": [{"id": 5, "name": "Garden"}]})
+    today = {"overdue": ["Taxes"], "today": ["Milk", "Roses"], "undated": ["Some day"], "done": ["Bread"]}
+    assert titles(text) == today
+    assert titles(text, 1) == {**today, "next": ["Books"]}
+
+
+def test_other_shapes() -> None:
+    events = {
+        "items": [
+            {"summary": "Choir", "start": {"dateTime": "2026-03-18T18:30:00"}, "end": {"dateTime": "2026-03-18T20:00:00"}},
+            {"summary": "Holiday", "start": {"date": "2026-03-19"}},
+            {"summary": "Past", "start": {"date": "2026-03-17"}},
+        ]
+    }  # fmt: skip
+    assert titles(json.dumps(events), 1) == {"today": ["Choir"], "next": ["Holiday"]}
+    grouped = {"today": {"due": [{"name": "A", "dueDate": "2026-03-18"}]}, "overdue": [{"name": "B", "dueDate": "2026-03-10"}]}  # fmt: skip
+    assert titles(json.dumps(grouped)) == {"overdue": ["B"], "today": ["A"]}
+    assert titles("Here they are:\n- [ ] Roses (2026-03-18 09:00)\n- [x] Milk\n- [ ] Taxes 2026-03-01") == {
+        "overdue": ["Taxes 2026-03-01"], "today": ["Roses (2026-03-18 09:00)"],
+    }  # fmt: skip
+    assert facts.entries('{"tasks": []}', "x") == []
+    assert facts.entries("It will rain until noon.", "x") is None
+    assert facts.entries('{"weather": "rain", "degrees": 12}', "x") is None
+    assert facts.entries("[" * 5000, "x") is None
+
+
+def test_hidden_letters_and_endless_titles() -> None:
+    (one,) = facts.entries(json.dumps([{"title": "Ro\u202eses\u200b " + "x" * 400, "due": "2026-03-18"}]), "x") or []
+    assert one.title.startswith("Roses") and len(one.title) < 170
+
+
+# --- which lookup
+
+
+def tool(name: str, changes: bool = False, required: list[str] | None = None, **values: Any) -> Usable:
+    inputs = {"type": "object", "properties": values, "required": required or []}
+    return Usable("c", "Tasks", name, "", "", inputs, "p", changes, False, False)
+
+
+def test_the_right_tool_is_chosen() -> None:
+    day = {"type": "string", "format": "date"}
+    tools = [
+        tool("list_categories"),
+        tool("get_task", required=["id"], id={"type": "integer"}),
+        tool("add_task", changes=True),
+        tool("list_tasks", due_from=day, due_to=day, status={"enum": ["all", "open"]}, words={"type": "string"}),
+    ]
+    chosen = lookups.choose(tools, 0)
+    assert chosen and (chosen[0].name, chosen[1]) == ("list_tasks", {"due_to": "tomorrow", "status": "open"})
+    assert lookups.choose(tools, 7)[1]["due_to"] == "in 8 days"  # type: ignore[index]
+    assert lookups.choose([tool("search_mail", required=["query"], query={"type": "string"})], 0) is None
+    assert lookups.choose([tool("delete_all", changes=True)], 0) is None
+
+
+def test_moments_get_their_zone() -> None:
+    moment = {"type": "string", "format": "date-time"}
+    events = tool("list_events", required=["timeMin"], timeMin=moment, timeMax=moment)
+    values = lookups.fill(events, 0)
+    assert values == {"timeMin": "today", "timeMax": "tomorrow"}
+    ready, wrong = lookups.ready(values, events.inputs, TODAY)
+    assert not wrong and ready["timeMin"].startswith("2026-03-18T00:00:00") and len(ready["timeMin"]) == 25
+    assert ready["timeMax"].startswith("2026-03-19T23:59:59")
+
+
+# --- words
+
+
+def material(**more: Any) -> wording.Material:
+    entries = [
+        facts.Entry("Taxes", "x", date(2026, 3, 16), owed=True),
+        facts.Entry("Roses", "x", TODAY, "15:00", owed=True),
+        facts.Entry("Milk_and *more*", "x", date(2026, 3, 19), owed=True),
+    ]
+    base: dict[str, Any] = {
+        "wish": "Good morning", "now": datetime(2026, 3, 18, 7, 30), "groups": facts.groups(entries, TODAY, 1),
+        "texts": [], "asked": True, "ahead": 1,
+    }  # fmt: skip
+    return wording.Material(**base | more)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Good morning! Start with [1], which should have been done on Monday.",
+        "One thing is due today: [2] at 15:00. Tomorrow comes [3].",
+        "Today is Wednesday, and there are three things in all.",
+        "Guten Morgen! Heute steht [2] um 15:00 an, morgen [3].",
+        "صباح الخير! اليوم عندك [2]، وغدا [3].",
+        "A calm day. Nothing else is due tomorrow.",
+    ],
+)
+def test_true_words_stay(text: str) -> None:
+    assert wording.check(text, material()) == ""
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You have 7 things to do.",
+        "You have five things to do.",
+        "Your dentist is on March 25th.",
+        "[2] is due on Friday.",
+        "[2] is at 16:00.",
+        "Don't forget **Call the dentist**.",
+        'Don\'t forget "Call the dentist".',
+        "Start with [9].",
+        "- [1]\n- [2]",
+        "See https://example.org for more.",
+        "Heute hast du acht Dinge vor.",
+        "لا تنسى الموعد يوم السبت.",
+        "",
+    ],
+)
+def test_made_up_words_go(text: str) -> None:
+    assert wording.check(text, material())
+
+
+def test_titles_are_put_in_exactly() -> None:
+    assert wording.filled("First [3].", material().numbered) == "First **Milk\\_and \\*more\\***."
+
+
+def test_words_about_a_text() -> None:
+    weather = material(groups=[], texts=[("Weather", "Rain until 11:00, then 14 degrees. Storm on 2026-03-20.")])
+    assert (
+        wording.check("It rains until 11:00. Later it gets 14 degrees, and on Friday there is a storm.", weather) == ""
+    )
+    assert wording.check("It gets 25 degrees.", weather)
+
+
+# --- in the app
+
+
+def morning(found: dict[str, Any] | None = None, **more: Any) -> dict[str, Any]:
+    return {
+        "name": "Morning", "days": EVERY, "time": "07:30", "wish": "Say good morning and what is on today.",
+        "lookups": [{"connector": found["id"]}] if found else [], "model": "fake-openai/speaks", **more,
+    }  # fmt: skip
+
+
+def at(here: World, time: str) -> None:
+    then = datetime.combine(date.today(), datetime.strptime(time, "%H:%M").time())
+    here.engine.scheduled.now = then.astimezone
+
+
+async def add(here: World, values: dict[str, Any], waits: tuple[float, ...] = (0.01, 0.01)) -> str:
+    here.engine.scheduled.waits = waits
+    id = str((await here.http.post("/api/scheduled", json=values)).raise_for_status().json()["id"])
+    here.engine.store.run("UPDATE scheduled SET since = 1")  # as if it had been there for long
+    return id
+
+
+async def today(here: World) -> Page:
+    scheduled = here.engine.scheduled
+    scheduled.look()
+    while scheduled._queue and not scheduled._queue.done():
+        await asyncio.sleep(0.01)
+    chat = scheduled.today(make=False)
+    assert chat
+    return await here.follow(chat)
+
+
+def part(page: Page, kind: str, index: int = -1) -> Any:
+    return next((one for one in page.messages[index]["parts"] if one["kind"] == kind), None)
+
+
+def test_a_message_comes_once_with_exact_facts(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        here.models.orders = "Good morning! Start with [1]."
+        at(here, "07:29")
+        await add(here, morning(found))
+        here.engine.scheduled.look()
+        assert here.engine.scheduled.today(make=False) is None
+        at(here, "07:30")
+        page = await today(here)
+        here.engine.scheduled.look()
+        await asyncio.sleep(0.05)
+        assert len((await today(here)).messages) == 1
+        (message,) = page.messages
+        assert message["state"] == "done" and message["parent"] is None
+        assert part(page, "text")["text"] == "Good morning! Start with **Water the tomatoes**."
+        groups = {
+            one["what"]: [each["title"] for each in one["entries"]] for one in part(page, "facts")["data"]["groups"]
+        }
+        assert groups["today"] == ["Water the tomatoes"]
+        assert [one["tool"] for one in here.connectors.calls] == ["list_tasks"]
+        assert here.noticed == [("Morning", "Good morning! Start with Water the tomatoes.", page.chat)]
+        state = (await here.http.get("/api/state")).json()
+        assert [one["today"] for one in state["chats"]] == [True]
+        assert state["scheduled"][0]["next"] == f"{date.today() + timedelta(1)}T07:30"
+
+    live(check)
+
+
+def test_made_up_words_never_arrive(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        here.models.orders = "Your dentist is at 10:00.\n---\nStart with [1]."
+        await add(here, morning(found))
+        assert part(await today(here), "text")["text"] == "Start with **Water the tomatoes**."
+        here.models.orders = "Your dentist is at 10:00."
+        await add(here, morning(found, time="07:45"))
+        page = await today(here)
+        assert len(page.messages) == 2
+        assert part(page, "text") is None
+        assert part(page, "facts")["data"]["why"] == "untrue" and part(page, "facts")["data"]["groups"]
+
+    live(check)
+
+
+@pytest.mark.parametrize("how", ["paused", "model", "none"])
+def test_the_plain_facts_come_without_a_model(live: Live, how: str) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        if how == "none":
+            here.engine.store.set("model", None)
+        if how == "paused":
+
+            class Paused:
+                limit = 4000
+
+                async def prepare(self, _: Any) -> None:
+                    raise ModelProblem("paused")
+
+            here.engine.replies.models.find = lambda _: Paused()  # type: ignore[method-assign,assignment,return-value]
+        await add(here, morning(found, model={"model": "fake-openai/overloaded"}.get(how)))
+        page = await today(here)
+        data = part(page, "facts")["data"]
+        assert data["why"] == {"paused": "paused", "model": "overloaded", "none": "no_model"}[how]
+        assert page.messages[-1]["state"] == "done" and part(page, "step") is None
+        assert "Water the tomatoes" in json.dumps(data["groups"]) and "Water the tomatoes" in here.noticed[0][1]
+
+    live(check)
+
+
+def test_after_a_crash_it_is_written_once(tmp_path: Path) -> None:
+    async def check() -> None:
+        async with world(tmp_path) as here:
+            here.connectors.wait = 5.0
+            here.connectors.tools["slow"] = here.connectors.tools["tasks"]
+            found = await here.connect("slow")
+            at(here, "08:00")
+            await add(here, morning(found))
+            here.engine.scheduled.look()
+            async with asyncio.timeout(5):
+                while not here.engine.store.one("SELECT 1 FROM actions"):
+                    await asyncio.sleep(0.01)
+        here.connectors.wait = 0.0
+        async with world(tmp_path, here) as after:
+            at(after, "08:05")
+            after.models.orders = "Start with [1]."
+            async with asyncio.timeout(5):
+                while not after.engine.store.one("SELECT 1 FROM sent WHERE state = 'done'"):
+                    await asyncio.sleep(0.01)
+            page = await today(after)
+            assert len(page.messages) == 1
+            assert [one["kind"] for one in page.messages[0]["parts"]] == ["scheduled", "action", "text", "facts"]
+
+    asyncio.run(check())
+
+
+def test_a_connector_that_is_away_for_a_moment(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        here.models.orders = "Start with [1]."
+        usual, tries = here.engine.connectors.call, []
+
+        async def call(usable: Any, values: Any) -> Any:
+            from l_ai.link import LinkProblem, Outcome
+
+            tries.append(1)
+            return await usual(usable, values) if len(tries) > 2 else Outcome("not_sent", "", LinkProblem("unreachable"))  # fmt: skip
+
+        here.engine.connectors.call = call  # type: ignore[method-assign]
+        await add(here, morning(found))
+        page = await today(here)
+        assert len(tries) == 3 and part(page, "text") and part(page, "facts")["data"]["trouble"] == []
+        tries.clear()
+        await add(here, morning(found, time="07:50"), ())
+        page = await today(here)
+        assert part(page, "facts")["data"]["trouble"] == [{"from": "tasks", "problem": "unreachable"}]
+        assert part(page, "text") is None or "[" not in part(page, "text")["text"]
+
+    live(check)
+
+
+def test_private_lookups_stay_with_models_here(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks", local_only=True)
+        at(here, "08:00")
+        here.models.orders = "A calm day."
+        await add(here, morning(found))
+        page = await today(here)
+        assert "Water the tomatoes" in json.dumps(part(page, "facts")["data"])  # the person sees it
+        assert "tomatoes" not in json.dumps([one["body"] for one in here.models.log])
+        await here.send(page, "What is on today?")
+        await page.finished()
+        assert "tomatoes" not in json.dumps([one["body"] for one in here.models.log])
+
+    live(check)
+
+
+def test_a_schedule_never_changes_anything(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        chosen = {"connector": found["id"], "tool": "delete_task", "values": {"id": 11}}
+        await add(here, morning(lookups=[chosen]))
+        page = await today(here)
+        assert here.connectors.calls == []
+        assert part(page, "facts")["data"]["trouble"] == [{"from": "tasks", "problem": "nothing_fits"}]
+
+    live(check)
+
+
+def test_questions_about_today(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        here.models.orders = "Start with [1]."
+        await add(here, morning(found))
+        page = await today(here)
+        await here.http.patch(f"/api/chats/{page.chat}", json={"model": "fake-address/doer"})
+        here.models.orders = ""
+        await here.send(page, 'The first one is done.\ncall tasks_complete_task {"id": 11}')
+        assert (await page.finished())["state"] == "waiting"
+        card = part(page, "action")["data"]
+        assert (card["tool"], card["meant"]) == ("complete_task", {"id": "Water the tomatoes"})
+        roles = [one["role"] for one in here.models.log[-1]["body"]["messages"]]
+        assert all(one != other or one == "tool" for one, other in pairwise(roles)), roles
+        assert "Water the tomatoes" in json.dumps(here.models.log[-1]["body"])
+
+    live(check)
+
+
+def test_changing_and_removing(live: Live) -> None:
+    async def check(here: World) -> None:
+        id = await add(here, morning(example="morning"))
+        for wrong in ({"time": "25:00"}, {"days": []}, {"days": [7]}, {"useful": 2}, {"name": " "}, {"x": 1}, {}):
+            assert (await here.http.patch(f"/api/scheduled/{id}", json=wrong)).status_code == 400, wrong
+        (await here.http.patch(f"/api/scheduled/{id}", json={"on": False})).raise_for_status()
+        (one,) = (await here.http.get("/api/state")).json()["scheduled"]
+        assert (one["on"], one["next"], one["example"]) == (False, None, "morning")
+        at(here, "08:00")
+        here.engine.scheduled.look()
+        assert here.engine.scheduled.today(make=False) is None
+        here.models.orders = "Good morning."
+        chat = (await here.http.post(f"/api/scheduled/{id}/send")).json()["chat"]
+        page = await here.follow(chat)
+        await page.until(lambda: page.messages and page.messages[-1]["state"] == "done")
+        assert here.noticed == []  # it was asked for, so nobody needs to be told
+        (await here.http.delete(f"/api/scheduled/{id}")).raise_for_status()
+        assert (await here.http.get("/api/state")).json()["scheduled"] == []
+        assert (await here.http.post(f"/api/messages/{page.messages[-1]['id']}/retry", json={})).status_code == 404
+
+    live(check)
