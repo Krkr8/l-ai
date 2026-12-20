@@ -5,17 +5,14 @@
  */
 import { useSyncExternalStore } from "react";
 import { ask, Problem } from "./api";
-import type { Chat, Event, Message, Opened, Settings, State } from "./types";
+import type { Chat, Download, Event, Message, Opened, State } from "./types";
 
 type Talk = { messages: Message[]; since: number };
 
-export type Known = {
+export type Known = Omit<State, "now"> & {
   loaded: boolean;
   /** Whether the engine can be reached right now. */
   connected: boolean;
-  version: string;
-  chats: Chat[];
-  settings: Settings;
   talks: Record<string, Talk>;
 };
 
@@ -26,7 +23,22 @@ let known: Known = {
   connected: true,
   version: "",
   chats: [],
-  settings: { style: "graphite", mode: "system", name: "L-Ai" },
+  settings: {
+    style: "graphite",
+    mode: "system",
+    name: "L-Ai",
+    welcomed: true,
+    model: null,
+    graphics: "auto",
+    rest_after: 15,
+    models_folder: null,
+    cloud_known: false,
+    keys_in_file: false,
+  },
+  sources: [],
+  places: [],
+  local: { state: "off", model: null, paused: false, on_card: "", limit: 0 },
+  downloads: [],
   talks: {},
 };
 const listeners = new Set<() => void>();
@@ -58,16 +70,9 @@ const numberOf = (now: string) => Number(now.slice(now.indexOf("-") + 1));
 
 export async function start(): Promise<void> {
   try {
-    const state = await ask<State>("GET", "/state");
-    last = state.now;
-    set({
-      loaded: true,
-      connected: true,
-      version: state.version,
-      chats: state.chats,
-      settings: state.settings,
-      talks: {},
-    });
+    const { now, ...state } = await ask<State>("GET", "/state");
+    last = now;
+    set({ ...state, loaded: true, connected: true, talks: {} });
     const open = used[0];
     used = [];
     if (open) void load(open);
@@ -108,6 +113,12 @@ function take(number: number, event: Event) {
   switch (event.kind) {
     case "settings":
       return set({ settings: event.settings });
+    case "sources":
+      return set({ sources: event.sources });
+    case "local":
+      return set({ local: event.local });
+    case "download":
+      return set({ downloads: withDownload(known.downloads, event.download) });
     case "chat":
       return set({ chats: withChat(known.chats, event.chat) });
     case "chat_gone": {
@@ -122,6 +133,13 @@ function take(number: number, event: Event) {
   if (!talk || number <= talk.since) return;
   const messages = apply(talk.messages, event);
   if (messages !== talk.messages) set({ talks: { ...known.talks, [event.chat]: { ...talk, messages } } });
+}
+
+function withDownload(all: Download[], one: Download): Download[] {
+  if (one.state === "done" || one.state === "gone") return all.filter((other) => other.id !== one.id);
+  return all.some((other) => other.id === one.id)
+    ? all.map((other) => (other.id === one.id ? one : other))
+    : [...all, one];
 }
 
 function withChat(chats: Chat[], chat: Chat): Chat[] {

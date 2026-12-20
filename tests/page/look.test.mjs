@@ -26,16 +26,18 @@ async function problems(page) {
 for (const [size, options] of Object.entries({ desk: {}, phone }))
   describe(`the look, ${size}`, { concurrency: process.env.CI ? 2 : 6 }, () => {
     for (const style of styles)
-      it(style, async (t) => {
+      it(style, { timeout: 120_000 }, async (t) => {
         const w = await world(t, { model: "rich", chats: [6, 4, 2, 8], settings: { style }, page: options });
         const { page } = w;
         const small = size === "phone";
         const menu = () => small && page.getByRole("button", { name: "Show chats" }).click();
-        for (const mode of ["light", "dark"]) {
-          await page.evaluate(
-            (value) => fetch("/api/settings", { method: "PATCH", body: JSON.stringify({ mode: value }) }),
-            mode,
+        const change = (what) =>
+          page.evaluate(
+            (value) => fetch("/api/settings", { method: "PATCH", body: JSON.stringify(value) }),
+            what,
           );
+        for (const mode of ["light", "dark"]) {
+          await change({ mode });
           await page.locator(`html[data-mode=${mode}]`).waitFor();
           await page.waitForTimeout(300);
           const look = async (name) => {
@@ -78,6 +80,43 @@ for (const [size, options] of Object.entries({ desk: {}, phone }))
           await page.locator("[role=dialog]").waitFor({ state: "detached" });
           await page.evaluate(() => (location.hash = "#/settings"));
           await look("settings");
+          await page.evaluate(() => (location.hash = "#/settings/models"));
+          await page.getByRole("button", { name: "Add a model" }).click();
+          await page.getByRole("button", { name: /^Anthropic/ }).click();
+          await page.getByLabel("Key").fill("wrong");
+          await page.getByRole("button", { name: "Connect" }).click();
+          await page.getByRole("alert").waitFor();
+          await look("add-wrong");
+          if (mode === "light") {
+            await page.getByLabel("Key").fill("good");
+            await page.getByRole("button", { name: "Connect" }).click();
+          } else await page.keyboard.press("Escape");
+          await page.getByRole("dialog").waitFor({ state: "detached" });
+          await look("models");
+          await page.getByRole("button", { name: "Add a model" }).click();
+          await look("add");
+          await page.keyboard.press("Escape");
+          await page.getByRole("dialog").waitFor({ state: "detached" });
+          await page.evaluate(() => (location.hash = "#/"));
+          await page.getByRole("button", { name: /^Model: / }).click();
+          await look("picker");
+          await page.keyboard.press("Escape");
+          await change({ welcomed: false });
+          await page.getByRole("button", { name: "Continue" }).waitFor();
+          await look("welcome");
+          await page.getByRole("button", { name: "Continue" }).click();
+          await page.getByRole("heading", { name: "Choose a look" }).waitFor();
+          await look("welcome-look");
+          await page.getByRole("button", { name: "Continue" }).click();
+          await page.getByRole("button", { name: "Start" }).waitFor();
+          await look("welcome-ready");
+          const { model } = await page.evaluate(
+            async () => (await (await fetch("/api/state")).json()).settings,
+          );
+          await change({ model: null });
+          await page.getByRole("button", { name: "Download" }).waitFor();
+          await look("welcome-model");
+          await change({ welcomed: true, model });
         }
         assert.deepEqual(w.problems, []);
       });

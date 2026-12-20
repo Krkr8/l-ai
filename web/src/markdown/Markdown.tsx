@@ -126,9 +126,11 @@ const Tick = ({ checked }: { checked: boolean }) => (
 
 function Table({ token, live }: { token: Tokens.Table; live: boolean }) {
   // Widths come from the first lines only: later ones must not move what is already there.
-  const sizes = token.header.map((cell, index) =>
-    Math.min(44, Math.max(11, cell.text.length + 2, token.rows[0]?.[index]?.text.length ?? 0)),
-  );
+  const sizes = token.header.map((cell, index) => {
+    const first = token.rows[0]?.[index]?.text ?? "";
+    const least = /^[\d\s.,:%€$£+–-]+$/.test(first) ? 9 : 16;
+    return Math.min(44, Math.max(least, cell.text.length + 2, first.length));
+  });
   const all = sizes.reduce((sum, size) => sum + size, 0);
   const cell = (one: Tokens.TableCell, index: number, Tag: "th" | "td", fading: boolean) => (
     <Tag key={index} dir="auto" style={one.align ? { textAlign: one.align } : undefined}>

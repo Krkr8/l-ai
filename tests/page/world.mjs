@@ -41,17 +41,35 @@ const freePort = async () => {
   });
 };
 
+/** The fake model server, in the place of every program and cloud. */
+const places = (address) => ({
+  ollama: address,
+  lmstudio: address,
+  openai: `${address}/v1`,
+  anthropic: `${address}/v1`,
+  deepseek: `${address}/v1`,
+  google: `${address}/v1beta`,
+  openrouter: `${address}/many/v1`,
+  files: `${address}/files`,
+});
+
 /** An engine that can be started, killed and started again on the same data. */
 export class Engine {
-  constructor(data, port) {
+  constructor(data, port, models) {
     this.data = data;
+    this.models = models;
     this.port = port;
     this.waiting = [];
   }
   async start() {
     this.process = start(
       ["-m", "l_ai", "--shell", "--port", String(this.port)],
-      { L_AI_DATA: this.data, L_AI_PAGE: join(root, "web/dist") },
+      {
+        L_AI_DATA: this.data,
+        L_AI_PAGE: join(root, "web/dist"),
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/nowhere/at/all", // never the keyring of whoever runs this
+        ...(this.models && { L_AI_PROVIDERS: JSON.stringify(places(this.models)) }),
+      },
       "pipe",
     );
     const lines = createInterface({ input: this.process.stdout });
@@ -90,7 +108,7 @@ export async function startModels() {
 }
 
 /**
- * Ends by itself with the test. plan: { model, settings, chats: [number of messages, …], browser: "chromium" | "webkit", page: options }
+ * Ends by itself with the test. `fresh` shows the first start. plan: { fresh, model, settings, chats: [number of messages, …], browser: "chromium" | "webkit", page: options }
  */
 export async function world(test, plan = {}) {
   const folder = mkdtempSync(join(tmpdir(), "l-ai-test-"));
@@ -106,7 +124,7 @@ export async function world(test, plan = {}) {
   const seeding = start([join(root, "tests/page/seed.py"), data, models, JSON.stringify(plan)]);
   const seeded = await new Promise((done) => seeding.once("exit", done));
   if (seeded !== 0) throw new Error("the test data wasn't made");
-  const engine = new Engine(data, await freePort());
+  const engine = new Engine(data, await freePort(), models);
   const login = await engine.start();
   ending.push(() => engine.end());
   const browser = await { chromium, webkit }[plan.browser ?? process.env.L_AI_BROWSER ?? "chromium"].launch({
@@ -129,7 +147,8 @@ export async function world(test, plan = {}) {
   };
   const page = watch(await context.newPage());
   await page.goto(login);
-  await page.getByLabel("Message", { exact: true }).waitFor();
+  if (plan.fresh) await page.getByRole("heading", { level: 1 }).waitFor();
+  else await page.getByLabel("Message", { exact: true }).waitFor();
   return {
     engine,
     browser,

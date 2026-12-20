@@ -1,0 +1,192 @@
+// Models the way a person meets them: the first start, other programs and clouds, choosing, and pausing.
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { until, world } from "./world.mjs";
+
+const settings = (w) => w.page.evaluate(async () => (await (await fetch("/api/state")).json()).settings);
+const picker = (w) => w.page.getByRole("button", { name: /^Model: / });
+
+async function add(w, kind) {
+  await w.page.evaluate(() => (location.hash = "#/settings/models"));
+  await w.page.getByRole("button", { name: "Add a model" }).click();
+  await w.page
+    .getByRole("dialog")
+    .getByRole("button", { name: new RegExp(`^${kind}`) })
+    .click();
+}
+const closed = (w) => w.page.getByRole("dialog").waitFor({ state: "detached" });
+
+/** A model file with nothing in it but what it is. */
+function gguf(path, name) {
+  const text = (value) => {
+    const size = Buffer.alloc(8);
+    size.writeBigUInt64LE(BigInt(value.length));
+    return Buffer.concat([size, Buffer.from(value)]);
+  };
+  const number = (value) => Buffer.from(new Uint32Array([value]).buffer);
+  const head = Buffer.alloc(24);
+  head.write("GGUF");
+  head.writeUInt32LE(3, 4);
+  head.writeBigUInt64LE(2n, 16);
+  const facts = [
+    text("general.architecture"),
+    number(8),
+    text("tiny"),
+    text("general.name"),
+    number(8),
+    text(name),
+  ];
+  writeFileSync(path, Buffer.concat([head, ...facts]));
+}
+
+describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
+  it("the first start leads to a model, with the keyboard alone", async (t) => {
+    const w = await world(t, { fresh: true });
+    const { page } = w;
+    await page.keyboard.type("Robin");
+    await page.keyboard.press("Enter");
+    await page.getByRole("heading", { name: "Choose a look" }).waitFor();
+    await page.getByRole("radio", { name: /Emerald/ }).press("Space");
+    await page.locator("html[data-style=emerald]").waitFor();
+    await page.getByRole("button", { name: "Continue" }).press("Enter");
+    await page.getByRole("heading", { name: "Give Robin a model" }).waitFor();
+    await page.getByRole("button", { name: "Download" }).press("Enter");
+
+    const bar = page.getByRole("progressbar");
+    await until(async () => Number(await bar.getAttribute("aria-valuenow")) > 0, "progress");
+    await page.getByRole("button", { name: "Pause" }).click();
+    await page.getByText(/^Paused at/).waitFor();
+    await w.engine.end("SIGKILL");
+    await w.engine.start();
+    await page.getByText(/^Paused at/).waitFor();
+    await page.getByRole("button", { name: "Go on" }).click();
+    await page.getByText(/left$/).waitFor();
+    await page.getByRole("button", { name: "Look around while it downloads" }).click();
+    await page.getByPlaceholder("Write to Robin").waitFor();
+    await page.getByRole("button", { name: /^Downloading/ }).click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByText("No models yet.").waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("a cloud says what is wrong with a key, and is always marked", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    await add(w, "Anthropic");
+    const dialog = page.getByRole("dialog");
+    for (const [key, said] of [
+      ["wrong", "Anthropic didn't accept this key"],
+      ["empty", "there is no credit on this account"],
+    ]) {
+      await dialog.getByLabel("Key").fill(key);
+      await dialog.getByRole("button", { name: "Connect" }).click();
+      await dialog.getByRole("alert").filter({ hasText: said }).waitFor();
+    }
+    await dialog.getByLabel("Key").fill("good");
+    await dialog.getByRole("button", { name: "Connect" }).click();
+    await closed(w);
+    assert.equal((await settings(w)).model, "test/echo", "nothing goes to a cloud without being chosen");
+
+    await page.evaluate(() => (location.hash = "#/"));
+    await picker(w).click();
+    await page.getByLabel("Search models").fill("claude echo");
+    await page.keyboard.press("Enter");
+    await page.getByText("To answer, Anthropic receives everything in this chat").waitFor();
+    await page.getByRole("button", { name: "Model: Claude echo, leaves this computer" }).waitFor();
+    await w.say("Hello");
+    await w.finished();
+    assert.match(await w.reply().innerText(), /You said: Hello/);
+    assert.equal(await page.getByText("To answer, Anthropic receives").count(), 0, "it is said once");
+    await page.getByText("This chat is sent to Anthropic").waitFor();
+    assert.match((await w.log()).at(-1).key, /good/);
+    assert.ok(!(await page.content()).includes('"good"'));
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("from a long list only the wanted ones are shown", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    await add(w, "OpenRouter");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Key").fill("good");
+    await dialog.getByRole("button", { name: "Connect" }).click();
+    await dialog.getByLabel("Search models").fill("maker 3 model 31");
+    await dialog.getByRole("checkbox").check();
+    await dialog.getByRole("button", { name: "Show 1 model" }).click();
+    await closed(w);
+    await page.evaluate(() => (location.hash = "#/"));
+    await picker(w).click();
+    await page.getByLabel("Search models").fill("maker");
+    assert.equal(await page.getByRole("option").count(), 1);
+  });
+
+  it("Ollama is found, and a chat keeps its model", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    await add(w, "Ollama");
+    await closed(w);
+    await page.evaluate(() => (location.hash = "#/"));
+    await w.say("First");
+    await w.finished();
+    await picker(w).click();
+    await page.getByLabel("Search models").fill("ollama thinking");
+    await page.getByRole("option").click();
+    await page.getByRole("button", { name: "Model: thinking" }).click();
+    await page.getByRole("switch", { name: /Think longer/ }).click();
+    await page.keyboard.press("Escape");
+    await w.say("Second");
+    await w.finished();
+    await w.reply().getByRole("button", { name: "Thought about it" }).waitFor();
+    await page.getByRole("button", { name: "New chat" }).first().click();
+    await page.getByRole("button", { name: "Model: echo" }).waitFor();
+    await page.getByRole("button", { name: "First", exact: true }).click();
+    await page.getByRole("button", { name: "Model: thinking" }).waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("pausing ends a reply at once, and resuming goes on", async (t) => {
+    const w = await world(t, { model: "slow" });
+    const { page } = w;
+    await w.say("Hello");
+    await w.reply().getByText("Here is a longer").waitFor();
+    const start = Date.now();
+    await page.getByRole("button", { name: "Pause AI" }).click();
+    await page.getByText("AI on this computer was paused before this was finished.").waitFor();
+    assert.ok(Date.now() - start < 2000);
+    await page.getByRole("button", { name: "Resume and try again" }).click();
+    await page.getByText("Its memory is free").waitFor({ state: "detached" });
+    await page.getByText("was paused before this was finished").waitFor({ state: "detached" });
+    await w.reply().getByText("Here is a longer").waitFor();
+    await page.keyboard.press("Escape");
+  });
+
+  it("a model file is used where it is, and missed when it is gone", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    const folder = join(w.engine.data, "Another drive");
+    mkdirSync(folder);
+    gguf(join(folder, "wren.gguf"), "Wren 3B");
+    writeFileSync(join(folder, "broken.gguf"), "nothing");
+    await page.route("**/api/folders", (route) =>
+      route.continue({ url: `${route.request().url()}?path=${encodeURIComponent(folder)}` }),
+    );
+    await add(w, "A model file");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /broken/ }).click();
+    await dialog.getByRole("alert").filter({ hasText: "isn't a model" }).waitFor();
+    await dialog.getByRole("button", { name: /wren/ }).click();
+    await closed(w);
+    await page.getByText(folder).waitFor();
+    await page.getByRole("button", { name: "More for Wren 3B" }).click();
+    assert.equal(
+      await page.getByRole("menuitem").count(),
+      1,
+      "L-Ai doesn't offer to delete what it didn't fetch",
+    );
+    await page.getByRole("menuitem", { name: "Remove" }).click();
+    await page.getByText("Wren 3B is removed").waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+});

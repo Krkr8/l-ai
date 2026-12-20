@@ -63,13 +63,18 @@ def model(name: str, label: str = "", limit: int = UNKNOWN_LIMIT, sees: bool = T
     return {"name": name, "label": label or name, "limit": limit, "sees": sees, **more}
 
 
+def is_cloud(kind: str) -> bool:
+    """These always leave the computer, also when their address looks near, as with a proxy."""
+    return kind in PLACES and PLACES[kind].needs_key
+
+
 async def models_at(kind: str, address: str, key: str) -> list[dict[str, Any]]:
     """What can be used there. Complains like a model does when it doesn't work."""
     ask = {
         "anthropic": _anthropic, "google": _google, "openrouter": _openrouter, "ollama": _ollama, "lmstudio": _lmstudio,
     }.get(kind, _like_openai)  # fmt: skip
     found = await ask(address, key)
-    away = not is_this_computer(address)
+    away = is_cloud(kind) or not is_this_computer(address)
     return [{"away": away, **one} for one in found]
 
 
@@ -130,7 +135,7 @@ async def _anthropic(address: str, key: str) -> list[dict[str, Any]]:
             model(
                 one["id"], one.get("display_name", ""), one.get("max_input_tokens") or 200_000,
                 sees=(can.get("image_input") or {}).get("supported", True),
-                adaptive=bool(adaptive.get("supported")), most=one.get("max_tokens") or 32_000,
+                thinks=bool(adaptive.get("supported")), most=one.get("max_tokens") or 32_000,
             )
         )  # fmt: skip
     return models

@@ -1,18 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as actions from "../state/actions";
 import { attempt } from "../state/page";
 import { useKnown } from "../state/store";
 import { type Mode, STYLES, type Style } from "../state/types";
 import { t, type Word } from "../words";
+import { Models } from "./Models";
 
-export function SettingsPage() {
+export function SettingsPage({ part }: { part: string | undefined }) {
   const version = useKnown((known) => known.version);
+  const page = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (part) page.current?.querySelector(`#${CSS.escape(part)}`)?.scrollIntoView();
+  }, [part]);
   return (
-    <div className="settings">
+    <div className="settings" ref={page}>
       <div className="column">
         <h1>{t("settings.title")}</h1>
-        <Look />
+        <section>
+          <h2>{t("settings.look")}</h2>
+          <Look />
+        </section>
         <Assistant />
+        <Models />
         <section>
           <h2>{t("settings.keys")}</h2>
           <dl className="keys">
@@ -49,11 +58,10 @@ const MODES: [Mode, Word][] = [
   ["dark", "settings.dark"],
 ];
 
-function Look() {
+export function Look() {
   const { style, mode } = useKnown((known) => known.settings);
   return (
-    <section>
-      <h2>{t("settings.look")}</h2>
+    <>
       <fieldset className="switch">
         <legend>{t("settings.mode")}</legend>
         {MODES.map(([one, name]) => (
@@ -84,7 +92,7 @@ function Look() {
           </label>
         ))}
       </fieldset>
-    </section>
+    </>
   );
 }
 

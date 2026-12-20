@@ -1,0 +1,212 @@
+import { Check, ChevronDown, Cloud, Search, Settings2 } from "lucide-react";
+import { Popover, Switch } from "radix-ui";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import * as actions from "../state/actions";
+import { type Choice, sourceName, useChoices, useChosen } from "../state/models";
+import { adding, attempt, freshThink } from "../state/page";
+import { go } from "../state/route";
+import { useKnown } from "../state/store";
+import { t } from "../words";
+
+const simple = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Shows the model of a chat, or of new chats, and lets the person choose another one. */
+export function Picker({ chat, plain = false }: { chat: string | null; plain?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const { id, choice } = useChosen(chat);
+  const any = useKnown((known) => known.sources.some((source) => source.models.length > 0));
+  const name = choice?.model.label ?? t(id ? "model.gone" : "model.choose");
+  const inside = (
+    <>
+      {choice?.model.away && <Cloud size={15} className="away" />}
+      <span className="one">{name}</span>
+      <ChevronDown size={14} />
+    </>
+  );
+  if (!any)
+    return (
+      <button type="button" className="picker-button" onClick={() => adding.set("choose")}>
+        {inside}
+      </button>
+    );
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          className="picker-button"
+          data-plain={plain || undefined}
+          data-missing={!choice || undefined}
+          aria-label={t(choice?.model.away ? "model.away_label" : "model.label", { name })}
+        >
+          {inside}
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          className="picker"
+          align={plain ? "start" : "end"}
+          sideOffset={8}
+          collisionPadding={10}
+          aria-label={t("model.choose")}
+        >
+          <List chat={chat} plain={plain} chosen={id} close={() => setOpen(false)} />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+type ListProps = { chat: string | null; plain: boolean; chosen: string | null; close: () => void };
+
+function List({ chat, plain, chosen, close }: ListProps) {
+  const choices = useChoices();
+  const [text, setText] = useState("");
+  const found = useMemo(() => {
+    const words = simple(text).split(/\s+/).filter(Boolean);
+    return choices.filter((one) => {
+      const name = simple(`${one.model.label} ${one.model.name} ${sourceName(one.source)}`);
+      return words.every((word) => name.includes(word));
+    });
+  }, [choices, text]);
+  const [at, setAt] = useState(() =>
+    Math.max(
+      0,
+      choices.findIndex((one) => one.id === chosen),
+    ),
+  );
+  const list = useRef<HTMLDivElement>(null);
+  const base = useId();
+  const now = Math.min(at, found.length - 1);
+  useEffect(() => {
+    // One frame later, because the window gets its height only then.
+    const frame = requestAnimationFrame(() =>
+      list.current?.querySelector(`[data-index="${now}"]`)?.scrollIntoView({ block: "nearest" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [now]);
+  const choose = (one: Choice | undefined) => {
+    if (!one) return;
+    close();
+    if (chat) void attempt(actions.changeChat(chat, { model: one.id }));
+    else void attempt(actions.changeSettings({ model: one.id }));
+  };
+  return (
+    <>
+      <div className="ask">
+        <Search size={16} />
+        <input
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setAt(0);
+          }}
+          onKeyDown={(event) => {
+            const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+            if (step && found.length) {
+              event.preventDefault();
+              setAt((now + step + found.length) % found.length);
+            }
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              choose(found[now]);
+            }
+          }}
+          placeholder={t("model.find")}
+          aria-label={t("model.find")}
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={`${base}-list`}
+          aria-activedescendant={found[now] ? `${base}-${now}` : undefined}
+          autoComplete="off"
+          spellCheck={false}
+          dir="auto"
+        />
+      </div>
+      <div
+        className="found"
+        ref={list}
+        id={`${base}-list`}
+        role="listbox"
+        aria-label={t("model.choose")}
+        tabIndex={-1}
+      >
+        {found.map((one, index) => (
+          <div key={one.id} role="presentation">
+            {one.source !== found[index - 1]?.source && (
+              <h3 role="presentation">
+                <span>{sourceName(one.source)}</span>
+                {one.source.models.every((model) => model.away) && (
+                  <span className="away">
+                    <Cloud size={13} /> {t("model.leaves")}
+                  </span>
+                )}
+              </h3>
+            )}
+            {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/useFocusableInteractive: the field above has the keyboard */}
+            <div
+              role="option"
+              id={`${base}-${index}`}
+              data-index={index}
+              data-now={index === now || undefined}
+              aria-selected={one.id === chosen}
+              onPointerMove={() => index !== now && setAt(index)}
+              onClick={() => choose(one)}
+            >
+              <bdi className="one">{one.model.label}</bdi>
+              {one.model.missing && <small>{t("model.missing")}</small>}
+              {one.model.away && <Cloud size={15} className="away" aria-label={t("model.leaves")} />}
+              {one.id === chosen && <Check size={16} />}
+            </div>
+          </div>
+        ))}
+        {!found.length && <p className="none">{t("model.nothing", { text })}</p>}
+      </div>
+      {!plain && <Think chat={chat} />}
+      {!plain && (
+        <button
+          type="button"
+          className="manage"
+          onClick={() => {
+            close();
+            go({ at: "settings", part: "models" });
+          }}
+        >
+          <Settings2 size={16} />
+          {t("model.manage")}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Only for models that can be told. */
+function Think({ chat }: { chat: string | null }) {
+  const { choice } = useChosen(chat);
+  const fresh = freshThink.use();
+  const own = useKnown((known) => known.chats.find((one) => one.id === chat)?.think ?? null);
+  const id = useId();
+  if (!choice?.model.thinks) return null;
+  const on = (chat ? own : fresh) ?? choice.model.away;
+  return (
+    <label className="think" htmlFor={id}>
+      <span>
+        {t("model.think")}
+        <small>{t("model.think_why")}</small>
+      </span>
+      <Toggle
+        id={id}
+        on={on}
+        change={(value) =>
+          chat ? attempt(actions.changeChat(chat, { think: value })) : freshThink.set(value)
+        }
+      />
+    </label>
+  );
+}
+
+export const Toggle = ({ id, on, change }: { id: string; on: boolean; change: (on: boolean) => unknown }) => (
+  <Switch.Root id={id} className="toggle" checked={on} onCheckedChange={change}>
+    <Switch.Thumb />
+  </Switch.Root>
+);

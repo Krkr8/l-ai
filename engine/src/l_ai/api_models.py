@@ -60,7 +60,7 @@ class ModelsApi:
 
     async def add_file(self, request: Request) -> Response:
         path = Path(words(await body(request), "path", LONGEST_PATH))
-        return JSONResponse({"model": self.sources.add_file(path)}, 201)
+        return JSONResponse({"model": await self.sources.add_file(path)}, 201)
 
     async def remove_file(self, request: Request) -> Response:
         await self.sources.remove_file(request.path_params["id"], request.query_params.get("file") == "delete")

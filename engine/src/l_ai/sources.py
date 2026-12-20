@@ -76,6 +76,7 @@ class Sources:
             for one in source["models"]:
                 if path := one.get("path"):
                     one["missing"] = not Path(path).is_file()
+                    one["fetched"] = catalog.offer(one["name"]) is not None
         return sources
 
     def _save(self, sources: list[dict[str, Any]]) -> None:
@@ -112,7 +113,8 @@ class Sources:
             return True
         if source["id"] == HERE:
             return False
-        return bool(one.get("away", True)) or not is_this_computer(source["address"])
+        away = providers.is_cloud(source["kind"]) or not is_this_computer(source["address"])
+        return away or bool(one.get("away", True))
 
     def find(self, name: str | None) -> Model:
         source, one = self._pick(name)
@@ -186,10 +188,10 @@ class Sources:
 
     # --- model files
 
-    def add_file(self, path: Path, eyes: Path | None = None, id: str = "", name: str = "") -> str:
+    async def add_file(self, path: Path, eyes: Path | None = None, id: str = "", name: str = "") -> str:
         """Uses a model file where it is. It is never copied."""
         try:
-            about = gguf.read(path)
+            about = await asyncio.to_thread(gguf.read, path)
         except gguf.NotAModel as error:
             raise CantAdd("not_a_model") from error
         except OSError as error:
@@ -212,6 +214,7 @@ class Sources:
             "label": name or about.name.replace("-", " ").replace("_", " "),
             "limit": about.limit,
             "sees": eyes is not None,
+            "thinks": about.thinks,
             "away": False,
             "path": str(path),
             "eyes": str(eyes) if eyes else None,
@@ -249,7 +252,7 @@ class Sources:
 
         async def ready(_: Download) -> None:
             self._remember(id, None)
-            self.add_file(folder / offer.model.name, folder / offer.eyes.name, offer.id, offer.name)
+            await self.add_file(folder / offer.model.name, folder / offer.eyes.name, offer.id, offer.name)
 
         if start:
             work = asyncio.create_task(self._fetch_program())
@@ -323,7 +326,7 @@ class Remote:
         address, name = source["address"], about["name"]
         if source["kind"] == "anthropic":
             self._inner = Anthropic(
-                name, self.limit, key, about.get("most", 32_000), about.get("adaptive", True), address
+                name, self.limit, key, about.get("most", 32_000), about.get("thinks", True), address
             )
         elif source["kind"] == "ollama":
             self._inner = Ollama(address, name, self.limit, about.get("thinks", False))

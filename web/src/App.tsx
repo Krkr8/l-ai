@@ -1,5 +1,6 @@
 import { ChevronDown, Menu, SquarePen } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Add } from "./models/Add";
 import { Palette } from "./palette/Palette";
 import { Mark } from "./pieces/Mark";
 import { SettingsPage } from "./settings/SettingsPage";
@@ -7,10 +8,11 @@ import { ChatMenu, goTo, Name, Sidebar, titleOf } from "./side/Sidebar";
 import * as actions from "./state/actions";
 import { drawer, finding, notice, renaming } from "./state/page";
 import { route } from "./state/route";
-import { useKnown } from "./state/store";
+import { get, useKnown } from "./state/store";
 import { Box } from "./talk/Box";
 import { Conversation, type Handle } from "./talk/Conversation";
 import { Announce, IconButton } from "./talk/Message";
+import { Welcome } from "./welcome/Welcome";
 import { t } from "./words";
 
 export function App() {
@@ -24,6 +26,14 @@ export function App() {
     dataset.mode = settings.mode;
   }, [settings, loaded]);
   useKeys();
+  if (!settings.welcomed)
+    return (
+      <>
+        <Welcome />
+        <Add />
+        <Notice />
+      </>
+    );
   return (
     <div className="app">
       <button type="button" className="skip" onClick={skip}>
@@ -33,12 +43,13 @@ export function App() {
       {here.at === "settings" ? (
         <main className="talk">
           <Top />
-          <SettingsPage />
+          <SettingsPage part={here.part} />
         </main>
       ) : (
         <Talk chat={here.chat} />
       )}
       <Palette />
+      <Add />
       <Notice />
     </div>
   );
@@ -51,6 +62,7 @@ function skip() {
 function useKeys() {
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
+      if (!get().settings.welcomed) return;
       const control = event.ctrlKey || event.metaKey;
       // `code` is the place of the key, so this works with Arabic letters on the keyboard too.
       if (control && !event.shiftKey && !event.altKey && event.code === "KeyK") {

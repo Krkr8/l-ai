@@ -30,10 +30,18 @@ def main() -> None:
     folder.mkdir(parents=True, exist_ok=True)
     store = Store(folder)
     chats = Chats(store, Hub())
-    models = [{"name": name, "limit": 1_000_000} for name in KINDS] + [{"name": "small", "limit": 4096}]
+    if plan.get("fresh"):
+        return  # as on the very first start
+
+    def model(name: str, limit: int = 1_000_000) -> dict[str, object]:
+        return {"name": name, "label": name, "limit": limit, "sees": True, "away": False, "thinks": name == "thinking"}
+
+    models = [*map(model, KINDS), model("small", 4096)]
     store.set(
-        "sources", [{"id": "test", "kind": "openai", "name": "Test", "address": f"{address}/v1", "models": models}]
+        "sources", [{"id": "test", "kind": "address", "name": "Test", "address": f"{address}/v1", "models": models}]
     )
+    store.set("welcomed", True)
+    store.set("keys_in_file", True)
     if plan.get("model"):
         store.set("model", f"test/{plan['model']}")
     for name, value in plan.get("settings", {}).items():

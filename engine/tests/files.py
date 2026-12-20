@@ -15,7 +15,8 @@ def gguf(path: Path, name: str = "Tiny", limit: int = 40_000, kind: str = "tiny"
         _text("general.sizes") + struct.pack("<IIQ", 9, 4, 3) + bytes(12),
         _text("general.name") + struct.pack("<I", 8) + _text(name),
         _text(f"{kind}.context_length") + struct.pack("<II", 4, limit),
-        _text("tokenizer.ggml.model") + struct.pack("<I", 8) + _text("x"),
+        _text("tokenizer.ggml.tokens") + struct.pack("<IIQ", 9, 8, 3) + _text("x") * 3,
+        _text("tokenizer.chat_template") + struct.pack("<I", 8) + _text("{% if enable_thinking %}<think>{% endif %}"),
     ]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"GGUF" + struct.pack("<IQQ", 3, 0, len(facts)) + b"".join(facts) + bytes(size))

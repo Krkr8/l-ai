@@ -13,7 +13,7 @@ from l_ai.sources import look_into
 
 def test_a_model_file_says_what_it_is(tmp_path: Path) -> None:
     about = read(gguf(tmp_path / "a.gguf", "Small Thing", 4096))
-    assert (about.name, about.limit, about.eyes) == ("Small Thing", 4096, False)
+    assert (about.name, about.limit, about.eyes, about.thinks) == ("Small Thing", 4096, False, True)
     assert read(gguf(tmp_path / "b.gguf", kind="clip")).eyes
 
 

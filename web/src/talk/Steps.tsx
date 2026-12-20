@@ -48,8 +48,16 @@ export function Steps({ parts, busy }: { parts: Part[]; busy: boolean }) {
   );
 }
 
-const DONE: Record<string, Word> = { summing_up: "step.summed_up" };
-const BUSY: Record<string, Word> = { summing_up: "step.summing_up" };
+const DONE: Record<string, Word> = {
+  summing_up: "step.summed_up",
+  fetching_program: "step.fetched_program",
+  starting_model: "step.started_model",
+};
+const BUSY: Record<string, Word> = {
+  summing_up: "step.summing_up",
+  fetching_program: "step.fetching_program",
+  starting_model: "step.starting_model",
+};
 
 function label(part: Part, running: boolean): string {
   if (part.kind === "thought") return t(running ? "step.thinking" : "step.thought");

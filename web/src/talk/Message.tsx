@@ -5,6 +5,8 @@ import { CopyButton } from "../pieces/Copy";
 import { Grow } from "../pieces/Grow";
 import * as actions from "../state/actions";
 import { attempt } from "../state/page";
+import { go } from "../state/route";
+import { useKnown } from "../state/store";
 import type { Message, Part } from "../state/types";
 import { problem, t, type Word } from "../words";
 import { useArrival } from "./arrival";
@@ -195,14 +197,47 @@ function Ending({ message, free }: { message: Message; free: boolean }) {
             : problem(kind)}
         </p>
         {detail && <p className="detail">{t("problem.detail", { detail })}</p>}
-        {free && (
-          <button type="button" className="button" onClick={() => attempt(actions.retry(message.id))}>
-            {t("message.retry")}
-          </button>
-        )}
+        <div className="buttons">
+          {free && <Again message={message} />}
+          <Way message={message} />
+        </div>
       </div>
     </div>
   );
+}
+
+function Again({ message }: { message: Message }) {
+  const paused = useKnown((known) => known.local.paused) && message.problem?.kind === "paused";
+  const again = async () => {
+    if (paused) await actions.pauseAI(false);
+    await actions.retry(message.id);
+    return true;
+  };
+  return (
+    <button type="button" className="button" onClick={() => attempt(again())}>
+      {t(paused ? "pause.resume_retry" : "message.retry")}
+    </button>
+  );
+}
+
+/** Where the person can do something about it. */
+function Way({ message }: { message: Message }) {
+  const kind = message.problem?.kind ?? "";
+  const source = useKnown((known) => known.sources.find((one) => message.model?.startsWith(`${one.id}/`)));
+  const place = useKnown((known) => known.places.find((one) => one.kind === source?.kind));
+  if (kind === "no_credit" && place?.billing)
+    return (
+      <a className="button" href={place.billing} target="_blank" rel="noreferrer">
+        {t("add.add_credit", { name: place.name })}
+      </a>
+    );
+  if (["wrong_key", "no_key", "no_file", "no_model"].includes(kind))
+    return (
+      <button type="button" className="button" onClick={() => go({ at: "settings", part: "models" })}>
+        {t("model.manage")}
+      </button>
+    );
+  return null;
 }
 
 // --- for both

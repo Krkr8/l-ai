@@ -96,12 +96,16 @@ def suggestion(computer: Computer, disk_free: int) -> Offer | None:
 
 def offers(computer: Computer, disk_free: int) -> dict[str, Any]:
     best = suggestion(computer, disk_free)
+    fits = {one.id: fit(one, computer) for one in OFFERS}
+    for one in OFFERS:
+        if best and one.size > best.size and fits[one.id] == "memory":
+            fits[one.id] = "slow"
     return {
         "suggested": best.id if best else None,
         "offers": [
             {
                 "id": one.id, "name": one.name, "maker": one.maker, "licence": one.licence, "page": one.page,
-                "size": one.size, "fits": fit(one, computer),
+                "size": one.size, "fits": fits[one.id],
             }
             for one in OFFERS
         ],

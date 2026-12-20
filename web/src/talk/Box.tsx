@@ -1,10 +1,13 @@
 import { ArrowUp, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Above, Below } from "../models/Around";
+import { Picker } from "../models/Picker";
 import { Grow } from "../pieces/Grow";
 import * as actions from "../state/actions";
 import { randomKey } from "../state/api";
-import { finding } from "../state/page";
-import { Problem, useKnown } from "../state/store";
+import { useChosen } from "../state/models";
+import { attempt, finding } from "../state/page";
+import { get, Problem, useKnown } from "../state/store";
 import { problem, t } from "../words";
 
 /** What was typed but not sent, for each chat. */
@@ -26,6 +29,7 @@ export function Box({
   const [sending, setSending] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const name = useKnown((known) => known.settings.name);
+  const { choice } = useChosen(chat);
   // The same text gets the same key again, so trying twice never sends twice.
   const key = useRef({ text: "", key: "" });
 
@@ -74,6 +78,9 @@ export function Box({
       setText("");
       setTrouble("");
       sent(to);
+      // Sending it means having read what is said above.
+      if (choice?.model.away && !get().settings.cloud_known)
+        void attempt(actions.changeSettings({ cloud_known: true }));
     } catch (error) {
       setTrouble(problem(error instanceof Problem ? error.code : "unknown"));
     }
@@ -87,6 +94,7 @@ export function Box({
         void send();
       }}
     >
+      <Above chat={chat} />
       {trouble && (
         <p className="refused" role="alert">
           {trouble}
@@ -96,7 +104,7 @@ export function Box({
       <div
         className="field"
         onClick={(event) => {
-          if (event.target === event.currentTarget) area.current?.focus();
+          if (event.target instanceof HTMLElement && !event.target.closest("button")) area.current?.focus();
         }}
       >
         <Grow
@@ -108,6 +116,7 @@ export function Box({
           onEnter={send}
         />
         <div className="row">
+          <Picker chat={chat} />
           {writing && chat ? (
             <button
               key="stop"
@@ -133,6 +142,7 @@ export function Box({
           )}
         </div>
       </div>
+      <Below chat={chat} />
     </form>
   );
 }

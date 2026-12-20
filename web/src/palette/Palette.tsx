@@ -3,6 +3,9 @@ import {
   MessageSquare,
   Moon,
   Palette as Paint,
+  Pause,
+  Play,
+  Plus,
   Search,
   Settings,
   SquarePen,
@@ -11,9 +14,9 @@ import {
 } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { goTo, titleOf } from "../side/Sidebar";
+import { goTo, hasLocal, titleOf } from "../side/Sidebar";
 import * as actions from "../state/actions";
-import { attempt, finding } from "../state/page";
+import { adding, attempt, finding } from "../state/page";
 import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import { type Mode, STYLES } from "../state/types";
@@ -51,6 +54,8 @@ function Find() {
   const [at, setAt] = useState(0);
   const chats = useKnown((known) => known.chats);
   const loaded = useKnown((known) => known.loaded);
+  const paused = useKnown((known) => known.local.paused);
+  const local = useKnown(hasLocal);
   const list = useRef<HTMLDivElement>(null);
 
   const all = useMemo<Found[]>(
@@ -69,6 +74,24 @@ function Find() {
         icon: <Settings size={17} />,
         run: () => go({ at: "settings" }),
       },
+      {
+        key: "add-model",
+        group: "actions",
+        name: t("add.title"),
+        icon: <Plus size={17} />,
+        run: () => adding.set("choose"),
+      },
+      ...(local || paused
+        ? [
+            {
+              key: "pause",
+              group: "actions" as const,
+              name: paused ? `${t("pause.paused")}: ${t("pause.resume")}` : t("pause.pause"),
+              icon: paused ? <Play size={17} /> : <Pause size={17} />,
+              run: () => attempt(actions.pauseAI(!paused)),
+            },
+          ]
+        : []),
       ...MODES.map(
         ([mode, name, icon]): Found => ({
           key: mode,
@@ -97,7 +120,7 @@ function Find() {
         }),
       ),
     ],
-    [chats],
+    [chats, local, paused],
   );
   const found = useMemo(() => {
     const words = simple(text).split(/\s+/).filter(Boolean);

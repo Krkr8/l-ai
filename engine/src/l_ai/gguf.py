@@ -18,9 +18,11 @@ class About:
     name: str
     limit: int  # tokens it was made for
     eyes: bool  # whether this is only the part that lets another model see
+    thinks: bool  # whether it can be told to think first, or not to
 
 
 def read(path: Path) -> About:
+    """Can take half a second, because the words of a model come before its chat template."""
     found: dict[str, Any] = {}
     try:
         with path.open("rb") as file:
@@ -31,15 +33,14 @@ def read(path: Path) -> About:
                 raise NotAModel(f"GGUF version {version}")
             for _ in range(count):
                 name = _text(file)
-                if name.startswith("tokenizer."):
-                    break  # the long part starts here, and what we look for comes before it
                 found[name] = _value(file, struct.unpack("<I", file.read(4))[0])
     except (struct.error, UnicodeDecodeError, KeyError) as error:
         raise NotAModel(str(error)) from error
     kind = str(found.get("general.architecture", ""))
     eyes = kind == "clip" or found.get("general.type") == "mmproj"
     name = str(found.get("general.name") or path.stem)
-    return About(name, int(found.get(f"{kind}.context_length") or 4096), eyes)
+    thinks = "enable_thinking" in str(found.get("tokenizer.chat_template", ""))
+    return About(name, int(found.get(f"{kind}.context_length") or 4096), eyes, thinks)
 
 
 def eyes_for(path: Path) -> Path | None:

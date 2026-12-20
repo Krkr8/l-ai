@@ -1,11 +1,24 @@
-import { Ellipsis, Pencil, Pin, PinOff, Search, Settings, SquarePen, Trash2, X } from "lucide-react";
+import {
+  Ellipsis,
+  Pause,
+  Pencil,
+  Pin,
+  PinOff,
+  Play,
+  Search,
+  Settings,
+  SquarePen,
+  Trash2,
+  X,
+} from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { memo, type ReactNode, useRef, useState } from "react";
+import { FetchingEntry } from "../models/Fetching";
 import { Mark } from "../pieces/Mark";
 import * as actions from "../state/actions";
 import { attempt, drawer, finding, renaming, say } from "../state/page";
 import { go, route } from "../state/route";
-import { load, useKnown } from "../state/store";
+import { type Known, load, useKnown } from "../state/store";
 import type { Chat } from "../state/types";
 import { t } from "../words";
 
@@ -56,6 +69,8 @@ export function Sidebar() {
           {others.length > 0 && <Group name={t("side.chats")} chats={others} current={current} />}
           {loaded && !chats.length && <p className="none">{t("side.none")}</p>}
         </div>
+        <FetchingEntry onClick={() => drawer.set(false)} />
+        <PauseEntry />
         <Entry
           icon={<Settings size={17} />}
           on={here.at === "settings"}
@@ -70,6 +85,28 @@ export function Sidebar() {
     </>
   );
 }
+
+/** Only for people who have something on this computer to pause. */
+function PauseEntry() {
+  const paused = useKnown((known) => known.local.paused);
+  const any = useKnown(hasLocal);
+  if (!any && !paused) return null;
+  return (
+    <button
+      type="button"
+      className="entry"
+      data-paused={paused || undefined}
+      title={t("settings.pause_why")}
+      onClick={() => attempt(actions.pauseAI(!paused))}
+    >
+      {paused ? <Play size={17} /> : <Pause size={17} />}
+      <span>{t(paused ? "pause.paused" : "pause.pause")}</span>
+      {paused && <small>{t("pause.resume")}</small>}
+    </button>
+  );
+}
+export const hasLocal = (known: Known) =>
+  known.sources.some((source) => source.models.some((model) => !model.away));
 
 type EntryProps = { icon: ReactNode; on?: boolean; keys?: string; onClick: () => void; children: ReactNode };
 
