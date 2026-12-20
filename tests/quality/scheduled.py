@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "tests" / "fakes"))
 import uvicorn  # noqa: E402
 
 from connector_server import FakeConnectors  # noqa: E402
+from l_ai import wording  # noqa: E402
 from l_ai.engine import Engine  # noqa: E402
 
 MORNING = "A short good morning, then what is on today and what is overdue."
@@ -86,6 +87,16 @@ DAYS = [
 ]  # fmt: skip
 
 
+refused: list[str] = []
+checked = wording.check
+
+
+def check(text: str, material: wording.Material) -> str:
+    if wrong := checked(text, material):
+        refused.append(f"{wrong}: {text!r}")
+    return wrong
+
+
 async def send(engine: Engine, fake: FakeConnectors, day: Day, ids: dict[str, str]) -> dict[str, Any]:
     now = datetime.fromisoformat(day.now)
     engine.scheduled.now = now.astimezone
@@ -112,6 +123,7 @@ async def send(engine: Engine, fake: FakeConnectors, day: Day, ids: dict[str, st
 
 async def run(options: argparse.Namespace) -> None:
     fake = FakeConnectors()
+    wording.check = check
     server = uvicorn.Server(uvicorn.Config(fake.app(), host="127.0.0.1", port=PORT, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
     engine = Engine(options.data.resolve())
@@ -143,6 +155,9 @@ async def run(options: argparse.Namespace) -> None:
                 ))  # fmt: skip
             if day.said:
                 print("    said:", day.said[:200])
+            for one in refused:
+                print("    refused:", one)
+            refused.clear()
             words = parts_["text"]["text"] if "text" in parts_ else ""
             silent += not words
             print(f"  > {words or 'ONLY THE LIST: ' + facts['why'] + str(facts['trouble'])}", flush=True)

@@ -31,8 +31,9 @@ LISTED = (
     "something, don't guess why it matters, and don't say what kind of day it is."
 )
 NOTHING = (
-    "There is nothing on the list. Say that in one short sentence, in a friendly way. Don't invent anything to do, and "
-    "don't name any date, time or number."
+    "The list is empty: {draft}\nSay just that in one or two short, plain and friendly sentences, in the language of "
+    "what the person wants to hear. Don't invent anything to do, don't say what kind of day it is, and don't name any "
+    "date, time or number."
 )
 READ = (
     "Sum up what matters for the person in at most five short sentences. Say only what stands in the results. Copy "
@@ -95,15 +96,10 @@ def ask(material: Material, name: str, limit: int) -> Request:
     for where, text in material.texts:
         parts.append(wrapped(where, "lookup", shorten(text, limit * 4 // 10 // len(material.texts))))
     parts.append(f"What the person wants in this message: {material.wish}")
-    parts.append(
-        LISTED.format(draft=draft(material))
-        if lines
-        else READ
-        if material.texts
-        else NOTHING
-        if material.asked
-        else FREE
-    )
+    told = LISTED if lines else READ if material.texts else NOTHING if material.asked else FREE
+    parts.append(told.replace("{draft}", draft(material)))
+    if lines and material.texts:
+        parts.append("Say first, from the other results, what answers the person, and then what is on the list.")
     system = SYSTEM.format(name=name)
     if lines or material.texts:
         system += f"\n\n{RESULTS}"
@@ -118,12 +114,16 @@ def draft(material: Material) -> str:
         found[group.what] = list(enumerate(group.entries, number + 1))
         number += len(group.entries)
     if entries := found.get("today"):
-        said.append(f"{_many(len(entries), 'is', 'are')} due today: {_some(entries)}.")
-    elif "done" not in found or len(found) > 1:
-        said.append("Nothing is due today.")
+        said.append(
+            f"Today there {'is one thing' if len(entries) == 1 else f'are {len(entries)} things'}: {_some(entries)}."
+        )
+    else:
+        said.append("There is nothing for today.")
     if entries := found.get("overdue"):
         one = f"[{entries[0][0]}] is overdue." if len(entries) == 1 else ""
         said.append(one or f"{_many(len(entries), 'is', 'are')} overdue: {_some(entries)}.")
+    elif not material.ahead:
+        said.append("Nothing is overdue.")
     if entries := found.get("next"):
         days: dict[date, list[tuple[int, Entry]]] = {}
         for numbered in entries:
@@ -172,7 +172,7 @@ async def write(model: Model, material: Material, name: str) -> str:
     request = ask(material, name, model.limit)
     text = ""
     for _ in range(2):
-        text = await _answer(model, request)
+        text = tidy(await _answer(model, request), material.numbered)
         wrong = check(text, material)
         if not wrong:
             return filled(text, material.numbered)
@@ -190,7 +190,7 @@ def _good_start(text: str, material: Material) -> str:
         if check(text[: end.end()], material):
             break
         good = text[: end.end()]
-    return good if MARK.search(good) or not material.groups else ""
+    return good
 
 
 async def _answer(model: Model, request: Request) -> str:
@@ -202,7 +202,20 @@ async def _answer(model: Model, request: Request) -> str:
             return ""
     if not text.strip():
         raise ModelProblem("broken", "The answer was empty.")
-    return text.strip()
+    return re.sub(r"\((\d{1,2})\)", r"[\1]", text.strip())
+
+
+def tidy(text: str, titles: list[str]) -> str:
+    """Numbers in the place of titles that were written out, and no list at the end, which the app has anyway."""
+    lines = text.split("<result")[0].strip().split("\n")
+    while len(lines) > 1 and (not lines[-1].strip() or re.match(r"\s*(?:[-*•]\s*)?(?:\*\*)?\[\d+\]", lines[-1])):
+        lines.pop()
+    text = "\n".join(lines)
+    for number, title in enumerate(titles, 1):
+        if len(title) > 5 and titles.count(title) == 1:
+            text = re.sub(rf"(?<!\w)[\"“„«*]*{re.escape(title)}[\"”“»*]*(?!\w)", f"[{number}]", text, flags=re.I)
+    text = re.sub(r"[(\[]\s*(\[\d+\])\s*[)\]]", r"\1", text)
+    return re.sub(r"\[(\d+)\](?:[\s:,–-]*\[\1\])+", r"[\1]", text).strip()
 
 
 def filled(text: str, titles: list[str]) -> str:
@@ -240,6 +253,8 @@ def check(text: str, material: Material) -> str:
         or _wrong_names(bare, source)
         or _told_again(bare, material)
         or _wrongly_late(text, material)
+        or _wrongly_free(bare, material)
+        or _wrongly_done(text, material)
     )
 
 
@@ -276,8 +291,10 @@ def _wrong_days(text: str, bare: str, source: str, material: Material, today: da
 
 def _wrong_numbers(bare: str, source: str, material: Material) -> str:
     sizes = [len(group.entries) for group in material.groups]
+    days = [one.day for group in material.groups for one in group.entries]
     counts = {
         *sizes,
+        *(days.count(day) for day in days),
         sum(sizes),
         sum(len(group.entries) for group in material.groups if group.what in ("overdue", "today")),
     }
@@ -315,21 +332,59 @@ LATE = re.compile(
 )
 
 
+NONE = re.compile(r"\b(?:nothing|no|not|none|nicht|nichts|keine?|kein)\b|لا |ليس|لم ")
+NOTHING_TODAY = re.compile(
+    r"\b(?:nothing|no tasks?|no entries|nichts|keine aufgaben?)\b(?! (?:else|more|weiter))|"
+    r"لا شيء|لا يوجد|لا توجد|ليس لديك|ليس عندك"
+)
+
+
+def _wrongly_free(bare: str, material: Material) -> str:
+    """Says that there is nothing today when there is."""
+    if not any(group.what == "today" for group in material.groups):
+        return ""
+    for part in re.split(r"[.!?؟;,،:\n]+", plain(bare)):
+        if NOTHING_TODAY.search(part) and re.search(r"today|heute|اليوم", part):
+            return "there is something today"
+    return ""
+
+
 def _wrongly_late(text: str, material: Material) -> str:
     """Says that something is overdue that isn't."""
     late = [group.what == "overdue" for group in material.groups for _ in group.entries]
     for sentence in re.split(r"(?<=[.!?؟;])\s+|\n+", text):
         named = [int(match[1]) for match in MARK.finditer(sentence)]
-        if named and LATE.search(plain(sentence)) and not any(late[number - 1] for number in named):
+        if not LATE.search(plain(sentence)) or any(late[number - 1] for number in named):
+            continue
+        if named:
             return f"[{named[0]}] isn't overdue"
+        if not any(late) and not NONE.search(plain(sentence)):
+            return "nothing is overdue"
+    return ""
+
+
+DONE = re.compile(
+    r"(?<!\bbe )(?<!\bbeen )(?<!\bget )(?<!\bgetting )"
+    r"\b(?:done|finished|completed?|taken care of|erledigt|abgeschlossen|geschafft)\b"
+    r"(?! werden)|انجز|اكتمل|منجز|انتهيت|تم "
+)
+
+
+def _wrongly_done(text: str, material: Material) -> str:
+    """Says that something is done that isn't."""
+    done = [group.what == "done" for group in material.groups for _ in group.entries]
+    for sentence in re.split(r"(?<=[.!?؟;])\s+|\n+", text):
+        if done and not any(done) and DONE.search(plain(sentence)) and not NONE.search(plain(sentence)):
+            return "nothing on the list is done yet"
     return ""
 
 
 def _told_again(bare: str, material: Material) -> str:
     """A title in other words. They can be wrong, and beside the title they are said twice."""
     said = {word[:5] for word in _telling(bare)} - {word[:5] for word in _telling(material.wish)}
-    for number, title in enumerate(material.numbered, 1):
-        words = {word[:5] for word in _telling(title)}
+    titles = [{word[:5] for word in _telling(title)} for title in material.numbered]
+    for number, one in enumerate(titles, 1):
+        words = {word for word in one if sum(word in other for other in titles) == 1}  # "lesson 1" and "lesson 2"
         if words and len(words & said) >= min(2, len(words)):
             return f"it says in its own words what [{number}] is about, but only [{number}] may stand there"
     return ""

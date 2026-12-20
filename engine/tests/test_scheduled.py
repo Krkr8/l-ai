@@ -241,7 +241,7 @@ def material(**more: Any) -> wording.Material:
     "text",
     [
         "Good morning! Start with [1], which should have been done on Monday.",
-        "One thing is due today: [2] at 15:00. Tomorrow comes [3].",
+        "Today there is one thing: [2] at 15:00. Tomorrow comes [3].",
         "Today is Wednesday, and there are three things in all.",
         "Guten Morgen! Heute steht [2] um 15:00 an, morgen [3].",
         "صباح الخير! اليوم عندك [2]، وغدا [3].",
@@ -275,15 +275,15 @@ def test_made_up_words_go(text: str) -> None:
 
 
 def test_the_draft_is_true() -> None:
-    assert wording.draft(material()) == "One thing is due today: [2] at 15:00. [1] is overdue. Tomorrow: [3]."
+    assert wording.draft(material()) == "Today there is one thing: [2] at 15:00. [1] is overdue. Tomorrow: [3]."
     week = [facts.Entry(str(n), "x", TODAY + timedelta(day)) for n, day in enumerate((1, 3, 3, 5))]
     coming = material(groups=facts.groups(week, TODAY, 7), ahead=7)
     assert wording.draft(coming) == (
-        "Nothing is due today. 4 things come after that. Tomorrow: [1]. "
+        "There is nothing for today. 4 things come after that. Tomorrow: [1]. "
         "The fullest day is Saturday, 21 March, with [2] and [3]."
     )
     many = material(groups=facts.groups([facts.Entry(str(n), "x", TODAY) for n in range(5)], TODAY, 1))
-    assert wording.draft(many) == "5 things are due today: first [1] and [2]. Nothing comes tomorrow."
+    assert wording.draft(many) == "Today there are 5 things: first [1] and [2]. Nothing comes tomorrow."
     for about in (material(), coming, many):
         assert wording.check(wording.draft(about), about) == ""
 
@@ -291,7 +291,28 @@ def test_the_draft_is_true() -> None:
 def test_what_is_due_today_is_not_overdue() -> None:
     assert "isn't overdue" in wording.check("Good morning. [2] is still open from before.", material())
     assert wording.check("[2] is today. [1] is still open from before.", material()) == ""
+    assert "something today" in wording.check("Good morning. There is nothing on the list for today.", material())
+    assert wording.check("Nothing else comes today.", material()) == ""
     assert "more than once" in wording.check("First [2]. Then [1] and [2].", material())
+
+
+def test_what_a_small_model_gets_wrong_is_put_right() -> None:
+    titles = ["Clean the oven", "Call Sam"]
+    assert (
+        wording.tidy("Two things. First [1].\n\n[1] Clean the oven\n[2] Call Sam", titles) == "Two things. First [1]."
+    )
+    assert wording.tidy("Today you clean the oven, and then “Call Sam”.", titles) == "Today you [1], and then [2]."
+    assert wording.tidy("First **Clean the oven** [1], then [2].", titles) == "First [1], then [2]."
+    assert wording.tidy("[2]", titles) == "[2]"
+    assert wording.tidy('Two things.\n\n<result from="x">\n[1], Friday\n</result>', titles) == "Two things."
+    assert wording.tidy("Tomorrow there is ([1]) and [[2]].", titles) == "Tomorrow there is [1] and [2]."
+    for text in ("[1] ist bereits erledigt.", "[1] is already done.", "All of it is finished."):
+        assert wording.check(text, material()) == "nothing on the list is done yet"
+    for text in ("[1] is waiting to be done.", "[1] ist noch nicht erledigt.", "[1] muss erledigt werden."):
+        assert wording.check(text, material()) == ""
+    free = material(groups=facts.groups([facts.Entry("Roses", "x", TODAY)], TODAY, 0))
+    assert wording.check("Remember the overdue things too.", free) == "nothing is overdue"
+    assert wording.check("Nothing is overdue.", free) == ""
 
 
 def test_a_title_is_not_told_in_other_words() -> None:
@@ -301,6 +322,11 @@ def test_a_title_is_not_told_in_other_words() -> None:
         assert "own words" in wording.check(text, about)
     for text in ("[1] comes first, then [2].", "Two things, and the first is [1]."):
         assert wording.check(text, about) == ""
+
+
+def test_what_all_titles_share_may_be_said() -> None:
+    lessons = facts.groups([facts.Entry(f"Lesson {number}", "x", TODAY) for number in range(1, 4)], TODAY, 0)
+    assert wording.check("Three lessons today, first [1].", material(groups=lessons)) == ""
 
 
 def test_titles_are_put_in_exactly() -> None:
@@ -390,7 +416,7 @@ def test_made_up_words_never_arrive(live: Live) -> None:
         here.models.orders = "Start with [1]. Your dentist is at 10:00. And then rest."
         await add(here, morning(found, time="07:50"))
         assert part(await today(here), "text")["text"] == "Start with **Water the tomatoes**."
-        here.models.orders = "Good morning. Your dentist is at 10:00."
+        here.models.orders = "Your dentist is at 10:00. Good morning."
         await add(here, morning(found, time="07:45"))
         page = await today(here)
         assert len(page.messages) == 3
