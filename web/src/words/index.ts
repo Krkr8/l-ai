@@ -28,6 +28,12 @@ export function when(seconds: number, exact = false): string {
   }).format(then);
 }
 
+/** The day and the time, however long ago. */
+export const moment = (seconds: number) =>
+  new Intl.DateTimeFormat(words["language.code"], { dateStyle: "medium", timeStyle: "short" }).format(
+    seconds * 1000,
+  );
+
 /** Such as 3.4 GB, counted like the makers of disks do. */
 export function size(bytes: number): string {
   const [value, unit] =

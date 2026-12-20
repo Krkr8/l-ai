@@ -1,5 +1,8 @@
 import { ChevronDown, Folder } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ActivityPage } from "./connectors/ActivityPage";
+import { Connect } from "./connectors/Connect";
+import { ConnectorPage } from "./connectors/ConnectorPage";
 import { Add } from "./models/Add";
 import { AddToMain } from "./notes/AddToMain";
 import { MainPage } from "./notes/MainPage";
@@ -55,11 +58,16 @@ export function App() {
         <MainPage />
       ) : here.at === "project" ? (
         <ProjectPage id={here.project} />
+      ) : here.at === "activity" ? (
+        <ActivityPage />
+      ) : here.at === "connector" ? (
+        <ConnectorPage id={here.connector} />
       ) : (
         <Talk chat={here.chat} />
       )}
       <Palette />
       <Add />
+      <Connect />
       <AddToMain />
       <Founding />
       <Notice />

@@ -38,6 +38,34 @@ describe("live replies", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("stay in view until the person scrolls up, by wheel or by key", async (t) => {
+    const w = await world(t, { model: "steady" });
+    await w.say("Tell me something long");
+    const { page } = w;
+    const down = page.locator(".down");
+    const gap = () =>
+      page.locator(".conversation").evaluate((box) => ({
+        left: box.scrollHeight - box.clientHeight - box.scrollTop,
+        top: box.scrollTop,
+      }));
+    await until(async () => (await gap()).top > 200, "a reply that is longer than the window");
+    assert.equal(await down.getAttribute("data-on"), null);
+    const around = await page.locator(".conversation").boundingBox();
+    await page.mouse.move(around.x + around.width / 2, around.y + around.height / 2);
+    for (const up of [() => page.mouse.wheel(0, -150), () => page.keyboard.press("PageUp")]) {
+      await page.locator(".conversation").focus();
+      await up();
+      await page.locator(".down[data-on]").waitFor();
+      await new Promise((done) => setTimeout(done, 500)); // browsers glide too
+      const { top } = await gap();
+      await new Promise((done) => setTimeout(done, 400));
+      assert.ok(Math.abs((await gap()).top - top) < 5, "the view stays where the person put it");
+      await down.click();
+      await until(async () => (await gap()).left < 60, "the end again");
+    }
+    assert.deepEqual(w.problems, []);
+  });
+
   it("end at the model when they are stopped", async (t) => {
     const w = await world(t, { model: "steady" });
     await w.say("Tell me something long");

@@ -85,6 +85,24 @@ describe("a reply that arrives", () => {
     expect(pen.finished).toBe(true);
   });
 
+  it("goes on after something was taken back", () => {
+    const pen = new Pen(message(""));
+    pen.take(message("I've done it."));
+    for (let frame = 0; frame < 60; frame++) pen.move(FRAME);
+    expect(shown(pen)).toBeGreaterThan(0);
+    const none = { ...message(""), parts: [] };
+    pen.take(none);
+    expect(pen.visible()).toEqual([]);
+    pen.take({
+      ...none,
+      parts: [{ id: 7, kind: "text", text: "Not yet, sorry.", data: null }],
+      state: "done",
+    });
+    for (let frame = 0; frame < 60; frame++) pen.move(FRAME);
+    expect(pen.visible().map((part) => part.text)).toEqual(["Not yet, sorry."]);
+    expect(pen.finished).toBe(true);
+  });
+
   it("starts with what was there when the page was opened", () => {
     expect(shown(new Pen(message("already here and mor")))).toBe(20);
   });

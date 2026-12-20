@@ -115,7 +115,7 @@ export function Sidebar() {
         <PauseEntry />
         <Entry
           icon={<Settings size={17} />}
-          on={here.at === "settings"}
+          on={["settings", "connector", "activity"].includes(here.at)}
           onClick={() => {
             go({ at: "settings" });
             drawer.set(false);
@@ -353,7 +353,7 @@ const Row = memo(function Row({ chat, on }: { chat: Chat; on: boolean }) {
           {titleOf(chat)}
         </span>
       </button>
-      {chat.writing && <i className="busy" role="img" aria-label={t("side.writing")} />}
+      <Doing chat={chat} />
       {near || on ? (
         <ChatMenu chat={chat} at="side" open={menu} setOpen={setMenu} />
       ) : (
@@ -369,6 +369,14 @@ const Row = memo(function Row({ chat, on }: { chat: Chat; on: boolean }) {
     </li>
   );
 });
+
+/** A chat in which something is being written, or something waits for the person. */
+export const Doing = ({ chat }: { chat: Chat }) =>
+  chat.waiting ? (
+    <i className="waits" role="img" aria-label={t("side.waiting")} title={t("side.waiting")} />
+  ) : chat.writing ? (
+    <i className="busy" role="img" aria-label={t("side.writing")} />
+  ) : null;
 
 type Place = "side" | "top";
 type MenuProps = {

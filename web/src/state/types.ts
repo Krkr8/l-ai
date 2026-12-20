@@ -1,6 +1,6 @@
 export type Part = {
   id: number;
-  kind: "text" | "thought" | "step" | "note" | "file" | "suggestion";
+  kind: "text" | "thought" | "step" | "note" | "file" | "suggestion" | "action";
   text: string;
   data: PartData | null;
 };
@@ -8,11 +8,78 @@ export type Part = {
 /** What belongs to a part, by its kind: the state of a step, what a note is about, where a suggested line goes. */
 export type PartData = {
   what?: string;
-  state?: "busy" | "done" | "failed" | "open" | "added" | "declined";
+  state?: "busy" | "done" | "failed" | "open" | "added" | "declined" | ActionState;
   name?: string;
   percent?: number;
   heading?: string | null;
 } & Partial<FileBrief>;
+
+/** How a lookup or a change at a connector stands. Only `asking` waits for the person. */
+export type ActionState =
+  "asking" | "running" | "done" | "refused" | "unsure" | "not_sent" | "no" | "dropped" | "stopped";
+
+/** A lookup or a change at a connector, with exactly the values that are or were sent. */
+export type ActionData = {
+  action: string;
+  connector: string;
+  where: string;
+  tool: string;
+  title: string;
+  changes: boolean;
+  input: Record<string, unknown>;
+  state: ActionState;
+  /** Why a lookup doesn't just happen. */
+  why?: { what: "not_asked" | "words"; words?: string[] };
+  /** When the same change was made the last time, if that isn't long ago. */
+  again?: number;
+  /** What some numbers stand for. */
+  meant?: Record<string, string>;
+  problem?: string;
+};
+
+export type Activity = Omit<ActionData, "action" | "connector" | "why" | "again" | "meant" | "problem"> & {
+  id: string;
+  created: number;
+  chat: string | null;
+  chat_title: string | null;
+  message: string | null;
+};
+
+export type Connector = {
+  id: string;
+  name: string;
+  address: string;
+  on: boolean;
+  local_only: boolean;
+  /** Whether it is only used when the person asks for a search. */
+  only_asked: boolean;
+  state: "ready" | "unseen" | "sign_in" | "problem";
+  problem: string | null;
+  /** Whether the person has looked at its tools at least once. */
+  confirmed: boolean;
+  signed: "no" | "yes" | "token";
+  own_id: boolean;
+  /** What the server calls itself. */
+  server: string;
+  mail: boolean;
+  count: number;
+  changing: number;
+  /** Tools that are new or have changed. */
+  unseen: number;
+  created: number;
+  used: number | null;
+};
+export type ConnectorTool = {
+  name: string;
+  title: string;
+  description: string;
+  print: string;
+  changes: boolean;
+  on: boolean;
+  state: "new" | "changed" | "ok";
+  /** It says that it only reads, but its name sounds like more. */
+  doubtful: boolean;
+};
 
 /** A file that goes along with a message. */
 export type FileBrief = {
@@ -39,7 +106,14 @@ export type MainFile = {
 };
 export type MainVersion = { id: number; by: string; when: number; size: number };
 
-export type Project = { id: string; name: string; instructions: string; model: string | null };
+export type Project = {
+  id: string;
+  name: string;
+  instructions: string;
+  model: string | null;
+  /** The connectors that its chats may use. Nothing chosen: all of them. */
+  connectors: string[] | null;
+};
 
 /** A text cut into pieces, and whether each of them was searched for. */
 export type Pieces = [string, boolean][];
@@ -65,7 +139,7 @@ export type Message = {
   chat: string;
   parent: string | null;
   role: "person" | "assistant";
-  state: "writing" | "done" | "stopped" | "failed" | "interrupted";
+  state: "writing" | "waiting" | "done" | "stopped" | "failed" | "interrupted";
   problem: ReplyProblem | null;
   model: string | null;
   created: number;
@@ -83,6 +157,8 @@ export type Chat = {
   pinned: boolean;
   updated: number;
   writing: boolean;
+  /** Whether a change waits for the person's yes or no. */
+  waiting: boolean;
 };
 
 export const STYLES = ["graphite", "onyx", "emerald", "burgundy", "petrol", "cognac"] as const;
@@ -170,6 +246,7 @@ export type State = {
   chats: Chat[];
   projects: Project[];
   main: MainFile;
+  connectors: Connector[];
   settings: Settings;
   sources: Source[];
   places: Place[];
@@ -189,6 +266,7 @@ export type Event =
   | { kind: "main"; main: MainFile }
   | { kind: "settings"; settings: Settings }
   | { kind: "sources"; sources: Source[] }
+  | { kind: "connectors"; connectors: Connector[] }
   | { kind: "local"; local: Local }
   | { kind: "download"; download: Download }
   | { kind: "path"; chat: string; messages: Message[] }

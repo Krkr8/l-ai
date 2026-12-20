@@ -2,6 +2,7 @@ import {
   CornerDownLeft,
   Folder,
   FolderPlus,
+  History,
   MessageSquare,
   MessageSquareText,
   Moon,
@@ -9,6 +10,7 @@ import {
   Palette as Paint,
   Pause,
   Play,
+  Plug,
   Plus,
   Search,
   Settings,
@@ -20,7 +22,7 @@ import { Dialog } from "radix-ui";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { goTo, hasLocal, titleOf } from "../side/Sidebar";
 import * as actions from "../state/actions";
-import { adding, attempt, finding, founding, seeking, seekingLine } from "../state/page";
+import { adding, attempt, connecting, finding, founding, seeking, seekingLine } from "../state/page";
 import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import { type Found as Answer, type Mode, type Pieces, STYLES } from "../state/types";
@@ -71,6 +73,7 @@ function Find() {
   const loaded = useKnown((known) => known.loaded);
   const paused = useKnown((known) => known.local.paused);
   const local = useKnown(hasLocal);
+  const connectors = useKnown((known) => known.connectors);
   const list = useRef<HTMLDivElement>(null);
 
   const all = useMemo<Found[]>(
@@ -110,6 +113,29 @@ function Find() {
         icon: <Plus size={17} />,
         run: () => adding.set("choose"),
       },
+      {
+        key: "add-connector",
+        group: "actions",
+        name: t("connect.title"),
+        icon: <Plus size={17} />,
+        run: () => connecting.set({ id: null }),
+      },
+      ...connectors.map(
+        (one): Found => ({
+          key: one.id,
+          group: "actions",
+          name: `${t("settings.connectors")}: ${one.name}`,
+          icon: <Plug size={17} />,
+          run: () => go({ at: "connector", connector: one.id }),
+        }),
+      ),
+      {
+        key: "activity",
+        group: "actions",
+        name: t("activity.title"),
+        icon: <History size={17} />,
+        run: () => go({ at: "activity" }),
+      },
       ...(local || paused
         ? [
             {
@@ -140,7 +166,7 @@ function Find() {
         }),
       ),
     ],
-    [local, paused],
+    [local, paused, connectors],
   );
   const { answer, asked } = useAnswer(text);
   const found = useMemo(() => {

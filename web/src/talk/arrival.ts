@@ -30,7 +30,9 @@ export class Pen {
   }
 
   take(message: Message) {
+    const here = this.parts[this.part];
     this.parts = message.parts;
+    if (here && this.parts[this.part]?.id !== here.id) this.back();
     this.writing = message.state === "writing";
   }
 
@@ -39,6 +41,15 @@ export class Pen {
     const text = this.parts[this.part]?.text ?? "";
     this.units = new Units(text, text.length);
     this.known = this.shown = this.length();
+  }
+
+  /** What was being shown has been taken back: goes on after what is left. */
+  private back() {
+    this.part = Math.min(this.part, this.parts.length);
+    this.units = new Units();
+    this.known = this.length();
+    this.shown = this.length();
+    for (const part of this.parts.slice(this.part)) if (part.kind === "text") this.shown -= part.text.length;
   }
 
   private length() {

@@ -1,0 +1,251 @@
+import { Check, ChevronDown, CircleAlert, CircleHelp, PencilLine, Search, X } from "lucide-react";
+import { type ReactNode, useId, useMemo, useState } from "react";
+import * as actions from "../state/actions";
+import { attempt } from "../state/page";
+import { go } from "../state/route";
+import { useKnown } from "../state/store";
+import type { ActionData, ActionState, Part } from "../state/types";
+import { t, type Word, when } from "../words";
+import { day, inOneLine, plain, pretty, seen } from "./values";
+
+/** What was looked up or changed at a connector, or what waits for a yes. */
+export function Action({ part }: { part: Part }) {
+  const data = part.data as unknown as ActionData;
+  return data.changes || data.why ? (
+    <Card data={data} answer={part.text} />
+  ) : (
+    <Lookup data={data} answer={part.text} />
+  );
+}
+
+export const titleOfTool = (one: { title: string; tool: string }) => one.title || pretty(one.tool);
+
+// --- looking something up: one line, with exactly what was sent
+
+function Lookup({ data, answer }: { data: ActionData; answer: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const busy = data.state === "running";
+  const sent = inOneLine(data.input);
+  return (
+    <div className="steps lookup" data-busy={busy || undefined} data-state={data.state}>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id}>
+        <span className="one" dir="auto">
+          <b>{t(busy ? "action.looking" : "action.looked", { where: data.where })}</b> {titleOfTool(data)}
+          {sent && `, ${sent}`}
+        </span>
+        <ChevronDown size={15} />
+      </button>
+      {!busy && data.state !== "done" && <p className="aside">{outcome(data)}</p>}
+      <SignInAgain data={data} />
+      {open && (
+        <div id={id} className="unfolded">
+          <Values input={data.input} />
+          {answer && <Answer text={answer} where={data.where} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// --- changing something: a card that waits
+
+const ICONS: Partial<Record<ActionState, ReactNode>> = {
+  done: <Check size={16} />,
+  refused: <CircleAlert size={16} />,
+  unsure: <CircleHelp size={16} />,
+  not_sent: <CircleAlert size={16} />,
+  no: <X size={16} />,
+  dropped: <X size={16} />,
+  stopped: <X size={16} />,
+};
+
+function Card({ data, answer }: { data: ActionData; answer: string }) {
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const { state, where, changes, why } = data;
+  const asking = state === "asking";
+  const decide = async (yes: boolean) => {
+    setBusy(true);
+    await attempt(actions.answerAction(data.action, yes));
+    setBusy(false);
+  };
+  return (
+    <section
+      className="suggestion action"
+      data-state={state}
+      aria-label={t("action.label", { where, title: titleOfTool(data) })}
+    >
+      <p className="question" role={asking ? undefined : "status"}>
+        {ICONS[state] ?? (changes ? <PencilLine size={16} /> : <Search size={16} />)}
+        <span>{outcome(data)}</span>
+      </p>
+      <h3 dir="auto">{titleOfTool(data)}</h3>
+      <Values input={data.input} meant={data.meant} strange={why?.words} />
+      {asking && why && <p className="soft">{t(`action.why_${why.what}`, { where })}</p>}
+      {asking && data.again && (
+        <p className="careful">{t("action.again", { when: when(data.again, true) })}</p>
+      )}
+      {asking && (
+        <div className="buttons">
+          <button type="button" className="button main" disabled={busy} onClick={() => decide(true)}>
+            {t(changes ? "action.yes" : "action.yes_look")}
+          </button>
+          <button type="button" className="button" disabled={busy} onClick={() => decide(false)}>
+            {t("action.no")}
+          </button>
+        </div>
+      )}
+      <SignInAgain data={data} />
+      {answer && state !== "asking" && (
+        <div className="steps">
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
+            <span>{t("action.answer", { where })}</span>
+            <ChevronDown size={15} />
+          </button>
+          {open && <Answer text={answer} where={where} />}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** How it stands, in words. */
+function outcome({ state, where, changes, problem }: ActionData): string {
+  const what = changes ? "change" : "look";
+  const words: Record<ActionState, Word> = {
+    asking: `action.ask_${what}`,
+    running: `action.running_${what}`,
+    done: `action.done_${what}`,
+    refused: `action.refused_${what}`,
+    unsure: "action.unsure",
+    not_sent: `action.not_sent_${what}`,
+    no: `action.no_${what}`,
+    dropped: `action.dropped_${what}`,
+    stopped: "action.stopped",
+  };
+  const said = t(words[state], { where });
+  const reason = problem && state !== "done" ? whyNot(problem, where) : "";
+  return reason ? `${said} ${reason}` : said;
+}
+
+/** The reason for a problem with a connector, or nothing when there is none worth telling. */
+export function whyNot(code: string, where: string): string {
+  const known = [
+    "unreachable",
+    "slow",
+    "sign_in",
+    "sign_in_ended",
+    "more_access",
+    "sign_in_away",
+    "tool_changed",
+    "not_there",
+    "broken",
+  ];
+  return known.includes(code) ? t(`connector.why_${code}` as Word, { name: where }) : "";
+}
+
+const SIGN_IN = ["sign_in", "sign_in_ended", "more_access"];
+
+function SignInAgain({ data }: { data: ActionData }) {
+  const there = useKnown((known) => known.connectors.find((one) => one.id === data.connector));
+  const word = SIGN_IN.includes(data.problem ?? "")
+    ? there?.state === "sign_in" && "connector.sign_in"
+    : data.problem === "tool_changed" && there?.state === "unseen" && "connector.look_at_tools";
+  if (!word) return null;
+  return (
+    <div className="buttons">
+      <button
+        type="button"
+        className="button"
+        onClick={() => go({ at: "connector", connector: data.connector })}
+      >
+        {t(word)}
+      </button>
+    </div>
+  );
+}
+
+// --- values
+
+type ValuesProps = {
+  input: Record<string, unknown>;
+  meant?: Record<string, string> | undefined;
+  /** Words that the person should notice. */
+  strange?: string[] | undefined;
+};
+
+/** Everything that is sent, one line for each value. Nothing is left out. */
+export function Values({ input, meant = {}, strange }: ValuesProps) {
+  const all = Object.entries(input);
+  if (!all.length) return <p className="soft">{t("value.none")}</p>;
+  return (
+    <dl className="values">
+      {all.map(([name, value]) => (
+        <div key={name}>
+          <dt>{pretty(name)}</dt>
+          <dd>
+            {meant[name] ? (
+              <span dir="auto">
+                {seen(meant[name])} <small>({plain(value)})</small>
+              </span>
+            ) : (
+              <Value value={value} strange={strange} />
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Value({ value, strange }: { value: unknown; strange?: string[] | undefined }) {
+  if (Array.isArray(value) && value.some((one) => typeof one === "object" && one !== null))
+    return (
+      <ol>
+        {value.map((one, index) => (
+          <li key={index}>
+            <Value value={one} strange={strange} />
+          </li>
+        ))}
+      </ol>
+    );
+  if (typeof value === "object" && value !== null && !Array.isArray(value))
+    return <Values input={value as Record<string, unknown>} strange={strange} />;
+  const text = plain(value);
+  if (typeof value === "string" && day(value)) return <time dateTime={value}>{text}</time>;
+  return (
+    <span className="text" dir="auto">
+      {strange ? <Marked text={text} words={strange} /> : text}
+    </span>
+  );
+}
+
+function Marked({ text, words }: { text: string; words: string[] }) {
+  const pattern = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  if (!pattern) return text;
+  return text
+    .split(new RegExp(`(${pattern})`, "gi"))
+    .map((piece, index) => (index % 2 ? <mark key={index}>{piece}</mark> : piece));
+}
+
+const MUCH = 30_000; // letters. More than that is shown as it came
+
+/** What the connector said. It is only information, so nothing in it can be clicked. */
+function Answer({ text, where }: { text: string; where: string }) {
+  const said = useMemo(() => {
+    if (text.length > MUCH) return undefined;
+    try {
+      const found: unknown = JSON.parse(text);
+      return typeof found === "object" ? found : undefined;
+    } catch {
+      return undefined; // plain words
+    }
+  }, [text]);
+  return (
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: long answers have to be scrolled with the keyboard too
+    <section className="answer" aria-label={t("action.answer", { where })} tabIndex={0} dir="auto">
+      {said === undefined ? seen(text) : <Value value={said} />}
+    </section>
+  );
+}

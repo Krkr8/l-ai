@@ -10,6 +10,7 @@ import "./styles/over.css";
 import "./styles/settings.css";
 import "./styles/models.css";
 import "./styles/notes.css";
+import "./styles/connectors.css";
 
 void start();
 document.addEventListener("visibilitychange", wake);

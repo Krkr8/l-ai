@@ -9,7 +9,7 @@ from l_ai.chats import Chats
 from l_ai.hub import Hub
 from l_ai.store import Store
 
-KINDS = ["echo", "slow", "steady", "fast", "bursts", "rich", "thinking", "waits", "tools", "suggests", "broken-json", "cut-off",
+KINDS = ["echo", "slow", "steady", "fast", "bursts", "rich", "thinking", "waits", "tools", "suggests", "doer", "broken-json", "cut-off",
          "error-inside", "too-short", "empty", "wrong-key", "no-credit", "rate-limit", "overloaded"]  # fmt: skip
 QUESTIONS = ["What should I plant on a shady balcony?", "Can you explain how tides work?", "كيف أتعلم الطبخ بسرعة؟",
              "Write a short note to thank a neighbour.", "Which of these two routes is shorter?"]  # fmt: skip

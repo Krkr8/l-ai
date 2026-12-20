@@ -7,12 +7,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { install, Report } from "../page/meter.mjs";
-import { root, shots, startModels } from "../page/world.mjs";
+import { root, shots, startFake } from "../page/world.mjs";
 
 const program = resolve(process.argv[2]);
 const folder = mkdtempSync(join(tmpdir(), "l-ai-smooth-"));
 mkdirSync(shots, { recursive: true });
-const models = await startModels();
+const models = await startFake("model");
 const python = join(root, "engine/.venv/bin/python");
 const plan = {
   model: "steady",

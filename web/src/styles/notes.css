@@ -345,13 +345,6 @@
 .project .rows {
   margin-inline: -10px;
 }
-.project .rows .busy {
-  width: 10px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--tone);
-  animation: breathe 1.6s ease-in-out infinite;
-}
 .instructions {
   display: block;
   margin-block: 14px 26px;

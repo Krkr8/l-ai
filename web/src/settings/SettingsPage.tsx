@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ConnectorList } from "../connectors/ConnectorList";
 import * as actions from "../state/actions";
 import { attempt } from "../state/page";
 import { useKnown } from "../state/store";
@@ -22,6 +23,7 @@ export function SettingsPage({ part }: { part: string | undefined }) {
         </section>
         <Assistant />
         <Models />
+        <ConnectorList />
         <section>
           <h2>{t("settings.keys")}</h2>
           <dl className="keys">

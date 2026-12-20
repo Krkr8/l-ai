@@ -8,6 +8,9 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 const NEAR = 48; // pixels from the end that count as "at the end"
 const GLIDE = 0.09; // seconds in which two thirds of the way are done
 
+const SETTLED = 250; // milliseconds after a change of the content in which the browser may still move the view
+const UPWARDS = new Set(["ArrowUp", "PageUp", "Home"]);
+
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 export function useFollow(scroller: RefObject<HTMLElement | null>, content: RefObject<HTMLElement | null>) {
@@ -68,14 +71,43 @@ export function useFollow(scroller: RefObject<HTMLElement | null>, content: RefO
       if (event.type === "touchmove" && y > touched + 2) following.current = false;
       touched = y;
     };
+    let held = false; // the scroll bar
+    let key = Number.NEGATIVE_INFINITY;
+    const press = (event: PointerEvent) => {
+      held = event.target === box;
+    };
+    const release = () => {
+      held = false;
+    };
+    const typed = (event: KeyboardEvent) => {
+      if (event.key === "Tab") key = performance.now(); // may go to something further up
+      const at = event.target as HTMLElement;
+      const ours = at === document.body || (box.contains(at) && !at.closest("input, textarea, [role^=menu]"));
+      if (!ours || event.defaultPrevented || box.scrollHeight <= box.clientHeight) return;
+      // Let go before the view moves, or the gliding would hold it back.
+      if (UPWARDS.has(event.key) || (event.key === " " && event.shiftKey)) following.current = false;
+    };
+    let tall = box.scrollHeight;
+    let changed = Number.NEGATIVE_INFINITY;
+    /** When something gets shorter, the browser moves the view up. That isn't the person scrolling. */
+    const byItself = () => {
+      const now = performance.now();
+      return !held && now - key > 1000 && (box.scrollHeight !== tall || now - changed < SETTLED);
+    };
     const scrolled = () => {
-      // Scroll bars and keys say nothing in advance, so any move up that isn't ours counts.
-      if (following.current && box.scrollTop < place.current - 2 && gap() > 2) following.current = false;
+      // Scroll bars and keys say nothing in advance, so any move up that nothing else explains counts.
+      if (following.current && box.scrollTop < place.current - 2 && gap() > 2) {
+        if (byItself()) glide();
+        else following.current = false;
+      }
       place.current = box.scrollTop;
       if (!following.current && gap() < 4) following.current = true;
       setAway(!following.current && gap() > NEAR);
     };
     const watcher = new ResizeObserver(() => {
+      if (box.scrollHeight < tall) place.current = Math.min(place.current, box.scrollTop);
+      if (box.scrollHeight !== tall) changed = performance.now();
+      tall = box.scrollHeight;
       if (following.current) glide();
       else setAway(gap() > NEAR);
     });
@@ -84,6 +116,9 @@ export function useFollow(scroller: RefObject<HTMLElement | null>, content: RefO
     box.addEventListener("wheel", up, { passive: true });
     box.addEventListener("touchstart", touch, { passive: true });
     box.addEventListener("touchmove", touch, { passive: true });
+    box.addEventListener("pointerdown", press, { passive: true });
+    addEventListener("pointerup", release, { passive: true });
+    addEventListener("keydown", typed, { passive: true });
     box.addEventListener("scroll", scrolled, { passive: true });
     return () => {
       watcher.disconnect();
@@ -92,6 +127,9 @@ export function useFollow(scroller: RefObject<HTMLElement | null>, content: RefO
       box.removeEventListener("wheel", up);
       box.removeEventListener("touchstart", touch);
       box.removeEventListener("touchmove", touch);
+      box.removeEventListener("pointerdown", press);
+      removeEventListener("pointerup", release);
+      removeEventListener("keydown", typed);
       box.removeEventListener("scroll", scrolled);
     };
   }, [scroller, content, glide]);

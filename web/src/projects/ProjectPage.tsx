@@ -1,6 +1,7 @@
-import { ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { goTo, Name, ProjectMenu, titleOf } from "../side/Sidebar";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Toggle } from "../models/Picker";
+import { Doing, goTo, Name, ProjectMenu, titleOf } from "../side/Sidebar";
 import * as actions from "../state/actions";
 import { attempt, renaming } from "../state/page";
 import { useKnown } from "../state/store";
@@ -53,6 +54,7 @@ function Shown({ project }: { project: Project }) {
           </h1>
         )}
         <Instructions project={project} />
+        <Chosen project={project} />
         <Box chat={null} project={project.id} writing={false} sent={goTo} />
         <section>
           <h2>{t("side.chats")}</h2>
@@ -64,7 +66,7 @@ function Shown({ project }: { project: Project }) {
                     <span className="one" dir="auto">
                       {titleOf(chat)}
                     </span>
-                    {chat.writing && <i className="busy" role="img" aria-label={t("side.writing")} />}
+                    <Doing chat={chat} />
                     <small>{when(chat.updated)}</small>
                   </button>
                 </li>
@@ -76,6 +78,43 @@ function Shown({ project }: { project: Project }) {
         </section>
       </div>
     </div>
+  );
+}
+
+/** Which connectors its chats may use. As long as nobody chose, that is all of them, also those added later. */
+function Chosen({ project }: { project: Project }) {
+  const connectors = useKnown((known) => known.connectors);
+  const base = useId();
+  if (!connectors.length) return null;
+  const all = connectors.map((one) => one.id);
+  const now = project.connectors ?? all;
+  const change = (id: string, on: boolean) => {
+    const next = all.filter((one) => (one === id ? on : now.includes(one)));
+    const changes = { connectors: next.length === all.length ? null : next };
+    void attempt(actions.changeProject(project.id, changes));
+  };
+  const count = now.filter((one) => all.includes(one)).length;
+  return (
+    <details className="advanced chosen">
+      <summary>
+        <ChevronRight size={15} className="turns" />
+        {t("project.connectors")}
+        <small>
+          {count === all.length
+            ? t("project.connectors_all")
+            : t("project.connectors_some", { count, all: all.length })}
+        </small>
+      </summary>
+      <p className="soft">{t("project.connectors_why")}</p>
+      {connectors.map((one) => (
+        <div key={one.id} className="setting">
+          <label htmlFor={`${base}-${one.id}`} dir="auto">
+            {one.name}
+          </label>
+          <Toggle id={`${base}-${one.id}`} on={now.includes(one.id)} change={(on) => change(one.id, on)} />
+        </div>
+      ))}
+    </details>
   );
 }
 

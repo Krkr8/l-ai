@@ -284,13 +284,16 @@ kbd {
 .entry[aria-current] {
   background: var(--bubble);
 }
-.chat .busy {
+.busy {
+  flex: none;
   width: 10px;
   height: 3px;
   border-radius: 2px;
-  margin-inline-end: 6px;
   background: var(--tone);
   animation: breathe 1.6s ease-in-out infinite;
+}
+.chat .busy {
+  margin-inline-end: 6px;
 }
 
 @media (hover: hover) {

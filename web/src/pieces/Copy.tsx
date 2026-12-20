@@ -1,9 +1,9 @@
 import { Check, Copy } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { attempt } from "../state/page";
 import { t } from "../words";
 
-export function CopyButton({ text, label }: { text: string; label: string }) {
+function useCopy(text: string): [boolean, () => Promise<void>] {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -13,6 +13,28 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
   const copy = async () => {
     await attempt(navigator.clipboard.writeText(text).then(() => setCopied(true)));
   };
+  return [copied, copy];
+}
+
+/** The same with words on it. */
+export function CopyText({ text, children }: { text: string; children: ReactNode }) {
+  const [copied, copy] = useCopy(text);
+  return (
+    <button type="button" className="button" onClick={copy}>
+      {copied ? (
+        <>
+          <Check size={16} />
+          {t("message.copied")}
+        </>
+      ) : (
+        children
+      )}
+    </button>
+  );
+}
+
+export function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, copy] = useCopy(text);
   return (
     <button
       type="button"

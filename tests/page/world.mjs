@@ -60,6 +60,7 @@ export class Engine {
     this.models = models;
     this.port = port;
     this.waiting = [];
+    this.opened = []; // what the shell would show in the person's browser
   }
   async start() {
     this.process = start(
@@ -73,7 +74,11 @@ export class Engine {
       "pipe",
     );
     const lines = createInterface({ input: this.process.stdout });
-    lines.on("line", (line) => this.waiting.shift()?.(JSON.parse(line)));
+    lines.on("line", (line) => {
+      const said = JSON.parse(line);
+      if (said.open) this.opened.push(said.open);
+      else this.waiting.shift()?.(said);
+    });
     const said = await new Promise((done) => this.waiting.push(done));
     if (!said.ready) throw new Error(JSON.stringify(said));
     this.address = new URL(said.ready).origin;
@@ -93,17 +98,17 @@ export class Engine {
   }
 }
 
-/** The fake model server. */
-export async function startModels() {
+/** One of the fake servers: `model` or `connector`. */
+export async function startFake(kind) {
   const port = await freePort();
   const address = `http://127.0.0.1:${port}`;
-  const fake = start([join(root, "tests/fakes/model_server.py"), "--port", String(port)]);
+  const fake = start([join(root, `tests/fakes/${kind}_server.py`), "--port", String(port)]);
   const answers = () =>
-    fetch(`${address}/log`).then(
+    fetch(`${address}/${kind === "model" ? "log" : "control"}`).then(
       () => true,
       () => false,
     );
-  await until(answers, "the fake models");
+  await until(answers, `the fake ${kind} server`);
   const gone = new Promise((done) => fake.once("exit", done));
   return {
     address,
@@ -114,8 +119,32 @@ export async function startModels() {
   };
 }
 
+/** Adds a connector and agrees to everything it can do, without the page. */
+async function connect(engine, address, name) {
+  const login = await fetch(await engine.ticket(), {
+    redirect: "manual",
+  });
+  const headers = { Cookie: login.headers.get("set-cookie").split(";")[0], Origin: engine.address };
+  const ask = async (method, path, body) => {
+    const answer = await fetch(`${engine.address}/api${path}`, {
+      method,
+      headers,
+      body: JSON.stringify(body),
+    });
+    if (!answer.ok) throw new Error(`${path}: ${await answer.text()}`);
+    return answer.json();
+  };
+  const { connector } = await ask("POST", "/connectors", { address, name });
+  const tools = Object.fromEntries(
+    connector.tools.map((one) => [one.name, { print: one.print, changes: one.changes }]),
+  );
+  await ask("PUT", `/connectors/${connector.id}/tools`, { tools });
+  return connector.id;
+}
+
 /**
- * Ends by itself with the test. `fresh` shows the first start. plan: { fresh, model, settings, chats: [number of messages, …], browser: "chromium" | "webkit", page: options }
+ * Ends by itself with the test. `fresh` shows the first start. plan: { fresh, model, settings, chats: [number of messages, …], browser: "chromium" | "webkit", page: options,
+ * connectors: { name: kind } } - those are added and all their tools are agreed to. An empty object only starts their server.
  */
 export async function world(test, plan = {}) {
   const folder = mkdtempSync(join(tmpdir(), "l-ai-test-"));
@@ -125,15 +154,19 @@ export async function world(test, plan = {}) {
     for (const one of ending.splice(0).reverse()) await one();
   };
   test?.after(end);
-  const fake = await startModels();
+  const fakes = await Promise.all([startFake("model"), plan.connectors && startFake("connector")]);
+  const [fake, others] = fakes;
   const models = fake.address;
-  ending.push(fake.end);
+  ending.push(...fakes.filter(Boolean).map((one) => one.end));
   const seeding = start([join(root, "tests/page/seed.py"), data, models, JSON.stringify(plan)]);
   const seeded = await new Promise((done) => seeding.once("exit", done));
   if (seeded !== 0) throw new Error("the test data wasn't made");
   const engine = new Engine(data, await freePort(), models);
   const login = await engine.start();
   ending.push(() => engine.end());
+  const added = {};
+  for (const [name, kind] of Object.entries(plan.connectors ?? {}))
+    added[name] = await connect(engine, `${others.address}/${kind}/mcp`, name);
   const browser = await { chromium, webkit }[plan.browser ?? process.env.L_AI_BROWSER ?? "chromium"].launch({
     headless: !process.env.L_AI_SHOW,
   });
@@ -153,7 +186,7 @@ export async function world(test, plan = {}) {
     return page;
   };
   const page = watch(await context.newPage());
-  await page.goto(login);
+  await page.goto(plan.connectors ? await engine.ticket() : login);
   if (plan.fresh) await page.getByRole("heading", { level: 1 }).waitFor();
   else await page.getByLabel("Message", { exact: true }).waitFor();
   return {
@@ -163,6 +196,18 @@ export async function world(test, plan = {}) {
     page,
     problems,
     endModels: fake.end,
+    connectors: others && {
+      address: others.address,
+      ids: added,
+      end: others.end,
+      log: async () => (await fetch(`${others.address}/control`)).json(),
+      control: (what) =>
+        fetch(`${others.address}/control`, { method: "POST", body: JSON.stringify(what) }).then((answer) =>
+          answer.json(),
+        ),
+    },
+    /** What the model "doer" does on its own idea: lines like `call tool_name {"a": 1}`. */
+    orders: (text) => fetch(`${models}/orders`, { method: "POST", body: text }),
     log: async () => (await fetch(`${models}/log`)).json(),
     open: async (path = "") => {
       const other = watch(await context.newPage());

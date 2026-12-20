@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, CircleAlert, NotebookPen, Pencil, RotateCw } from "lucide-react";
 import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Action } from "../connectors/Action";
 import { Markdown } from "../markdown/Markdown";
 import { Suggestion } from "../notes/Suggestion";
 import { CopyButton } from "../pieces/Copy";
@@ -135,6 +136,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
             return <Markdown key={first.id} text={first.text} arriving={arriving && last} />;
           if (first.kind === "suggestion")
             return <Suggestion key={first.id} message={message.id} part={first} />;
+          if (first.kind === "action") return <Action key={first.id} part={first} />;
           if (first.kind === "note")
             return (
               <p key={first.id} className="aside">
@@ -153,7 +155,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
         <div className="extra">
           {text && <CopyButton text={text} label={t("message.copy")} />}
           {text && <Keep text={text} />}
-          {free && message.state !== "failed" && <Retry message={message} />}
+          {free && !["failed", "waiting"].includes(message.state) && <Retry message={message} />}
         </div>
       </div>
     </article>
@@ -258,7 +260,7 @@ function Way({ message }: { message: Message }) {
         {t("add.add_credit", { name: place.name })}
       </a>
     );
-  if (["wrong_key", "no_key", "no_file", "no_model"].includes(kind))
+  if (["wrong_key", "no_key", "no_file", "no_model", "model_gone"].includes(kind))
     return (
       <button type="button" className="button" onClick={() => go({ at: "settings", part: "models" })}>
         {t("model.manage")}

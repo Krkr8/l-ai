@@ -3,8 +3,12 @@ import { ask } from "./api";
 import { freshThink } from "./page";
 import { keep } from "./store";
 import type {
+  ActionState,
+  Activity,
   Chat,
   Computer,
+  Connector,
+  ConnectorTool,
   FileBrief,
   Found,
   MainFile,
@@ -102,3 +106,32 @@ export const fetchModel = (id: string) => ask("POST", `/downloads/${id}`);
 export const pauseDownload = (id: string) => ask("POST", `/downloads/${id}/pause`);
 export const dropDownload = (id: string) => ask("DELETE", `/downloads/${id}`);
 export const pauseAI = (on: boolean) => ask("POST", "/pause", { on });
+
+// --- connectors
+
+export type FullConnector = Connector & { tools: ConnectorTool[] };
+type Wish = { address: string; name: string; client_id?: string; secret?: string; token?: string };
+type ToolChoice = Pick<ConnectorTool, "print" | "changes" | "on">;
+
+const one = async (asked: Promise<{ connector: FullConnector }>) => (await asked).connector;
+export const addConnector = (wish: Wish) => one(ask("POST", "/connectors", wish));
+export const connector = (id: string) => one(ask("GET", `/connectors/${id}`));
+export const changeConnector = (
+  id: string,
+  changes: Partial<Pick<Connector, "name" | "on" | "local_only" | "only_asked">> & { token?: string },
+) => ask("PATCH", `/connectors/${id}`, changes);
+export const removeConnector = (id: string) => ask("DELETE", `/connectors/${id}`);
+export const lookAtConnector = (id: string) => one(ask("POST", `/connectors/${id}/look`, {}));
+/** Only what the person saw is agreed to, so every tool comes with its print. */
+export const agreeToTools = (id: string, tools: Record<string, ToolChoice>, local_only?: boolean) =>
+  one(ask("PUT", `/connectors/${id}/tools`, { tools, ...(local_only === undefined ? {} : { local_only }) }));
+export const signIn = (id: string, client?: { client_id: string; secret?: string }) =>
+  ask<{ address: string }>("POST", `/connectors/${id}/sign-in`, client ?? {});
+export const signOut = (id: string) => ask("POST", `/connectors/${id}/sign-out`);
+export const answerAction = (action: string, yes: boolean) =>
+  ask<{ state: ActionState }>("POST", `/actions/${action}`, { yes });
+export const activity = (before?: number) =>
+  ask<{ activity: Activity[]; more: boolean }>(
+    "GET",
+    `/activity${before === undefined ? "" : `?before=${before}`}`,
+  );
