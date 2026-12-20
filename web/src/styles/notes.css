@@ -179,7 +179,7 @@
   max-width: none;
   height: 42px;
   border-radius: 12px;
-  background: var(--bg);
+  background-color: var(--bg);
 }
 
 .suggestion {

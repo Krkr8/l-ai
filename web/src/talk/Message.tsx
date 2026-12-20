@@ -9,7 +9,8 @@ import * as actions from "../state/actions";
 import { attempt, noting } from "../state/page";
 import { go } from "../state/route";
 import { useKnown } from "../state/store";
-import type { FileBrief, Message, Part } from "../state/types";
+import type { FileBrief, Message, Part, ScheduledData } from "../state/types";
+import { Facts, Heading } from "../today/Facts";
 import { problem, t, type Word } from "../words";
 import { useArrival } from "./arrival";
 import { Sent } from "./Files";
@@ -119,8 +120,13 @@ function Editor({ message, text, close }: { message: Message; text: string; clos
 
 function Reply({ message, free }: { message: Message; free: boolean }) {
   const { parts, arriving } = useArrival(message);
-  const groups = together(parts);
-  const text = arriving ? "" : textOf(message.parts);
+  const own = parts[0]?.kind === "scheduled" ? (parts[0].data as unknown as ScheduledData) : undefined;
+  const paused = useKnown((known) => known.local.paused);
+  // What was looked up for a message that came by itself is worth knowing, but not the first thing to read.
+  const lookups = (part: Part) => Number(own !== undefined && part.kind === "action");
+  const groups = together(own ? [...parts].sort((one, other) => lookups(one) - lookups(other)) : parts);
+  const facts = message.parts.find((part) => part.kind === "facts")?.text;
+  const text = arriving ? "" : [textOf(message.parts), facts].filter(Boolean).join("\n\n");
   return (
     <article
       className="reply"
@@ -134,6 +140,10 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
           const first = group[0] as Part;
           if (first.kind === "text")
             return <Markdown key={first.id} text={first.text} arriving={arriving && last} />;
+          if (own && first.kind === "scheduled")
+            return <Heading key={first.id} data={own} created={message.created} />;
+          if (own && first.kind === "facts")
+            return <Facts key={first.id} part={first} today={own.day} paused={paused} />;
           if (first.kind === "suggestion")
             return <Suggestion key={first.id} message={message.id} part={first} />;
           if (first.kind === "action") return <Action key={first.id} part={first} />;

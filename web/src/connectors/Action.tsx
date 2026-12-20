@@ -1,7 +1,7 @@
 import { Check, ChevronDown, CircleAlert, CircleHelp, PencilLine, Search, X } from "lucide-react";
 import { Fragment, type MouseEvent, type ReactNode, useId, useMemo, useState } from "react";
 import * as actions from "../state/actions";
-import { attempt } from "../state/page";
+import { attempt, connecting } from "../state/page";
 import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import type { ActionData, ActionState, Part } from "../state/types";
@@ -175,13 +175,13 @@ function SignInAgain({ data }: { data: ActionData }) {
     ? there?.state === "sign_in" && "connector.sign_in"
     : data.problem === "tool_changed" && there?.state === "unseen" && "connector.look_at_tools";
   if (!word) return null;
+  const act = () =>
+    word === "connector.sign_in" && there?.signed !== "token"
+      ? connecting.set({ id: data.connector, at_once: true })
+      : go({ at: "connector", connector: data.connector });
   return (
     <div className="buttons">
-      <button
-        type="button"
-        className="button"
-        onClick={() => go({ at: "connector", connector: data.connector })}
-      >
+      <button type="button" className="button" onClick={act}>
         {t(word)}
       </button>
     </div>

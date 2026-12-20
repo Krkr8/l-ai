@@ -1,0 +1,248 @@
+/* Messages that come by themselves: the list, the window for changing one, and how they look in Today. */
+
+.fresh {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-inline: 5px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+/* The list */
+
+.schedules {
+  margin-inline: -10px;
+  padding-block: 6px 12px;
+}
+.schedules li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-end: 10px;
+}
+.schedules li > .toggle {
+  width: 40px;
+  min-height: 0;
+  height: 24px;
+  padding: 3px;
+  border-radius: 12px;
+}
+.schedules li > button:first-child {
+  min-height: 50px;
+}
+.schedules [data-off] .one {
+  color: var(--soft);
+}
+#scheduled .setting {
+  margin-block-start: 14px;
+}
+.today-start .column {
+  padding-block-start: 9vh;
+}
+.today-start h2 {
+  margin-block-end: 10px;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+}
+.today-start .soft {
+  max-width: 34rem;
+  margin-block-end: 18px;
+  font-size: 15px;
+  text-wrap: pretty;
+}
+.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The window */
+
+.scheduling .at {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  align-items: end;
+}
+.scheduling .at .time {
+  width: 8.5rem;
+}
+.days {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+  min-width: 17rem;
+}
+.days legend {
+  padding: 0;
+  margin-block-end: 8px;
+  color: var(--soft);
+  font-size: 14px;
+}
+.days label {
+  position: relative;
+  flex: 1;
+  cursor: pointer;
+}
+.days input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.days span {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  font-size: 13.5px;
+  color: var(--soft);
+  transition:
+    background-color 140ms ease-out,
+    color 140ms ease-out;
+}
+.days input:checked + span {
+  background: var(--tone);
+  border-color: var(--tone);
+  color: var(--on);
+}
+.days input:focus-visible + span {
+  outline: 2px solid var(--tone);
+  outline-offset: 2px;
+}
+.scheduling .input[aria-invalid] {
+  border-color: var(--danger);
+}
+.scheduling .from h3 {
+  padding-block: 4px 2px;
+}
+.scheduling .source + .source {
+  border-block-start: 1px solid var(--line);
+}
+.looks {
+  margin-block: -6px 10px;
+}
+p.looks {
+  font-size: 13.5px;
+}
+.looks .quiet,
+.unfolds .quiet {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline: -12px;
+  text-align: start;
+}
+.looks .quiet svg,
+.unfolds .quiet svg {
+  flex: none;
+  transition: transform 160ms ease-out;
+}
+:is(.looks, .unfolds) .quiet[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.looks .unfolded {
+  display: grid;
+  gap: 12px;
+  padding-block: 2px 8px;
+}
+.looks .line small {
+  display: block;
+  font-size: 13px;
+}
+.scheduling .buttons .danger {
+  margin-inline-start: -4px;
+}
+.scheduling .buttons .space {
+  flex: 1;
+}
+
+/* In the chat */
+
+.reply header.scheduled {
+  margin-block-end: 12px;
+}
+.reply header.scheduled h2 {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.reply header.scheduled p {
+  color: var(--soft);
+  font-size: 14px;
+}
+.facts {
+  display: grid;
+  gap: 16px;
+  margin-block: 14px 6px;
+}
+.facts .aside {
+  margin: 0;
+}
+.facts h3 {
+  margin-block-end: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.facts [data-what="overdue"] h3 {
+  color: var(--danger);
+}
+.facts ul {
+  display: grid;
+  grid-template-columns: fit-content(9.5rem) minmax(0, 1fr);
+  column-gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+.facts li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding-block: 4px;
+  line-height: 1.5;
+}
+.facts .when {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.facts .when::first-letter {
+  text-transform: uppercase;
+}
+.facts small {
+  color: var(--soft);
+  font-size: 13px;
+}
+.reply header.scheduled ~ .action {
+  margin-block-start: 14px;
+}
+/* Without any time or day, the titles stand at the edge. */
+.facts ul:not(:has(.when:not(:empty))) {
+  column-gap: 0;
+}
+.stuck-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stuck-line svg {
+  flex: none;
+  color: var(--danger);
+}
+
+@media (max-width: 760px) {
+  .days span {
+    height: 44px;
+  }
+  .scheduling .at .time {
+    width: 100%;
+  }
+  .scheduling .buttons {
+    flex-wrap: wrap;
+  }
+  .schedules li > button:first-child {
+    min-height: 56px;
+  }
+}

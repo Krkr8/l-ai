@@ -1,4 +1,5 @@
 import {
+  CalendarClock,
   CornerDownLeft,
   Folder,
   FolderPlus,
@@ -17,6 +18,7 @@ import {
   SquarePen,
   Sun,
   SunMoon,
+  Sunrise,
 } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -69,7 +71,8 @@ const MODES: [Mode, Word, ReactNode][] = [
 function Find() {
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
-  const chats = useKnown((known) => known.chats);
+  const known = useKnown((known) => known.chats);
+  const chats = useMemo(() => known.filter((chat) => !chat.today), [known]);
   const loaded = useKnown((known) => known.loaded);
   const paused = useKnown((known) => known.local.paused);
   const local = useKnown(hasLocal);
@@ -84,6 +87,13 @@ function Find() {
         name: t("side.new"),
         icon: <SquarePen size={17} />,
         run: () => goTo(null),
+      },
+      {
+        key: "today",
+        group: "actions",
+        name: t("today.title"),
+        icon: <Sunrise size={17} />,
+        run: () => go({ at: "today" }),
       },
       {
         key: "main",
@@ -105,6 +115,13 @@ function Find() {
         name: t("side.settings"),
         icon: <Settings size={17} />,
         run: () => go({ at: "settings" }),
+      },
+      {
+        key: "scheduled",
+        group: "actions",
+        name: t("schedule.title"),
+        icon: <CalendarClock size={17} />,
+        run: () => go({ at: "settings", part: "scheduled" }),
       },
       {
         key: "add-model",

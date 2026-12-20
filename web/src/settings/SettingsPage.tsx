@@ -4,6 +4,7 @@ import * as actions from "../state/actions";
 import { attempt } from "../state/page";
 import { useKnown } from "../state/store";
 import { type Mode, STYLES, type Style } from "../state/types";
+import { Schedules } from "../today/ScheduleList";
 import { t, type Word } from "../words";
 import { Models } from "./Models";
 
@@ -24,6 +25,7 @@ export function SettingsPage({ part }: { part: string | undefined }) {
         <Assistant />
         <Models />
         <ConnectorList />
+        <Schedules />
         <section>
           <h2>{t("settings.keys")}</h2>
           <dl className="keys">

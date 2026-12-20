@@ -179,14 +179,13 @@ describe("connectors", { concurrency: process.env.CI ? 2 : 7 }, () => {
     await w.say(milk);
     await button(card(page), "Do it").click();
     await card(page).getByText("Your sign-in to Tasks has ended").waitFor();
-    await button(card(page), "Sign in").click();
-    await page.getByRole("status").getByText("Your sign-in to Tasks has ended").waitFor();
     await page.screenshot({ path: `${shots}/m5-ended.png` });
-    await button(page, "Sign in").click(); // once is enough
+    await button(card(page), "Sign in").click(); // once is enough, and the chat stays there
     await until(() => w.engine.opened.length === 2, "the second sign-in");
     const again = await w.context.newPage();
     await again.goto(w.engine.opened.at(-1));
-    await page.getByText("You are signed in").waitFor();
+    await page.getByText("Tasks is ready").waitFor();
+    await button(card(page), "Sign in").waitFor({ state: "detached" });
     assert.equal((await w.connectors.log()).calls.filter((one) => one.tool === "create_task").length, 0);
     assert.deepEqual(w.problems, []);
   });

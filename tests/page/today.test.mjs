@@ -1,0 +1,120 @@
+// Scheduled messages, used like a person does: switching one on, changing it, and one that comes at its time.
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { shots, until, world } from "./world.mjs";
+
+const to = (page, hash) => page.evaluate((value) => (location.hash = value), hash);
+const button = (where, name) => where.getByRole("button", { name, exact: true });
+const known = (page) => page.evaluate(() => fetch("/api/state").then((answer) => answer.json()));
+
+describe("today", { concurrency: process.env.CI ? 2 : 4 }, () => {
+  it("has examples that are switched on with one click, and can be changed and removed", async (t) => {
+    const w = await world(t, { model: "speaks", connectors: { Tasks: "tasks", Mail: "notes" } });
+    const { page } = w;
+    await button(page, "Today").click();
+    const on = page.getByRole("switch", { name: "Morning" });
+    assert.equal(await on.getAttribute("aria-checked"), "false");
+    assert.deepEqual((await known(page)).scheduled, []);
+    await on.click();
+    await page.getByText("Morning is on and looks in Tasks").waitFor(); // never in the mail by itself
+    await page.getByText(/Next: (today|tomorrow)/).waitFor();
+    await page.getByRole("button", { name: /^Morning/ }).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Name").fill("Before work");
+    for (const day of ["Saturday", "Sunday"]) await sheet.getByLabel(day).uncheck();
+    await sheet.getByLabel("Time").fill("06:45");
+    await button(sheet, "Save").click();
+    await sheet.waitFor({ state: "detached" });
+    await page.getByText(/Monday to Friday, 6:45\sAM/).waitFor();
+    const [saved] = (await known(page)).scheduled;
+    assert.deepEqual([saved.name, saved.days, saved.time], ["Before work", [0, 1, 2, 3, 4], "06:45"]);
+    assert.equal(await page.getByRole("switch", { name: "Morning" }).count(), 0); // it is the same one
+    await page.getByRole("button", { name: /^Before work/ }).click();
+    await button(sheet, "Remove").click();
+    await page
+      .getByText("Before work is removed")
+      .or(page.getByText(/Before work.*removed/))
+      .first()
+      .waitFor();
+    await button(page, "Undo").click();
+    await page.getByRole("switch", { name: "Before work" }).waitFor();
+    assert.equal((await known(page)).scheduled.length, 1);
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("shows what it would look up, and lets the person choose something else", async (t) => {
+    const w = await world(t, { model: "speaks", connectors: { Tasks: "tasks", Mail: "notes" } });
+    const { page } = w;
+    await to(page, "#/today");
+    await button(page, "New scheduled message").click();
+    const sheet = page.getByRole("dialog");
+    assert.equal(await button(sheet, "Save").isDisabled(), true);
+    await sheet.getByLabel("Name").fill("Garden");
+    await sheet.getByLabel("What should it tell you?").fill("What is to be done in the garden");
+    const tasks = sheet.getByRole("switch", { name: "Tasks" });
+    if ((await tasks.getAttribute("aria-checked")) === "false") await tasks.click();
+    await sheet.getByRole("button", { name: /List tasks\. / }).click();
+    await sheet.getByLabel("What it looks up").selectOption({ label: "List tasks" });
+    await sheet.getByLabel("Category").fill("Garden");
+    await page.screenshot({ path: `${shots}/m6-lookup.png` });
+    await w.orders("In the garden it is [1].");
+    await button(sheet, "Save and send one now").click();
+    await page.getByRole("heading", { name: "Garden" }).waitFor();
+    await page.locator(".reply strong").getByText("Water the tomatoes").waitFor();
+    const { calls } = await w.connectors.log();
+    assert.deepEqual([calls.length, calls[0].tool, calls[0].values.category], [1, "list_tasks", "Garden"]);
+    // It can be asked about like any other chat, and stands in the sidebar only once.
+    await w.orders("You asked about it.");
+    await w.say("And what about the fence?");
+    await page.getByText("You asked about it.").waitFor();
+    const seen = (await w.log()).at(-1);
+    assert.match(JSON.stringify(seen), /Water the tomatoes/);
+    assert.equal(await page.locator("nav").getByText("Today", { exact: true }).count(), 1);
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("explains itself without connectors", async (t) => {
+    const w = await world(t, { model: "speaks" });
+    const { page } = w;
+    await to(page, "#/today");
+    await page.getByRole("switch", { name: "Morning" }).click();
+    const sheet = page.getByRole("dialog");
+    await button(sheet, "Connectors").click();
+    await sheet.waitFor({ state: "detached" });
+    await page.getByRole("heading", { name: "Connectors" }).waitFor();
+    assert.deepEqual((await known(page)).scheduled, []);
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("comes by itself at its time, once, and shows that it is new", { timeout: 110_000 }, async (t) => {
+    const w = await world(t, { model: "speaks", connectors: { Tasks: "tasks" }, chats: [2] });
+    const { page } = w;
+    await w.orders("Start with [1].");
+    const soon = new Date(Date.now() + 60_000);
+    const time = `${String(soon.getHours()).padStart(2, "0")}:${String(soon.getMinutes()).padStart(2, "0")}`;
+    const id = w.connectors.ids.Tasks;
+    await page.evaluate(
+      (values) => fetch("/api/scheduled", { method: "POST", body: JSON.stringify(values) }),
+      {
+        ...{ name: "Soon", days: [0, 1, 2, 3, 4, 5, 6], time, wish: "What is on?" },
+        lookups: [{ connector: id }],
+      },
+    );
+    const fresh = page.getByRole("img", { name: "Something new" });
+    await fresh.waitFor({ state: "attached", timeout: 65_000 });
+    const late = Date.now() - new Date(soon).setSeconds(0, 0);
+    assert.ok(late < 5_000, `it came ${late} ms after its time`);
+    await until(() => w.engine.noticed.length, "the word for the desktop");
+    assert.deepEqual(
+      [w.engine.noticed[0].title, w.engine.noticed[0].text],
+      ["Soon", "Start with Water the tomatoes."],
+    );
+    await page.getByRole("button", { name: /^Today/ }).click();
+    await page.getByRole("heading", { name: "Soon" }).waitFor();
+    await fresh.waitFor({ state: "detached" });
+    await page.waitForTimeout(1500);
+    assert.equal(await page.locator(".reply").count(), 1);
+    assert.equal(w.engine.noticed.length, 1);
+    assert.deepEqual(w.problems, []);
+  });
+});

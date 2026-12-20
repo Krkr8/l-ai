@@ -61,6 +61,7 @@ export class Engine {
     this.port = port;
     this.waiting = [];
     this.opened = []; // what the shell would show in the person's browser
+    this.noticed = []; // what it would tell on the desktop
   }
   async start() {
     this.process = start(
@@ -77,6 +78,7 @@ export class Engine {
     lines.on("line", (line) => {
       const said = JSON.parse(line);
       if (said.open) this.opened.push(said.open);
+      else if (said.notify) this.noticed.push(said.notify);
       else this.waiting.shift()?.(said);
     });
     const said = await new Promise((done) => this.waiting.push(done));

@@ -16,6 +16,7 @@ import type {
   Model,
   Opened,
   Project,
+  Schedule,
   Settings,
   Source,
 } from "./types";
@@ -135,3 +136,19 @@ export const activity = (before?: number) =>
     "GET",
     `/activity${before === undefined ? "" : `?before=${before}`}`,
   );
+
+// --- messages that come by themselves
+
+export type ScheduleWish = Partial<Omit<Schedule, "id" | "next">>;
+export type Preview = {
+  tool: string | null;
+  values: Record<string, unknown> | null;
+  tools: { name: string; title: string; inputs: Inputs; values: Record<string, unknown> }[];
+};
+export type Inputs = { properties?: Record<string, { type?: unknown; description?: string }> };
+export const addSchedule = (wish: ScheduleWish) => ask<{ id: string }>("POST", "/scheduled", wish);
+export const changeSchedule = (id: string, wish: ScheduleWish) => ask("PATCH", `/scheduled/${id}`, wish);
+export const removeSchedule = (id: string) => ask("DELETE", `/scheduled/${id}`);
+export const sendNow = (id: string) => ask<{ chat: string }>("POST", `/scheduled/${id}/send`, {});
+export const previewLookup = (connector: string, ahead: number) =>
+  ask<Preview>("POST", "/scheduled/preview", { connector, ahead });

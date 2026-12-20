@@ -1,0 +1,109 @@
+import { Bell, CalendarClock, Plus } from "lucide-react";
+import { useId } from "react";
+import { Toggle } from "../models/Picker";
+import * as actions from "../state/actions";
+import { attempt, say, scheduling } from "../state/page";
+import { get, useKnown } from "../state/store";
+import type { Schedule, WhatToLookUp } from "../state/types";
+import { t } from "../words";
+import { EXAMPLES, type Example, wishOf } from "./examples";
+import { clock, daysInWords, nextTime } from "./times";
+
+type Row = Pick<Schedule, "name" | "days" | "time" | "on" | "next" | "lookups"> & {
+  id: string | null;
+  example: string | null;
+};
+
+/** The messages that come by themselves, with examples that nobody has switched on yet. */
+export function ScheduleList() {
+  const scheduled = useKnown((known) => known.scheduled);
+  const missing = EXAMPLES.filter((one) => !scheduled.some((other) => other.example === one));
+  const rows: Row[] = [
+    ...scheduled,
+    ...missing.map((one) => ({ ...wishOf(one), id: null, lookups: [], next: null, on: false })),
+  ];
+  return (
+    <>
+      <ul className="rows schedules">
+        {rows.map((row) => (
+          <ScheduleRow key={row.id ?? row.example} row={row} />
+        ))}
+      </ul>
+      <div className="buttons">
+        <button type="button" className="button" onClick={() => scheduling.set({})}>
+          <Plus size={16} />
+          {t("schedule.new")}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function ScheduleRow({ row }: { row: Row }) {
+  const id = useId();
+  const where = row.lookups.map((one) => one.name).join(", ");
+  return (
+    <li data-off={!row.on || undefined}>
+      <button
+        type="button"
+        onClick={() => scheduling.set(row.id ? { id: row.id } : { example: row.example as string })}
+      >
+        <CalendarClock size={19} />
+        <span className="two">
+          <span className="one" id={id} dir="auto">
+            {row.name}
+          </span>
+          <small>
+            {t("schedule.at", { day: daysInWords(row.days), time: clock(row.time) })}
+            {row.next && `. ${t("schedule.next", { when: nextTime(row.next) })}`}
+            {row.on && where && `. ${t("schedule.looks_in", { names: where })}`}
+          </small>
+        </span>
+      </button>
+      <Toggle id={`${id}-on`} label={id} on={row.on} change={(on) => turn(row, on)} />
+    </li>
+  );
+}
+
+async function turn(row: Row, on: boolean) {
+  if (row.id) return attempt(actions.changeSchedule(row.id, { on }));
+  const wish = wishOf(row.example as Example);
+  const lookups = await attempt(whereItFits(wish.ahead));
+  if (!lookups) return;
+  // With nothing to look up, the person should see what it is about first.
+  if (!lookups.length) return scheduling.set({ example: wish.example });
+  if (await attempt(actions.addSchedule({ ...wish, lookups })))
+    say(t("schedule.is_on", { name: wish.name, names: lookups.map((one) => one.name).join(", ") }));
+}
+
+/** The connectors that have a tool for what is due on a day. */
+export async function whereItFits(ahead: number): Promise<WhatToLookUp[]> {
+  const ready = get().connectors.filter((one) => one.on && one.state === "ready" && !one.mail);
+  const found = await Promise.all(ready.map((one) => actions.previewLookup(one.id, ahead).catch(() => null)));
+  return ready
+    .filter((_, at) => found[at]?.tool)
+    .map((one) => ({ connector: one.id, name: one.name, tool: null, values: null }));
+}
+
+/** In the settings. */
+export function Schedules() {
+  const id = useId();
+  const on = useKnown((known) => known.settings.notify);
+  return (
+    <section id="scheduled">
+      <h2>{t("schedule.title")}</h2>
+      <p className="soft">{t("schedule.why")}</p>
+      <ScheduleList />
+      <div className="setting">
+        <label htmlFor={id}>
+          <span className="with-icon">
+            <Bell size={16} />
+            {t("schedule.notify")}
+          </span>
+          <small>{t("schedule.notify_why")}</small>
+        </label>
+        <Toggle id={id} on={on} change={(notify) => attempt(actions.changeSettings({ notify }))} />
+      </div>
+    </section>
+  );
+}

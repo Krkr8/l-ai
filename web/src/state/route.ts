@@ -5,6 +5,7 @@ export type Route =
   | { at: "chat"; chat: string | null }
   | { at: "project"; project: string }
   | { at: "main" }
+  | { at: "today" }
   | { at: "activity" }
   | { at: "connector"; connector: string }
   | { at: "settings"; part?: string };
@@ -14,6 +15,7 @@ function read(): Route {
   if (first === "settings") return second ? { at: "settings", part: second } : { at: "settings" };
   if (first === "activity") return { at: "activity" };
   if (first === "connector" && second) return { at: "connector", connector: second };
+  if (first === "today") return { at: "today" };
   if (first === "main") return { at: "main" };
   if (first === "project" && second) return { at: "project", project: second };
   if (first === "chat" && second) return { at: "chat", chat: second };
@@ -25,6 +27,7 @@ addEventListener("hashchange", () => route.set(read()));
 
 function address(to: Route) {
   if (to.at === "settings") return to.part ? `#/settings/${to.part}` : "#/settings";
+  if (to.at === "today") return "#/today";
   if (to.at === "main") return "#/main";
   if (to.at === "activity") return "#/activity";
   if (to.at === "connector") return `#/connector/${to.connector}`;

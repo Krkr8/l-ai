@@ -11,6 +11,7 @@ import "./styles/settings.css";
 import "./styles/models.css";
 import "./styles/notes.css";
 import "./styles/connectors.css";
+import "./styles/today.css";
 
 void start();
 document.addEventListener("visibilitychange", wake);

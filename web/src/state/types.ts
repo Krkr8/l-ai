@@ -1,6 +1,6 @@
 export type Part = {
   id: number;
-  kind: "text" | "thought" | "step" | "note" | "file" | "suggestion" | "action";
+  kind: "text" | "thought" | "step" | "note" | "file" | "suggestion" | "action" | "scheduled" | "facts";
   text: string;
   data: PartData | null;
 };
@@ -36,6 +36,53 @@ export type ActionData = {
   /** What some numbers stand for. */
   meant?: Record<string, string>;
   problem?: string;
+};
+
+/** What a message that came by itself belongs to. */
+export type ScheduledData = {
+  scheduled: string;
+  name: string;
+  /** The time it was meant for, as on the clock. None: the person asked for it. */
+  slot: string | null;
+  day: string;
+};
+/** What was found for it, put together without a model. */
+export type FactsData = {
+  groups: {
+    what: "overdue" | "today" | "next" | "undated" | "done";
+    count: number;
+    entries: { title: string; from: string; time: string | null; day: string | null }[];
+  }[];
+  ahead: number;
+  /** Why there are no words with it. Empty: there are. */
+  why: string;
+  /** Whether anything was looked up at all. */
+  looked: boolean;
+  texts: { from: string; text: string }[];
+  trouble: { from: string; problem: string }[];
+};
+
+/** Values can be words for days, such as "in 3 days". Without a tool the engine chooses. */
+export type WhatToLookUp = {
+  connector: string;
+  name: string;
+  tool: string | null;
+  values: Record<string, unknown> | null;
+};
+export type Schedule = {
+  id: string;
+  name: string;
+  /** 0 is Monday. */
+  days: number[];
+  time: string;
+  wish: string;
+  lookups: WhatToLookUp[];
+  ahead: 0 | 1 | 7;
+  model: string | null;
+  useful: number;
+  on: boolean;
+  example: string | null;
+  next: string | null;
 };
 
 export type Activity = Omit<ActionData, "action" | "connector" | "why" | "again" | "meant" | "problem"> & {
@@ -160,6 +207,8 @@ export type Chat = {
   writing: boolean;
   /** Whether a change waits for the person's yes or no. */
   waiting: boolean;
+  /** The chat that collects the scheduled messages. */
+  today: boolean;
 };
 
 export const STYLES = ["graphite", "onyx", "emerald", "burgundy", "petrol", "cognac"] as const;
@@ -179,6 +228,8 @@ export type Settings = {
   cloud_known: boolean;
   main_to_clouds: boolean;
   keys_in_file: boolean;
+  /** Whether scheduled messages are announced on the desktop. */
+  notify: boolean;
 };
 
 export type Model = {
@@ -248,6 +299,7 @@ export type State = {
   projects: Project[];
   main: MainFile;
   connectors: Connector[];
+  scheduled: Schedule[];
   settings: Settings;
   sources: Source[];
   places: Place[];
@@ -268,6 +320,7 @@ export type Event =
   | { kind: "settings"; settings: Settings }
   | { kind: "sources"; sources: Source[] }
   | { kind: "connectors"; connectors: Connector[] }
+  | { kind: "scheduled"; scheduled: Schedule[] }
   | { kind: "local"; local: Local }
   | { kind: "download"; download: Download }
   | { kind: "path"; chat: string; messages: Message[] }

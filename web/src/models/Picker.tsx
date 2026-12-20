@@ -241,8 +241,11 @@ function Think({ chat, project }: { chat: string | null; project: string | null 
   );
 }
 
-export const Toggle = ({ id, on, change }: { id: string; on: boolean; change: (on: boolean) => unknown }) => (
-  <Switch.Root id={id} className="toggle" checked={on} onCheckedChange={change}>
+type ToggleProps = { id: string; on: boolean; change: (on: boolean) => unknown; label?: string };
+
+/** [label] is the id of what names it, when that isn't a label of its own. */
+export const Toggle = ({ id, on, change, label }: ToggleProps) => (
+  <Switch.Root id={id} className="toggle" checked={on} onCheckedChange={change} aria-labelledby={label}>
     <Switch.Thumb />
   </Switch.Root>
 );

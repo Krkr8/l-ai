@@ -20,11 +20,14 @@ import { Top } from "./Top";
 import { Box } from "./talk/Box";
 import { Conversation, type Handle } from "./talk/Conversation";
 import { Announce } from "./talk/Message";
+import { Scheduling } from "./today/Scheduling";
+import { TodayPage, TodayTop } from "./today/TodayPage";
 import { Welcome } from "./welcome/Welcome";
 import { t } from "./words";
 
 export function App() {
   const here = route.use();
+  const today = useKnown((known) => known.chats.find((one) => one.today)?.id);
   const settings = useKnown((known) => known.settings);
   const loaded = useKnown((known) => known.loaded);
   useEffect(() => {
@@ -62,12 +65,19 @@ export function App() {
         <ActivityPage />
       ) : here.at === "connector" ? (
         <ConnectorPage id={here.connector} />
+      ) : here.at === "today" || (here.chat && here.chat === today) ? (
+        today ? (
+          <Talk chat={today} today />
+        ) : (
+          <TodayPage />
+        )
       ) : (
         <Talk chat={here.chat} />
       )}
       <Palette />
       <Add />
       <Connect />
+      <Scheduling />
       <AddToMain />
       <Founding />
       <Notice />
@@ -116,7 +126,10 @@ function useKeys() {
         const here = route.get();
         if (document.querySelector("[role=dialog], [role=menu]")) return;
         if (drawer.get()) drawer.set(false);
-        else if (here.at === "chat" && here.chat) void actions.stop(here.chat).catch(() => {});
+        else {
+          const open = here.at === "chat" ? here.chat : get().chats.find((one) => one.today)?.id;
+          if (open && (here.at === "chat" || here.at === "today")) void actions.stop(open).catch(() => {});
+        }
       }
     };
     addEventListener("keydown", pressed);
@@ -162,14 +175,14 @@ function ChatTop({ chat }: { chat: string | null }) {
   );
 }
 
-function Talk({ chat }: { chat: string | null }) {
+function Talk({ chat, today }: { chat: string | null; today?: boolean }) {
   const handle = useRef<Handle>(null);
   const writing = useKnown((known) => known.chats.find((one) => one.id === chat)?.writing ?? false);
   const name = useKnown((known) => known.settings.name);
   const bottom = useTravel(chat === null);
   return (
     <main className="talk" data-start={chat === null || undefined} id="talk">
-      <ChatTop chat={chat} />
+      {today ? <TodayTop chat={chat} /> : <ChatTop chat={chat} />}
       {chat ? (
         <div className="stage">
           <Conversation key={chat} chat={chat} handle={handle} />

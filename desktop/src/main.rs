@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod engine;
+mod notice;
 mod outside;
 
 use engine::{Engine, Event};
@@ -63,6 +64,31 @@ fn bring_forward(app: &AppHandle) {
     }
 }
 
+/// Says that a message came by itself, unless the person is looking at the window anyway.
+fn tell_quietly(app: &AppHandle, title: String, text: String) {
+    let window = app.get_webview_window(MAIN);
+    if window
+        .is_some_and(|window| window.is_focused().unwrap_or(false) && window.is_visible().unwrap_or(true))
+    {
+        return;
+    }
+    let app = app.clone();
+    notice::show(app.config().identifier.clone(), title, text, move |token| {
+        let app = app.clone();
+        let _ = app.clone().run_on_main_thread(move || {
+            let Some(window) = app.get_webview_window(MAIN) else { return };
+            let _ = window.eval("location.hash = '#/today'");
+            #[cfg(target_os = "linux")]
+            if let (Some(token), Ok(window)) = (token, window.gtk_window()) {
+                gtk::prelude::GtkWindowExt::set_startup_id(&window, &token); // Wayland lets it come forward with this
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _: Option<String> = token;
+            bring_forward(&app);
+        });
+    });
+}
+
 fn on_engine(app: &AppHandle, home: &Home, event: Event) {
     let target = match event {
         Event::Ready(address) => {
@@ -71,6 +97,11 @@ fn on_engine(app: &AppHandle, home: &Home, event: Event) {
         }
         Event::Open(address) => {
             outside::open(address.as_str());
+            return;
+        }
+        Event::Notice { title, text } => {
+            let app = app.clone();
+            let _ = app.clone().run_on_main_thread(move || tell_quietly(&app, title, text));
             return;
         }
         Event::InUse => WebviewUrl::App("in-use.html".into()),

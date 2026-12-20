@@ -15,24 +15,26 @@ import {
   Search,
   Settings,
   SquarePen,
+  Sunrise,
   Trash2,
   X,
 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { memo, type ReactNode, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FetchingEntry } from "../models/Fetching";
 import { Mark } from "../pieces/Mark";
 import * as actions from "../state/actions";
 import { attempt, drawer, finding, founding, renaming, say } from "../state/page";
 import { go, route } from "../state/route";
-import { type Known, load, useKnown } from "../state/store";
+import { get, type Known, load, useKnown } from "../state/store";
 import type { Chat, Project } from "../state/types";
 import { t } from "../words";
 
 export const titleOf = (chat: Chat | undefined) => chat?.title || t("chat.untitled");
 
 export function goTo(chat: string | null) {
-  go({ at: "chat", chat });
+  const today = chat && get().chats.find((one) => one.id === chat)?.today;
+  go(today ? { at: "today" } : { at: "chat", chat });
   drawer.set(false);
 }
 
@@ -71,6 +73,7 @@ export function Sidebar() {
         <Entry icon={<Search size={17} />} onClick={() => finding.set(true)} keys="Ctrl K">
           {t("side.search")}
         </Entry>
+        <TodayEntry on={here.at === "today"} />
         <Entry
           icon={<NotebookText size={17} />}
           on={here.at === "main"}
@@ -109,7 +112,7 @@ export function Sidebar() {
           </section>
           {pinned.length > 0 && <Group name={t("side.pinned")} chats={pinned} current={current} />}
           {others.length > 0 && <Group name={t("side.chats")} chats={others} current={current} />}
-          {loaded && !chats.length && <p className="none">{t("side.none")}</p>}
+          {loaded && !chats.some((chat) => !chat.today) && <p className="none">{t("side.none")}</p>}
         </div>
         <FetchingEntry onClick={() => drawer.set(false)} />
         <PauseEntry />
@@ -136,6 +139,7 @@ function sorted(chats: Chat[], projects: Project[]) {
   const pinned: Chat[] = [];
   const others: Chat[] = [];
   for (const chat of chats) {
+    if (chat.today) continue; // it has a place of its own
     const group = chat.project ? inside.get(chat.project) : undefined;
     (chat.pinned ? pinned : (group ?? others)).push(chat);
   }
@@ -296,13 +300,59 @@ function PauseEntry() {
 export const hasLocal = (known: Known) =>
   known.sources.some((source) => source.models.some((model) => !model.away));
 
-type EntryProps = { icon: ReactNode; on?: boolean; keys?: string; onClick: () => void; children: ReactNode };
+/** The chat that collects the scheduled messages, with a mark while there is something new in it. */
+function TodayEntry({ on }: { on: boolean }) {
+  const chat = useKnown((known) => known.chats.find((one) => one.today));
+  const [seen, setSeen] = useState(() => Number(localStorage.getItem(SEEN) ?? 0));
+  const updated = chat?.updated ?? 0;
+  const visible = useSyncExternalStore(whenShown, () => document.visibilityState === "visible");
+  useEffect(() => {
+    if (!on || !visible || updated <= seen) return;
+    localStorage.setItem(SEEN, String(updated));
+    setSeen(updated);
+  }, [on, visible, updated, seen]);
+  const fresh = !on && updated > seen && !chat?.writing && !chat?.waiting;
+  return (
+    <Entry
+      icon={<Sunrise size={17} />}
+      on={on}
+      onClick={() => {
+        go({ at: "today" });
+        drawer.set(false);
+      }}
+      end={
+        fresh ? (
+          <i className="fresh" role="img" aria-label={t("today.new")} title={t("today.new")} />
+        ) : (
+          chat && <Doing chat={chat} />
+        )
+      }
+    >
+      {t("today.title")}
+    </Entry>
+  );
+}
+const SEEN = "l-ai today seen";
+const whenShown = (listener: () => void) => {
+  document.addEventListener("visibilitychange", listener);
+  return () => document.removeEventListener("visibilitychange", listener);
+};
 
-const Entry = ({ icon, on, keys, onClick, children }: EntryProps) => (
+type EntryProps = {
+  icon: ReactNode;
+  on?: boolean;
+  keys?: string;
+  end?: ReactNode;
+  onClick: () => void;
+  children: ReactNode;
+};
+
+const Entry = ({ icon, on, keys, end, onClick, children }: EntryProps) => (
   <button type="button" className="entry" aria-current={on ? "page" : undefined} onClick={onClick}>
     {icon}
     <span>{children}</span>
     {keys && <kbd>{keys}</kbd>}
+    {end}
   </button>
 );
 

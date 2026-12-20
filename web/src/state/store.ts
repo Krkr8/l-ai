@@ -37,8 +37,10 @@ let known: Known = {
     cloud_known: false,
     main_to_clouds: false,
     keys_in_file: false,
+    notify: true,
   },
   connectors: [],
+  scheduled: [],
   sources: [],
   places: [],
   local: { state: "off", model: null, paused: false, on_card: "", limit: 0 },
@@ -127,6 +129,8 @@ function take(number: number, event: Event) {
       return set({ sources: event.sources });
     case "connectors":
       return set({ connectors: event.connectors });
+    case "scheduled":
+      return set({ scheduled: event.scheduled });
     case "local":
       return set({ local: event.local });
     case "main":

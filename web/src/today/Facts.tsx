@@ -1,0 +1,101 @@
+import { CircleAlert } from "lucide-react";
+import { whyNot } from "../connectors/Action";
+import { seen } from "../connectors/values";
+import { Markdown } from "../markdown/Markdown";
+import type { FactsData, Part, ScheduledData } from "../state/types";
+import { problem, t, type Word } from "../words";
+import { clock, dayFrom, wholeDay } from "./times";
+
+/** Above a message that came by itself: what it is, and which time it is for. */
+export function Heading({ data, created }: { data: ScheduledData; created: number }) {
+  const late = data.slot !== null && created - new Date(data.slot).getTime() / 1000 > LATE;
+  const then = new Date(created * 1000);
+  const now = clock(`${then.getHours()}:${then.getMinutes()}`);
+  const slot = data.slot ?? `${data.day}T`;
+  const day = wholeDay(slot);
+  const time = data.slot ? clock(slot.slice(11, 16)) : now;
+  return (
+    <header className="scheduled">
+      <h2 dir="auto">{data.name}</h2>
+      <p>
+        {!late
+          ? t("schedule.at", { day, time })
+          : slot.startsWith(data.day)
+            ? t("schedule.late", { day, time, now })
+            : t("schedule.late_day", { day, time, now, later: wholeDay(data.day) })}
+      </p>
+    </header>
+  );
+}
+const LATE = 10 * 60;
+
+/** What was found, exactly as it stands there. No model has touched it. */
+export function Facts({ part, today, paused }: { part: Part; today: string; paused: boolean }) {
+  const data = part.data as unknown as FactsData;
+  const several = new Set(data.groups.flatMap((group) => group.entries.map((one) => one.from))).size > 1;
+  const nothing = data.looked && !data.groups.length && !data.texts.length && !data.trouble.length;
+  return (
+    <div className="facts">
+      {data.why && <p className="aside">{whyNoWords(data.why, paused)}</p>}
+      {data.groups.map((group) => (
+        <section key={group.what} data-what={group.what}>
+          <h3>{t(`schedule.group_${group.what}`)}</h3>
+          <ul>
+            {group.entries.map((one, index) => (
+              <li key={index}>
+                <span className="when">
+                  {[
+                    one.day && group.what !== "today" ? dayFrom(one.day, today) : "",
+                    one.time ? clock(one.time) : "",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
+                <span dir="auto">
+                  {seen(one.title)}
+                  {several && <small> {one.from}</small>}
+                </span>
+              </li>
+            ))}
+            {group.count > group.entries.length && (
+              <li>
+                <span className="when" />
+                <small>{t("schedule.and_more", { count: group.count - group.entries.length })}</small>
+              </li>
+            )}
+          </ul>
+        </section>
+      ))}
+      {data.texts.map((one, index) => (
+        <section key={index}>
+          <h3 dir="auto">{one.from}</h3>
+          <Markdown text={one.text} arriving={false} />
+        </section>
+      ))}
+      {nothing && <p className="aside">{t("schedule.nothing_due")}</p>}
+      {data.trouble.map((one, index) => (
+        <p key={index} className="aside stuck-line">
+          <CircleAlert size={15} />
+          {trouble(one.problem, one.from)}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function whyNoWords(why: string, paused: boolean): string {
+  if (why === "paused") return t(paused ? "schedule.why_paused" : "schedule.why_was_paused");
+  if (why === "untrue") return t("schedule.why_untrue");
+  if (why === "no_model") return t("schedule.why_no_model");
+  return t("schedule.why_other", { why: problem(why) });
+}
+
+function trouble(code: string, name: string): string {
+  const own: Record<string, Word> = {
+    removed: "schedule.trouble_removed",
+    nothing_fits: "schedule.nothing_fits",
+    said_error: "schedule.trouble_error",
+  };
+  const word = own[code];
+  return word ? t(word, { name }) : whyNot(code, name) || t("schedule.trouble_error", { name });
+}

@@ -21,6 +21,11 @@ pub enum Event {
     Ready(Url),
     /// A page for the person's own browser, such as the one where they sign in to a connector.
     Open(Url),
+    /// A message that came by itself, for a quiet word on the desktop.
+    Notice {
+        title: String,
+        text: String,
+    },
     InUse,
     /// A newer version has used this data, so this one must not touch it.
     NewerData,
@@ -104,6 +109,10 @@ fn run_once(folder: &Path, shared: &Shared, tell: &impl Fn(Event)) -> std::io::R
             if matches!(address.scheme(), "http" | "https") {
                 tell(Event::Open(address));
             }
+        } else if let (Some(title), Some(text)) =
+            (message["notify"]["title"].as_str(), message["notify"]["text"].as_str())
+        {
+            tell(Event::Notice { title: title.to_owned(), text: text.to_owned() });
         } else if message["failed"] == "in-use" {
             explained = true;
             tell(Event::InUse);
