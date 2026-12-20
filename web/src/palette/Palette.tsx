@@ -298,15 +298,22 @@ function lines(answer: Answer): Found[] {
 function useAnswer(text: string): { answer: Answer | null; asked: string } {
   const [state, setState] = useState<{ answer: Answer | null; asked: string }>({ answer: null, asked: "" });
   const latest = useRef("");
+  const busy = useRef(false);
   useEffect(() => {
-    const asked = text.trim();
-    latest.current = asked;
-    if (!asked) return setState({ answer: null, asked });
-    const timer = setTimeout(async () => {
-      const answer = await actions.search(asked).catch(() => null);
-      if (latest.current === asked) setState({ answer, asked });
-    }, 30);
-    return () => clearTimeout(timer);
+    latest.current = text.trim();
+    if (busy.current) return;
+    // One question at a time, and then the next one for what stands there by now.
+    const ask = async () => {
+      busy.current = true;
+      for (let asked = ""; asked !== latest.current; ) {
+        asked = latest.current;
+        const answer = asked ? await actions.search(asked).catch(() => null) : null;
+        setState({ answer, asked });
+      }
+      busy.current = false;
+    };
+    if (latest.current) void ask();
+    else setState({ answer: null, asked: "" });
   }, [text]);
   return state;
 }
