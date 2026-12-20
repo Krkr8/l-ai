@@ -35,7 +35,13 @@ for (const text of WORDS) {
   }
   all.push(...times);
   const found = await page.getByRole("option").count();
-  console.log(text.padEnd(18), times.map((one) => one.toFixed(0).padStart(4)).join(""), "ms,", found, "lines");
+  console.log(
+    text.padEnd(18),
+    times.map((one) => one.toFixed(0).padStart(4)).join(""),
+    "ms,",
+    found,
+    "lines",
+  );
 }
 await page.getByRole("combobox").fill("وصفات بسيطة");
 await page.waitForTimeout(300);
