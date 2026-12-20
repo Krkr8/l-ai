@@ -35,7 +35,7 @@ def start(tmp_path: Path) -> Iterator[Start]:
         )
         running.append(engine)
         assert engine.stdout
-        return engine, json.loads(engine.stdout.readline())
+        return engine, read(engine)
 
     yield go
     for engine in running:
@@ -44,6 +44,14 @@ def start(tmp_path: Path) -> Iterator[Start]:
         for pipe in (engine.stdin, engine.stdout):
             if pipe:
                 pipe.close()
+
+
+def read(engine: subprocess.Popen[str]) -> dict[str, Any]:
+    """The next thing that it says to the shell, apart from what the person chose for the desktop."""
+    assert engine.stdout
+    while "desktop" in (said := json.loads(engine.stdout.readline())):
+        pass
+    return dict(said)
 
 
 def test_it_ends_when_the_shell_is_gone(start: Start) -> None:
@@ -60,7 +68,7 @@ def test_the_shell_can_ask_for_another_ticket(start: Start) -> None:
     assert engine.stdout
     engine.stdin.write("not json\n" + json.dumps({"want": "ticket", "for": "browser"}) + "\n")
     engine.stdin.flush()
-    answer = json.loads(engine.stdout.readline())
+    answer = read(engine)
     assert answer["to"] == "browser"
     assert httpx2.get(answer["ticket"]).status_code == 303
 

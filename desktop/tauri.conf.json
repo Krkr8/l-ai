@@ -26,5 +26,13 @@
       "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" }
     },
     "linux": { "deb": { "section": "utils" } }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAyQjE5QkJDNzBENTc5N0UKUldSK2VkVnd2SnV4QXZ0Tk91eTdWUWhCSTFSNEdnSU8yU0ZQM2RKK0E3Wk5xTy9mNktZVzMvaEIK",
+      "endpoints": ["https://github.com/Krkr8/l-ai/releases/latest/download/latest.json"],
+      "dangerousInsecureTransportProtocol": true,
+      "windows": { "installMode": "passive" }
+    }
   }
 }

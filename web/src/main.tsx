@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { Quick } from "./quick/Quick";
 import { start, wake } from "./state/store";
 import "./styles/fonts.css";
 import "./styles/colours.css";
@@ -12,8 +13,10 @@ import "./styles/models.css";
 import "./styles/notes.css";
 import "./styles/connectors.css";
 import "./styles/today.css";
+import "./styles/quick.css";
 
 void start();
 document.addEventListener("visibilitychange", wake);
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<App />);
+const [, first, second] = location.hash.split("/");
+if (root) createRoot(root).render(first === "quick" ? <Quick clear={second === "clear"} /> : <App />);

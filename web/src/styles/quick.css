@@ -1,0 +1,79 @@
+/* The quick box: a card in a small window of its own */
+
+:root[data-window="clear"] {
+  background: transparent;
+}
+[data-window="clear"] body {
+  padding: 28px;
+}
+.quick {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+[data-window="clear"] .quick {
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 14px 28px -10px rgb(0 0 0 / 0.42);
+}
+.quick[data-talking] {
+  height: 100vh;
+}
+[data-window="clear"] .quick[data-talking] {
+  height: calc(100vh - 56px);
+}
+.quick .box {
+  flex: none;
+  padding: 10px;
+}
+.quick .field {
+  border-color: transparent;
+  box-shadow: none;
+  background: none;
+}
+.quick[data-talking] .box {
+  border-block-end: 1px solid var(--line);
+}
+.quick .stage {
+  animation: quick-opens 220ms var(--ease);
+}
+@keyframes quick-opens {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.quick footer {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 8px 12px 10px;
+}
+.quick footer .space {
+  flex: 1;
+}
+.quick footer .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-color: transparent;
+  background: none;
+  color: var(--soft);
+  font-size: 14px;
+}
+.quick-first {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick .stage {
+    animation: none;
+  }
+}
+.quick .field .grow {
+  max-height: 230px; /* not a part of the window, which follows it */
+}

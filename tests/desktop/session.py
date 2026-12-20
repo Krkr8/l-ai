@@ -70,6 +70,7 @@ class Session:
         GLib.timeout_add_seconds(10, loop.quit)
         loop.run()
         Gst.init(None)
+        self.keys("shift")  # there is no keyboard before the first key, and no window has the focus without one
 
     def _keyring(self) -> subprocess.Popen | None:
         """An empty one that is open already. Otherwise the bus starts one that finds the real keyring."""

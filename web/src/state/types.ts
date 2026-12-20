@@ -230,6 +230,31 @@ export type Settings = {
   keys_in_file: boolean;
   /** Whether scheduled messages are announced on the desktop. */
   notify: boolean;
+  /** The keys that bring the quick box, such as `Ctrl+Alt+Space`. */
+  shortcut: string | null;
+  keep_running: boolean;
+  start_with_system: boolean;
+  look_for_updates: boolean;
+};
+
+/** What the desktop app around the page said about itself. */
+export type Desktop = {
+  /** False in a browser. */
+  here: boolean;
+  tray: boolean;
+  shortcut: "works" | "taken" | "off" | "impossible";
+  start: "works" | "failed";
+  /** What brings the quick box, for the desktop's own shortcuts. */
+  command: string;
+  update: {
+    state: "unknown" | "looking" | "newest" | "unreachable" | "found" | "fetching" | "installing" | "failed";
+    version?: string;
+    notes?: string | null;
+    by_hand?: boolean;
+    part?: number;
+    why?: "not_signed" | "unreachable" | "failed";
+  };
+  updated: boolean;
 };
 
 export type Model = {
@@ -300,6 +325,7 @@ export type State = {
   main: MainFile;
   connectors: Connector[];
   scheduled: Schedule[];
+  desktop: Desktop;
   settings: Settings;
   sources: Source[];
   places: Place[];
@@ -321,6 +347,7 @@ export type Event =
   | { kind: "sources"; sources: Source[] }
   | { kind: "connectors"; connectors: Connector[] }
   | { kind: "scheduled"; scheduled: Schedule[] }
+  | { kind: "desktop"; desktop: Desktop }
   | { kind: "local"; local: Local }
   | { kind: "download"; download: Download }
   | { kind: "path"; chat: string; messages: Message[] }

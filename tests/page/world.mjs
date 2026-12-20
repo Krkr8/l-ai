@@ -62,6 +62,8 @@ export class Engine {
     this.waiting = [];
     this.opened = []; // what the shell would show in the person's browser
     this.noticed = []; // what it would tell on the desktop
+    this.wished = []; // what else the shell was asked for
+    this.desktop = {}; // what the person chose for it
   }
   async start() {
     this.process = start(
@@ -79,12 +81,18 @@ export class Engine {
       const said = JSON.parse(line);
       if (said.open) this.opened.push(said.open);
       else if (said.notify) this.noticed.push(said.notify);
+      else if (said.desktop) this.desktop = said.desktop;
+      else if (said.do) this.wished.push(said);
       else this.waiting.shift()?.(said);
     });
     const said = await new Promise((done) => this.waiting.push(done));
     if (!said.ready) throw new Error(JSON.stringify(said));
     this.address = new URL(said.ready).origin;
     return said.ready;
+  }
+  /** Says something in the place of the shell. */
+  say(message) {
+    this.process.stdin.write(`${JSON.stringify(message)}\n`);
   }
   async ticket() {
     const answer = new Promise((done) => this.waiting.push(done));

@@ -20,12 +20,15 @@ export function Box({
   chat,
   project = null,
   writing,
+  plain,
   sent,
 }: {
   chat: string | null;
   /** Where a new chat will belong. */
   project?: string | null;
   writing: boolean;
+  /** Without the choice of a model, where there is no room for it. */
+  plain?: boolean;
   sent: (chat: string) => void;
 }) {
   const place = chat ?? (project ? `project ${project}` : "");
@@ -183,7 +186,7 @@ export function Box({
               area.current?.focus();
             }}
           />
-          <Picker chat={chat} project={project} />
+          {!plain && <Picker chat={chat} project={project} />}
           {writing && chat ? (
             <button
               key="stop"
@@ -209,7 +212,7 @@ export function Box({
           )}
         </div>
       </div>
-      <Below chat={chat} project={project} />
+      {!plain && <Below chat={chat} project={project} />}
     </form>
   );
 }

@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 use std::{
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Write},
     path::Path,
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
@@ -18,7 +18,10 @@ use tauri::{AppHandle, Manager, Url, path::BaseDirectory};
 const HEALTHY: Duration = Duration::from_secs(20);
 
 pub enum Event {
+    /// It answers now. The address lets one window in.
     Ready(Url),
+    /// An address that lets another window in, and what that window is for.
+    Ticket(Url, String),
     /// A page for the person's own browser, such as the one where they sign in to a connector.
     Open(Url),
     /// A message that came by itself, for a quiet word on the desktop.
@@ -26,6 +29,10 @@ pub enum Event {
         title: String,
         text: String,
     },
+    /// What the person chose for the desktop, and the words for it. It comes again after every change.
+    Choices(Value),
+    /// Something the page wants from the desktop.
+    Do(Value),
     InUse,
     /// A newer version has used this data, so this one must not touch it.
     NewerData,
@@ -67,6 +74,15 @@ impl Engine {
             }
         });
         Ok(Self(shared))
+    }
+
+    /// Says something to the engine. What nobody hears while it starts again isn't important enough to be kept.
+    pub fn tell(&self, message: Value) {
+        if let Some(input) = &mut *self.0.input.lock().unwrap()
+            && let Err(error) = writeln!(input, "{message}")
+        {
+            eprintln!("the engine can't hear: {error}");
+        }
     }
 
     /// Asks the engine to end, and ends it if it doesn't.
@@ -113,6 +129,14 @@ fn run_once(folder: &Path, shared: &Shared, tell: &impl Fn(Event)) -> std::io::R
             (message["notify"]["title"].as_str(), message["notify"]["text"].as_str())
         {
             tell(Event::Notice { title: title.to_owned(), text: text.to_owned() });
+        } else if let (Some(address), Some(to)) =
+            (message["ticket"].as_str().and_then(|text| text.parse().ok()), message["to"].as_str())
+        {
+            tell(Event::Ticket(address, to.to_owned()));
+        } else if message["desktop"].is_object() {
+            tell(Event::Choices(message["desktop"].clone()));
+        } else if message["do"].is_string() {
+            tell(Event::Do(message));
         } else if message["failed"] == "in-use" {
             explained = true;
             tell(Event::InUse);

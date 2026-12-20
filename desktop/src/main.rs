@@ -1,66 +1,120 @@
-//! The window around the engine. It starts the engine, shows its page and ends it again.
+//! The windows around the engine. It starts the engine, shows its page, and ends it again.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod engine;
 mod notice;
 mod outside;
+mod quick;
+mod start;
+mod tray;
+mod update;
+mod windows;
 
 use engine::{Engine, Event};
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
-};
-use tauri::{
-    AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder,
-    webview::{NewWindowResponse, PageLoadEvent},
-};
-
-const MAIN: &str = "main";
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl};
+use windows::{Desk, MAIN, chosen, word};
 
 /// Whether to open again after ending, as the version that is installed by then.
 static RESTART: AtomicBool = AtomicBool::new(false);
 
-/// Where the engine answers right now. The window may not show anything else.
-type Home = Arc<Mutex<Option<Url>>>;
-
 fn main() {
+    let wishes: Vec<String> = std::env::args().skip(1).collect();
+    let wants = |wish: &str| wishes.iter().any(|one| one == wish);
+    #[cfg(target_os = "linux")]
+    if hand_over() {
+        return;
+    }
+    let (hidden, box_only) = (wants("--hidden") || wants("--quick"), wants("--quick"));
+    let quitting = wants("--quit");
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            // A newer version was installed while this one kept running: make room for it.
-            if engine::installed_version(app).is_some_and(|found| found != env!("CARGO_PKG_VERSION")) {
-                RESTART.store(true, Ordering::SeqCst);
-                app.exit(0);
-                return;
+        .plugin(tauri_plugin_single_instance::init(|app, wishes, _| wished(app, &wishes)))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(Desk::default())
+        .manage(tray::Tray::default())
+        .manage(quick::Quick::default())
+        .manage(update::Found::default())
+        .setup(move |app| {
+            if quitting {
+                app.handle().exit(0); // nothing was running
+                return Ok(());
             }
-            bring_forward(app);
-        }))
-        .setup(|app| {
+            app.state::<Desk>().hidden.store(hidden, Ordering::SeqCst);
             let handle = app.handle().clone();
-            let home = Home::default();
-            app.manage(Engine::start(app.handle(), move |event| on_engine(&handle, &home, event))?);
+            app.manage(Engine::start(app.handle(), move |event| on_engine(&handle, event))?);
+            if box_only {
+                quick::toggle(app.handle(), token());
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("the window system didn't start");
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
-            app.state::<Engine>().end();
+    app.run(|app, event| match event {
+        // Without a window it goes on beside the clock, until somebody quits it.
+        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        RunEvent::Exit => {
+            if let Some(engine) = app.try_state::<Engine>() {
+                windows::remember(app);
+                engine.end();
+            }
             if RESTART.load(Ordering::SeqCst) {
                 // In this order: the new one would otherwise find us still here, and end itself.
                 tauri_plugin_single_instance::destroy(app);
-                if let Ok(program) = tauri::process::current_binary(&app.env()) {
+                if let Ok(program) = start::program(&app.env()) {
                     let _ = std::process::Command::new(program).spawn();
                 }
             }
         }
+        _ => {}
     });
 }
 
-fn bring_forward(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(MAIN) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+/// What lets us come forward, when we were started by a click or a key on Wayland.
+fn token() -> Option<String> {
+    std::env::var("XDG_ACTIVATION_TOKEN").or_else(|_| std::env::var("DESKTOP_STARTUP_ID")).ok()
+}
+
+/// When L-Ai runs already, it gets to know what is wanted, and nothing has to be opened here. It is quicker than to
+/// find out later, and the quick box has to be quick.
+#[cfg(target_os = "linux")]
+fn hand_over() -> bool {
+    let told = || -> zbus::Result<()> {
+        let name = "io.github.krkr8.l-ai.SingleInstance";
+        let path = "/io/github/krkr8/l_ai/SingleInstance";
+        let mut wishes: Vec<String> = std::env::args().collect();
+        wishes.extend(token().map(|token| format!("--token={token}")));
+        let bus = zbus::blocking::Connection::session()?;
+        bus.call_method(
+            Some(name),
+            path,
+            Some("org.SingleInstance.DBus"),
+            "ExecuteCallback",
+            &(wishes, "/"),
+        )?;
+        Ok(())
+    };
+    told().is_ok()
+}
+
+/// L-Ai was started once more.
+fn wished(app: &AppHandle, wishes: &[String]) {
+    let wants = |wish: &str| wishes.iter().any(|one| one == wish);
+    if wants("--quit") {
+        app.exit(0);
+        return;
+    }
+    // A newer version was installed while this one kept running: make room for it.
+    if engine::installed_version(app).is_some_and(|found| found != env!("CARGO_PKG_VERSION")) {
+        RESTART.store(true, Ordering::SeqCst);
+        app.exit(0);
+        return;
+    }
+    let token = wishes.iter().find_map(|one| one.strip_prefix("--token=")).map(str::to_owned);
+    if wants("--quick") {
+        quick::toggle(app, token);
+    } else if !wants("--hidden") {
+        windows::forward(app, None, token);
     }
 }
 
@@ -72,100 +126,110 @@ fn tell_quietly(app: &AppHandle, title: String, text: String) {
     {
         return;
     }
+    say(app, title, text, "#/today");
+}
+
+/// A click on it leads to [to].
+fn say(app: &AppHandle, title: String, text: String, to: &'static str) {
     let app = app.clone();
     notice::show(app.config().identifier.clone(), title, text, move |token| {
         let app = app.clone();
-        let _ = app.clone().run_on_main_thread(move || {
-            let Some(window) = app.get_webview_window(MAIN) else { return };
-            let _ = window.eval("location.hash = '#/today'");
-            #[cfg(target_os = "linux")]
-            if let (Some(token), Ok(window)) = (token, window.gtk_window()) {
-                gtk::prelude::GtkWindowExt::set_startup_id(&window, &token); // Wayland lets it come forward with this
-            }
-            #[cfg(not(target_os = "linux"))]
-            let _: Option<String> = token;
-            bring_forward(&app);
-        });
+        let _ = app.clone().run_on_main_thread(move || windows::forward(&app, Some(to), token));
     });
 }
 
-fn on_engine(app: &AppHandle, home: &Home, event: Event) {
-    let target = match event {
-        Event::Ready(address) => {
-            *home.lock().unwrap() = Some(address.clone());
-            WebviewUrl::External(address)
-        }
-        Event::Open(address) => {
-            outside::open(address.as_str());
-            return;
-        }
-        Event::Notice { title, text } => {
-            let app = app.clone();
-            let _ = app.clone().run_on_main_thread(move || tell_quietly(&app, title, text));
-            return;
-        }
-        Event::InUse => WebviewUrl::App("in-use.html".into()),
-        Event::NewerData => WebviewUrl::App("newer-data.html".into()),
-        Event::Failed => WebviewUrl::App("failed.html".into()),
-    };
-    let (app, home) = (app.clone(), home.clone());
-    let _ = app.clone().run_on_main_thread(move || show(&app, &home, target));
-}
-
-fn show(app: &AppHandle, home: &Home, target: WebviewUrl) {
-    if let Some(window) = app.get_webview_window(MAIN) {
-        // The engine was started again: the page signs in with its new ticket.
-        if let WebviewUrl::External(address) = target {
-            let _ = window.navigate(address);
-        }
+/// The first time that the window is closed. Afterwards the person knows.
+pub fn say_that_it_stays(app: &AppHandle) {
+    if chosen(app, "told") == true {
         return;
     }
-    let home = home.clone();
-    let window = WebviewWindowBuilder::new(app, MAIN, target)
-        .title("L-Ai")
-        .inner_size(1180.0, 800.0)
-        .min_inner_size(360.0, 480.0)
-        .center()
-        .visible(false)
-        .disable_drag_drop_handler() // files are dropped on the page itself
-        .on_navigation(move |url| is_ours(url, home.lock().unwrap().as_ref()))
-        .on_new_window(|url, _| {
-            if matches!(url.scheme(), "http" | "https" | "mailto") {
-                outside::open(url.as_str());
+    app.state::<Desk>().choices.lock().unwrap()["told"] = true.into();
+    app.state::<Engine>().tell(json!({ "shell": { "told": true } }));
+    let place = if chosen(app, "tray") == true { "stays_tray" } else { "stays" };
+    say(app, word(app, "stays_title"), word(app, place), "#/settings/desktop");
+}
+
+fn on_engine(app: &AppHandle, event: Event) {
+    let app = app.clone();
+    let _ = app.clone().run_on_main_thread(move || match event {
+        Event::Ready(address) => {
+            windows::set_home(&app, &address);
+            if !app.state::<Desk>().hidden.load(Ordering::SeqCst) {
+                windows::show(&app, WebviewUrl::External(address));
             }
-            NewWindowResponse::Deny
-        })
-        .on_page_load(|window, load| {
-            if load.event() == PageLoadEvent::Finished {
-                let _ = window.show();
+            if app.get_webview_window(quick::QUICK).is_some()
+                || quick::is_wanted(&app)
+                || chosen(&app, "prepare") == true
+            {
+                app.state::<Engine>().tell(json!({ "want": "ticket", "for": quick::QUICK }));
             }
-        })
-        .build();
-    if let Err(error) = window {
-        eprintln!("the window didn't open: {error}");
-        app.exit(1);
+        }
+        Event::Ticket(address, to) if to == quick::QUICK => quick::open(&app, address),
+        Event::Ticket(address, _) => windows::show(&app, WebviewUrl::External(address)),
+        Event::Open(address) => outside::open(address.as_str()),
+        Event::Notice { title, text } => tell_quietly(&app, title, text),
+        Event::Choices(choices) => take(&app, choices),
+        Event::Do(wish) => carry_out(&app, &wish),
+        Event::InUse => windows::show(&app, WebviewUrl::App("in-use.html".into())),
+        Event::NewerData => windows::show(&app, WebviewUrl::App("newer-data.html".into())),
+        Event::Failed => windows::show(&app, WebviewUrl::App("failed.html".into())),
+    });
+}
+
+/// Makes the desktop the way the person chose it, and tells the engine what became of it.
+fn take(app: &AppHandle, choices: Value) {
+    let desk = app.state::<Desk>();
+    let before = std::mem::replace(&mut *desk.choices.lock().unwrap(), choices.clone());
+    let same = |name: &str| !before.is_null() && before[name] == choices[name];
+    let mut known = json!({});
+    if !same("words") || !same("paused") {
+        let shown = tray::update(app, &choices["words"], choices["paused"] == true);
+        desk.choices.lock().unwrap()["tray"] = shown.into();
+        known["tray"] = shown.into();
+    } else {
+        desk.choices.lock().unwrap()["tray"] = before["tray"].clone();
+    }
+    if !same("keys") {
+        let keys = choices["keys"].as_str();
+        known["shortcut"] = quick::listen(app, keys).into();
+    }
+    if !same("start")
+        && let Ok(program) = start::program(&app.env())
+    {
+        known["program"] = program.to_string_lossy().into();
+        if !before.is_null() && choices["start"] == true {
+            start::allow();
+        }
+        // Again at every start: the file may have been moved since.
+        if let Err(error) = start::set(&program, choices["start"] == true) {
+            eprintln!("starting together with the computer can't be changed: {error}");
+            known["start"] = "failed".into();
+        } else {
+            known["start"] = "works".into();
+        }
+    }
+    if !same("prepare") && !before.is_null() {
+        if choices["prepare"] == true { quick::prepare(app) } else { quick::close(app) }
+    }
+    if before.is_null() && choices["updated"] == true {
+        desk.hidden.store(false, Ordering::SeqCst); // whoever asked for the new version wants to see it
+    }
+    if known.as_object().is_some_and(|known| !known.is_empty()) {
+        app.state::<Engine>().tell(json!({ "shell": known }));
     }
 }
 
-fn is_ours(url: &Url, home: Option<&Url>) -> bool {
-    home.is_some_and(|home| url.origin() == home.origin())
-        || url.scheme() == "tauri"
-        || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_our_own_page_is_shown() {
-        let home: Url = "http://127.0.0.1:8750/login?ticket=x".parse().unwrap();
-        let ours = |url: &str| is_ours(&url.parse().unwrap(), Some(&home));
-        assert!(ours("http://127.0.0.1:8750/"));
-        assert!(ours("tauri://localhost/failed.html"));
-        assert!(!ours("http://127.0.0.1:8751/"));
-        assert!(!ours("https://example.com/"));
-        assert!(!ours("http://tauri.localhost.example.com/"));
-        assert!(!is_ours(&"http://127.0.0.1:8750/".parse().unwrap(), None));
+fn carry_out(app: &AppHandle, wish: &Value) {
+    match wish["do"].as_str().unwrap_or_default() {
+        "quit" => app.exit(0),
+        "hide" => quick::hide(app),
+        "size" => quick::resize(app, wish["height"].as_f64().unwrap_or_default()),
+        "open" => {
+            quick::hide(app);
+            windows::forward(app, wish["to"].as_str(), None);
+        }
+        "look" => update::look(app),
+        "install" => update::install(app),
+        other => eprintln!("the engine wants something unknown: {other}"),
     }
 }

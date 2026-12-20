@@ -12,6 +12,7 @@ from starlette.routing import Route
 from . import __version__
 from .chats import Chats, NotFound
 from .connectors import CantConnect, Connectors
+from .desktop import Desktop
 from .files import CantRead
 from .hub import Hub
 from .mainfile import MainFile
@@ -101,6 +102,7 @@ class Api:
         projects: Projects,
         connectors: Connectors,
         scheduled: Callable[[], list[dict[str, Any]]],
+        desktop: Desktop,
     ) -> None:
         self.hub = hub
         self.settings = settings
@@ -111,12 +113,14 @@ class Api:
         self.projects = projects
         self.connectors = connectors
         self.scheduled = scheduled
+        self.desktop = desktop
 
     def routes(self) -> list[Route]:
         return [
             route("/state", self.state),
             route("/events", self.events),
             route("/settings", self.change_settings, "PATCH"),
+            route("/desktop", self.on_desktop, "POST"),
             route("/chats", self.new_chat, "POST"),
             route("/chats/{chat}", self.open_chat),
             route("/chats/{chat}", self.change_chat, "PATCH"),
@@ -140,6 +144,7 @@ class Api:
                 "sources": self.sources.as_data(),
                 "connectors": self.connectors.all(),
                 "scheduled": self.scheduled(),
+                "desktop": self.desktop.as_data(),
                 "places": places(),
                 "local": self.sources.server.as_data(),
                 "downloads": [one.as_data() for one in self.sources.downloads.all.values()],
@@ -160,6 +165,21 @@ class Api:
             await self.sources.server.rest()  # it starts again the new way
         if "rest_after" in values:
             self.sources.server.rest_later()
+        return JSONResponse({})
+
+    async def on_desktop(self, request: Request) -> Response:
+        """Something that only the desktop app can do."""
+        match await body(request):
+            case {"do": "seen"}:
+                self.desktop.seen()
+            case {"do": "quit" | "hide" | "look" | "install" as what}:
+                self.desktop.do(what)
+            case {"do": "open", "to": str(to)} if to.startswith("#/") and len(to) < 200:
+                self.desktop.do("open", to=to)
+            case {"do": "size", "height": int(height)} if 0 < height < 5000:
+                self.desktop.do("size", height=height)
+            case _:
+                raise Refused("not_understood")
         return JSONResponse({})
 
     async def new_chat(self, request: Request) -> Response:

@@ -16,6 +16,7 @@ from .api_scheduled import ScheduledApi
 from .chats import Chats
 from .connectors import Connectors
 from .context import Memory
+from .desktop import Desktop
 from .downloads import Downloads
 from .files import Files
 from .guard import Keys
@@ -40,9 +41,11 @@ class Engine:
         addresses: dict[str, str] | None = None,
         open_page: Callable[[str], object] = webbrowser.open,
         notify: Callable[[str, str, str], object] = lambda *_: None,
+        shell: Callable[..., object] | None = None,
     ) -> None:
         """[addresses] puts test servers in the place of Ollama, LM Studio and the clouds. [open_page] shows an
-        address in the browser of the person, [notify] a title and a text on the desktop that lead to a chat."""
+        address in the browser of the person, [notify] a title and a text on the desktop that lead to a chat.
+        [shell] says something to the desktop app."""
         self.store = Store(folder)
         self.hub = Hub()
         self.settings = Settings(self.store, self.hub)
@@ -71,10 +74,12 @@ class Engine:
         self.scheduled = Scheduled(
             self.hub, self.chats, self.replies, self.connectors, self.settings, self.main, notify
         )  # fmt: skip
+        self._pausing: asyncio.Task[None] | None = None
+        self.desktop = Desktop(self.store, self.hub, self.settings, self.server, self._pause, shell)
         self.scheduled_api = ScheduledApi(self.scheduled)
         self.api = Api(
             self.hub, self.settings, self.chats, self.replies, self.sources, self.main, self.projects, self.connectors,
-            self.scheduled.all,
+            self.scheduled.all, self.desktop,
         )  # fmt: skip
         self.connectors_api = ConnectorsApi(self.connectors, self.actions, self.replies)
         search = Search(self.store, self.projects, self.main)
@@ -89,8 +94,17 @@ class Engine:
         ]  # fmt: skip
         return build(keys, port, page, self.settings.look, routes, self.start)
 
+    def _pause(self, on: bool) -> None:
+        """From the icon beside the clock."""
+        if on:
+            self.replies.stop_here()
+            self._pausing = asyncio.create_task(self.sources.pause())
+        else:
+            self.server.resume()
+
     async def start(self) -> None:
-        self._watching = [asyncio.create_task(self.main.watch()), asyncio.create_task(self.scheduled.watch())]
+        watching = (self.main.watch(), self.scheduled.watch(), self.desktop.watch())
+        self._watching = [asyncio.create_task(one) for one in watching]
 
     async def end(self) -> None:
         """Called while the server still runs, so that open pages hear about it."""

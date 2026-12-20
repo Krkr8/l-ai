@@ -1,5 +1,6 @@
 """What a person can choose for the whole app, and what each choice may be."""
 
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -24,10 +25,19 @@ def _text_or_nothing(value: Any) -> bool:
     return value is None or (isinstance(value, str) and 0 < len(value) <= 300)
 
 
+def _keys_or_nothing(value: Any) -> bool:
+    """Keys that other programs don't need for typing: Ctrl, Alt or Super with one more."""
+    return value is None or (isinstance(value, str) and KEYS.fullmatch(value) is not None)
+
+
 def _folder_or_nothing(value: Any) -> bool:
     return value is None or (isinstance(value, str) and Path(value).is_absolute() and Path(value).is_dir())
 
 
+KEYS = re.compile(
+    r"(?=.*(?:Ctrl|Alt|Super))(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:Super\+)?"
+    r"(?:[A-Z0-9]|Space|F[1-9]|F1[0-2]|Home|End|Insert|Period|Comma|Slash|Semicolon|Quote|Minus|Equal)"
+)
 CHOICES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "style": ("graphite", _one_of(*STYLES)),
     "mode": ("system", _one_of(*MODES)),
@@ -40,6 +50,10 @@ CHOICES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "cloud_known": (False, _one_of(True, False)),  # whether the person was told what a cloud model means
     "main_to_clouds": (False, _one_of(True, False)),  # whether cloud models get the main file too
     "notify": (True, _one_of(True, False)),  # whether scheduled messages show up on the desktop
+    "shortcut": ("Ctrl+Alt+Space", _keys_or_nothing),  # brings the quick box
+    "keep_running": (True, _one_of(True, False)),  # when the window is closed
+    "start_with_system": (False, _one_of(True, False)),
+    "look_for_updates": (True, _one_of(True, False)),
     "keys_in_file": (False, _one_of(True, False)),
 }
 

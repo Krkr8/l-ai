@@ -123,7 +123,7 @@ class ModelsApi:
         on = (await body(request)).get("on")
         if on is True:
             self.replies.stop_here()
-            await asyncio.gather(self.sources.server.pause(), self.sources.let_go())
+            await self.sources.pause()
         elif on is False:
             self.sources.server.resume()
         else:

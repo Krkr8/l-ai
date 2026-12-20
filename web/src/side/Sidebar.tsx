@@ -1,4 +1,5 @@
 import {
+  ArrowUpCircle,
   Check,
   ChevronDown,
   ChevronRight,
@@ -115,6 +116,7 @@ export function Sidebar() {
           {loaded && !chats.some((chat) => !chat.today) && <p className="none">{t("side.none")}</p>}
         </div>
         <FetchingEntry onClick={() => drawer.set(false)} />
+        <NewerEntry />
         <PauseEntry />
         <Entry
           icon={<Settings size={17} />}
@@ -275,6 +277,23 @@ export function ProjectMenu({ project, at, open, setOpen, children }: ProjectMen
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  );
+}
+
+/** Only when there is a newer version, and until it is there. */
+function NewerEntry() {
+  const version = useKnown((known) => known.desktop.update.version);
+  if (!version) return null;
+  return (
+    <Entry
+      icon={<ArrowUpCircle size={17} />}
+      onClick={() => {
+        go({ at: "settings", part: "about" });
+        drawer.set(false);
+      }}
+    >
+      {t("update.found", { version })}
+    </Entry>
   );
 }
 

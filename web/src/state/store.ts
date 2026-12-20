@@ -38,6 +38,19 @@ let known: Known = {
     main_to_clouds: false,
     keys_in_file: false,
     notify: true,
+    shortcut: null,
+    keep_running: true,
+    start_with_system: false,
+    look_for_updates: true,
+  },
+  desktop: {
+    here: false,
+    tray: false,
+    shortcut: "off",
+    start: "works",
+    command: "",
+    update: { state: "unknown" },
+    updated: false,
   },
   connectors: [],
   scheduled: [],
@@ -131,6 +144,8 @@ function take(number: number, event: Event) {
       return set({ connectors: event.connectors });
     case "scheduled":
       return set({ scheduled: event.scheduled });
+    case "desktop":
+      return set({ desktop: event.desktop });
     case "local":
       return set({ local: event.local });
     case "main":

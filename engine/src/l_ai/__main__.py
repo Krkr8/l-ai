@@ -51,7 +51,7 @@ def secret_of(folder: Path) -> str:
     return made
 
 
-def listen_to_shell(loop: asyncio.AbstractEventLoop, server: uvicorn.Server, keys: Keys, address: str) -> None:
+def listen_to_shell(loop: asyncio.AbstractEventLoop, server: "Server", keys: Keys, address: str) -> None:
     """Follows the shell's wishes until it is gone."""
 
     def give_ticket(to: object) -> None:
@@ -62,6 +62,7 @@ def listen_to_shell(loop: asyncio.AbstractEventLoop, server: uvicorn.Server, key
             wish = json.loads(line)
         except json.JSONDecodeError:
             continue
+        loop.call_soon_threadsafe(server.engine.desktop.hear, wish)
         if wish.get("want") == "ticket":
             loop.call_soon_threadsafe(give_ticket, wish.get("for"))
     server.should_exit = True
@@ -95,9 +96,8 @@ async def run(options: argparse.Namespace, folder: Path) -> None:
         if options.shell:
             tell(notify={"title": title, "text": text[:300], "chat": chat})
 
-    engine = Engine(
-        folder, json.loads(os.environ.get("L_AI_PROVIDERS", "{}")), open_page, notify
-    )  # the middle one for tests
+    addresses = json.loads(os.environ.get("L_AI_PROVIDERS", "{}"))  # for tests
+    engine = Engine(folder, addresses, open_page, notify, tell if options.shell else None)
     sock = listen(options.port)
     port = sock.getsockname()[1]
     address = f"http://127.0.0.1:{port}"
@@ -119,6 +119,7 @@ async def run(options: argparse.Namespace, folder: Path) -> None:
     if options.shell:
         loop = asyncio.get_running_loop()
         threading.Thread(target=listen_to_shell, args=(loop, server, keys, address), daemon=True).start()
+        engine.desktop.tell()
         tell(ready=ready, version=__version__)  # the socket already listens, so the window can open
     else:
         print(f"L-Ai is running. Open {ready}", flush=True)

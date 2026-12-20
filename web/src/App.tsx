@@ -13,7 +13,7 @@ import { ProjectPage } from "./projects/ProjectPage";
 import { SettingsPage } from "./settings/SettingsPage";
 import { ChatMenu, ChatName, goTo, Sidebar, titleOf } from "./side/Sidebar";
 import * as actions from "./state/actions";
-import { drawer, finding, notice, renaming } from "./state/page";
+import { drawer, finding, notice, renaming, say } from "./state/page";
 import { go, route } from "./state/route";
 import { get, useKnown } from "./state/store";
 import { Top } from "./Top";
@@ -25,9 +25,7 @@ import { TodayPage, TodayTop } from "./today/TodayPage";
 import { Welcome } from "./welcome/Welcome";
 import { t } from "./words";
 
-export function App() {
-  const here = route.use();
-  const today = useKnown((known) => known.chats.find((one) => one.today)?.id);
+export function useLook() {
   const settings = useKnown((known) => known.settings);
   const loaded = useKnown((known) => known.loaded);
   useEffect(() => {
@@ -36,6 +34,24 @@ export function App() {
     dataset.style = settings.style;
     dataset.mode = settings.mode;
   }, [settings, loaded]);
+}
+
+/** After an update the app says so, once. */
+function useNewVersion() {
+  const updated = useKnown((known) => known.loaded && known.desktop.updated);
+  useEffect(() => {
+    if (!updated) return;
+    say(t("update.done", { version: get().version }));
+    void actions.desktop({ do: "seen" }).catch(() => {});
+  }, [updated]);
+}
+
+export function App() {
+  const here = route.use();
+  const today = useKnown((known) => known.chats.find((one) => one.today)?.id);
+  const settings = useKnown((known) => known.settings);
+  useLook();
+  useNewVersion();
   useKeys();
   useNoStrayFiles();
   if (!settings.welcomed)
@@ -256,7 +272,7 @@ function Connection() {
   );
 }
 
-function Notice() {
+export function Notice() {
   const now = notice.use();
   return (
     <div className="notices" role="status">

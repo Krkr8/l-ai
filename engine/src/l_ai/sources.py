@@ -286,6 +286,10 @@ class Sources:
         self._remember(id, None)
         await self.downloads.drop(id)
 
+    async def pause(self) -> None:
+        """Frees the memory and the graphics card."""
+        await asyncio.gather(self.server.pause(), self.let_go())
+
     def unfinished(self) -> None:
         """Shows the downloads that were on their way last time. They wait for the person."""
         for id, folder in list(self.store.setting("fetching", {}).items()):

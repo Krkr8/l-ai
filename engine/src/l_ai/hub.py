@@ -8,7 +8,7 @@ import asyncio
 import json
 import secrets
 from collections import deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 REMEMBERED = 5000
@@ -24,6 +24,7 @@ class Hub:
         self._past: deque[tuple[int, str]] = deque(maxlen=REMEMBERED)
         self._pages: set[asyncio.Queue[str | None]] = set()
         self._closed = False
+        self.heard: list[Callable[[str], None]] = []  # parts of the engine that want to know too
 
     @property
     def now(self) -> str:
@@ -32,6 +33,8 @@ class Hub:
 
     def tell(self, kind: str, **data: Any) -> None:
         self.number += 1
+        for one in self.heard:
+            one(kind)
         said = json.dumps({"kind": kind, **data}, ensure_ascii=False).encode(errors="replace").decode()
         text = f"id: {self.now}\ndata: {said}\n\n"  # one broken letter would end the updates of every page
         self._past.append((self.number, text))

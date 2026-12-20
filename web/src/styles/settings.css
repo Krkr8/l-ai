@@ -202,3 +202,61 @@
     font-size: 16px;
   }
 }
+
+.shortcut {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.shortcut .button {
+  min-width: 92px;
+  min-height: 36px;
+}
+.shortcut .button[aria-pressed="true"] {
+  border-color: var(--tone);
+}
+.shortcut kbd {
+  color: inherit;
+  font-size: 14px;
+}
+.quick-by-hand {
+  align-items: flex-end;
+}
+.quick-by-hand .button {
+  flex: none;
+}
+.quick-by-hand code {
+  display: block;
+  margin-block-start: 8px;
+  font: 13px var(--mono);
+  overflow-wrap: anywhere;
+}
+.newer {
+  margin-block: 14px 20px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.newer h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.newer > * + * {
+  margin-block-start: 12px;
+}
+.newer progress {
+  width: 9rem;
+  margin-inline-end: 8px;
+  vertical-align: middle;
+}
+a.button {
+  display: inline-block;
+  color: inherit;
+  text-decoration: none;
+}
+
+#desktop .buttons {
+  margin-block-start: 12px;
+}

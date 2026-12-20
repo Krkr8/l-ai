@@ -27,6 +27,8 @@ concurrency:
 env:
   # The second version exists only to test that a newer one replaces an older one.
   NEWER: 0.99.0
+  # Signs what an installed L-Ai will accept as a newer version of itself.
+  SIGNED: '{"bundle":{"createUpdaterArtifacts":true}}'
 
 jobs:
   build:
@@ -65,12 +67,16 @@ jobs:
         if: matrix.name == 'windows'
         run: uv run --directory engine pytest
       - name: Build
-        run: npm run build && node scripts/bundle-engine.mjs && npx tauri build --bundles ${{ matrix.bundles }}
+        run: npm run build && node scripts/bundle-engine.mjs && npx tauri build --bundles ${{ matrix.bundles }} --config "$SIGNED"
+        env: &key
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Build a newer version for the update test
         run: |
           node scripts/version.mjs "$NEWER"
           node scripts/bundle-engine.mjs
-          npx tauri build --bundles ${{ matrix.name == 'windows' && 'nsis' || 'deb' }}
+          npx tauri build --bundles ${{ matrix.bundles }} --config "$SIGNED"
+        env: *key
       - name: Collect
         run: mkdir out && find desktop/target/release/bundle -maxdepth 2 -type f -name "L-Ai_*" -exec cp {} out/ \; && ls -l out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -119,6 +125,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb openbox xdotool wmctrl xterm webkit2gtk-driver ./out/L-Ai_"$(node -p 'require("./package.json").version')"_amd64.deb
           sudo dpkg -r l-ai
           sudo dbus-run-session -- xvfb-run -a bash -c 'openbox & sleep 1; "$0" tests/desktop/packaged.mjs "$(ls out/*.deb | grep -v 0.99)" "$(ls out/*0.99*.deb)"' "$(which node)"
+      - name: Try the AppImage on Linux
+        if: matrix.name == 'linux' && !cancelled()
+        run: |
+          chmod +x out/*.AppImage
+          sudo APPIMAGE_EXTRACT_AND_RUN=1 dbus-run-session -- xvfb-run -a bash -c 'openbox & sleep 1; "$0" tests/desktop/packaged.mjs "$(ls out/*.AppImage | grep -v 0.99)" "$(ls out/*0.99*.AppImage)"' "$(which node)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

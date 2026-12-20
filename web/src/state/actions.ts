@@ -45,6 +45,14 @@ export const deleteChat = (chat: string) => ask("DELETE", `/chats/${chat}`);
 export const restoreChat = (chat: string) => ask("POST", `/chats/${chat}/restore`);
 export const changeSettings = (changes: Partial<Settings>) => ask("PATCH", "/settings", changes);
 
+/** Something that only the desktop app can do. */
+export const desktop = (
+  what:
+    | { do: "quit" | "hide" | "look" | "install" | "seen" }
+    | { do: "open"; to: string }
+    | { do: "size"; height: number },
+) => ask("POST", "/desktop", what);
+
 // --- the main file
 
 type Change = { base: string; before?: number | null };

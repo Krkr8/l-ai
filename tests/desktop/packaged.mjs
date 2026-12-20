@@ -1,12 +1,16 @@
-// Tests the packaged app the way a person meets it: install, open, open again, quit, kill, update, uninstall.
+// Tests the packaged app the way a person meets it: install, open, close, open again, the quick box, quit, kill,
+// update, uninstall.
 //
 //   Windows:  node tests/desktop/packaged.mjs <older-setup.exe> <newer-setup.exe>
 //   Linux:    node tests/desktop/packaged.mjs <older.deb> <newer.deb>      (as root, with a display)
-//   Linux:    node tests/desktop/packaged.mjs <app.AppImage>
+//   Linux:    node tests/desktop/packaged.mjs <older.AppImage> [<newer.AppImage>]
+//
+// Updating from within the app needs the .sig files beside the newer installer, as the build makes them.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -17,9 +21,16 @@ const shots = resolve("test-results");
 mkdirSync(shots, { recursive: true });
 const VERSION = /L-Ai \d+\.\d+\.\d+/; // it stands in Settings
 const data = mkdtempSync(join(tmpdir(), "l-ai-data-"));
-const env = { ...process.env, L_AI_DATA: data };
+const config = mkdtempSync(join(tmpdir(), "l-ai-config-")); // of the person, where programs that start by themselves stand
+const env = { ...process.env, L_AI_DATA: data, ...(windows ? {} : { XDG_CONFIG_HOME: config }) };
 const run = (program, ...rest) =>
   execFileSync(program, rest, { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }).trim();
+const later = (program, ...rest) =>
+  new Promise((done, fail) =>
+    execFile(program, rest, { encoding: "utf8", env }, (error, out) =>
+      error ? fail(error) : done(out.trim()),
+    ),
+  );
 const powershell = (script) => run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script);
 
 async function until(what, check, seconds = 20) {
@@ -50,6 +61,49 @@ function engines() {
   }
 }
 
+/** What PowerShell needs to look at windows and to press keys. */
+const WINDOWS = `Add-Type -Namespace W -Name N -MemberDefinition '
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string n);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool r);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+  public static bool Seen(string n) { var h = FindWindow(null, n); return h != IntPtr.Zero && IsWindowVisible(h); }
+  public static bool Move(string n, int x, int y, int w, int t) { return MoveWindow(FindWindow(null, n), x, y, w, t, true); }
+  public static string Place(string n) { var r = new int[4]; GetWindowRect(FindWindow(null, n), r);
+    return "X=" + r[0] + " Y=" + r[1] + " WIDTH=" + (r[2] - r[0]) + " HEIGHT=" + (r[3] - r[1]); }
+  public static void Press(byte[] keys) { foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
+    System.Array.Reverse(keys); foreach (var k in keys) keybd_event(k, 0, 2, UIntPtr.Zero); }
+  public static long Measure(byte[] keys, string n) { var w = System.Diagnostics.Stopwatch.StartNew(); Press(keys);
+    while (!Seen(n) && w.ElapsedMilliseconds < 5000) System.Threading.Thread.Sleep(1); return w.ElapsedMilliseconds; }'`;
+
+/** Presses the keys of the quick box, and measures until it can be seen. */
+async function measured() {
+  // Ctrl, Alt, Space
+  if (windows)
+    return Number(powershell(`${WINDOWS}; [W.N]::Measure([byte[]](0x11, 0x12, 0x20), "L-Ai quick box")`));
+  // Both begin together, and xdotool waits by itself until the window is there.
+  const waiting = later("xdotool", "search", "--sync", "--onlyvisible", "--name", "^L-Ai quick box$");
+  await sleep(300);
+  const started = Date.now();
+  run("xdotool", "key", "ctrl+alt+space");
+  await waiting;
+  return Date.now() - started;
+}
+
+const press = (key) =>
+  windows ? powershell(`${WINDOWS}; [W.N]::Press([byte[]](0x1B))`) : run("xdotool", "key", key);
+
+/** A real signature, with another one in its middle: one by another key looks the same. */
+function forged(signature) {
+  const text = Buffer.from(signature, "base64").toString();
+  const lines = text.split("\n");
+  const inside = Buffer.from(lines[1], "base64");
+  inside[40] ^= 1;
+  lines[1] = inside.toString("base64");
+  return Buffer.from(lines.join("\n")).toString("base64");
+}
+
 const system = windows
   ? {
       folder: join(process.env.LOCALAPPDATA, "L-Ai"),
@@ -57,7 +111,9 @@ const system = windows
       install: (file) => run(file, "/S"),
       uninstall: () => run(join(process.env.LOCALAPPDATA, "L-Ai", "uninstall.exe"), "/S"),
       close: (app) => powershell(`(Get-Process -Id ${app.pid}).CloseMainWindow()`),
-      hasWindow: (app) => Number(powershell(`(Get-Process -Id ${app.pid}).MainWindowHandle`)) > 0,
+      hasWindow: () => seen("L-Ai"),
+      starts: () =>
+        powershell(`(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run)."L-Ai"`),
       // Another program may not push itself in front on Windows, so the window is put away instead.
       cover: (app) =>
         powershell(
@@ -71,12 +127,16 @@ const system = windows
     }
   : {
       covers: [],
-      program: second || first.endsWith(".deb") ? "/usr/bin/l-ai" : first,
+      program: first.endsWith(".deb") ? "/usr/bin/l-ai" : first,
       folder: "/usr/lib/L-Ai",
       install: (file) => first.endsWith(".deb") && run("dpkg", "-i", file),
       uninstall: () => first.endsWith(".deb") && run("dpkg", "-r", run("dpkg-deb", "-f", first, "Package")),
       close: () => run("wmctrl", "-F", "-c", "L-Ai"),
-      hasWindow: () => run("wmctrl", "-l").includes("L-Ai"),
+      hasWindow: () => seen("L-Ai"),
+      starts: () => {
+        const file = join(config, "autostart", "L-Ai.desktop");
+        return existsSync(file) ? readFileSync(file, "utf8").match(/^Exec=(.*)$/m)[1] : "";
+      },
       cover: () => {
         system.covers.push(spawn("xterm", ["-T", "cover"], { stdio: "ignore", env }));
       },
@@ -85,6 +145,37 @@ const system = windows
       },
       inFront: () => run("xdotool", "getactivewindow", "getwindowname") === "L-Ai",
     };
+
+/** Whether a window with exactly this name can be seen. */
+function seen(name) {
+  if (windows) return powershell(`${WINDOWS}; [W.N]::Seen("${name}")`) === "True";
+  try {
+    return run("xdotool", "search", "--onlyvisible", "--name", `^${name}$`) !== "";
+  } catch {
+    return false;
+  }
+}
+
+/** Asks the engine, like the page does. */
+async function api(path, values, method = "POST") {
+  const headers = {
+    Cookie: `l-ai-8750=${readFileSync(join(data, "session.key"), "utf8")}`,
+    Origin: "http://127.0.0.1:8750",
+  };
+  const answer = await fetch(
+    `http://127.0.0.1:8750/api${path}`,
+    values ? { method, headers, body: JSON.stringify(values) } : { headers },
+  );
+  assert.ok(answer.ok, `${path}: ${answer.status}`);
+  return answer.json();
+}
+
+/** Ends it like "Quit" beside the clock does. */
+const quit = async (app) => {
+  run(system.program, "--quit");
+  if (app) assert.equal(await app.ended, 0);
+  await gone();
+};
 
 const open = async () => {
   const app = spawn(system.program, [], { env, stdio: "ignore" });
@@ -110,12 +201,12 @@ async function look(name, visit) {
       browser
         .contexts()
         .flatMap((context) => context.pages())
-        .find((found) => found.url().startsWith("http://127.0.0.1")),
+        .find((found) => /^http:\/\/127\.0\.0\.1:\d+\/(?!.*quick)/.test(found.url())),
     );
     const ended = new Promise((done) => app.on("exit", done));
     const result = await visit((code) => page.evaluate(`(async () => { ${code} })()`));
     await page.screenshot({ path: join(shots, `${name}.png`) });
-    system.close(app);
+    run(system.program, "--quit");
     await ended;
     return result;
   }
@@ -149,8 +240,8 @@ async function look(name, visit) {
       return found.value;
     });
     writeFileSync(join(shots, `${name}.png`), Buffer.from(await ask("GET", `${here}/screenshot`), "base64"));
-    // Closed like a person does it. Ending the driver's session alone sometimes left the window open.
-    system.close();
+    // Ending the driver's session alone sometimes left the window open.
+    run(system.program, "--quit");
     await until("the window to close", () => !system.hasWindow());
     await ask("DELETE", here).catch(() => {});
     return result;
@@ -266,14 +357,93 @@ const checks = {
     await until("the window in front", () => system.inFront(app));
     assert.equal(engines().length, 1);
     system.uncover();
-    system.close(app);
-    await app.ended;
+    await quit(app);
   },
-  "quitting leaves nothing behind": async () => {
+  "closing the window keeps it running, and it comes back at once": async () => {
     const app = await open();
+    system.close(app);
+    await until("the window to go", () => !system.hasWindow());
+    await sleep(1000);
+    assert.equal(engines().length, 1, "it ended");
+    const started = Date.now();
+    spawn(system.program, [], { env, stdio: "ignore" });
+    await until("the window again", () => system.hasWindow());
+    console.log(`     back after ${Date.now() - started} ms, with starting the program once more`);
+    await quit(app);
+  },
+  "closes for good when the person wants that": async () => {
+    const app = await open();
+    await api("/settings", { keep_running: false }, "PATCH");
     system.close(app);
     assert.equal(await app.ended, 0);
     await gone();
+  },
+  "comes back with the size it had": async () => {
+    const sizes = async () => {
+      const found = windows
+        ? powershell(`${WINDOWS}; [W.N]::Place("L-Ai")`)
+        : run("xdotool", "search", "--onlyvisible", "--name", "^L-Ai$", "getwindowgeometry", "--shell");
+      const [x, y, w, h] = ["X", "Y", "WIDTH", "HEIGHT"].map((one) =>
+        Number(found.match(new RegExp(`${one}=(-?\\d+)`))[1]),
+      );
+      return { x, y, w, h };
+    };
+    const first = await open();
+    if (windows) powershell(`${WINDOWS}; [W.N]::Move("L-Ai", 60, 40, 900, 620)`);
+    else {
+      const window = run("xdotool", "search", "--onlyvisible", "--name", "^L-Ai$");
+      run("xdotool", "windowmove", window, "60", "60", "windowsize", window, "900", "620");
+    }
+    await sleep(700);
+    const before = await sizes();
+    assert.ok(Math.abs(before.w - 900) < 30, JSON.stringify(before));
+    await quit(first);
+    const again = await open();
+    await sleep(700);
+    const after = await sizes();
+    for (const one of ["x", "y", "w", "h"])
+      assert.ok(
+        Math.abs(after[one] - before[one]) <= 2,
+        `${JSON.stringify(before)} ${JSON.stringify(after)}`,
+      );
+    await quit(again);
+  },
+  "starts with the computer when it should, without a window": async () => {
+    const app = await open();
+    await api("/settings", { start_with_system: true }, "PATCH");
+    const command = await until("the entry", () => system.starts());
+    assert.ok(command.includes(system.program) && command.endsWith("--hidden"), command);
+    await quit(app);
+    const hidden = spawn(system.program, ["--hidden"], { env, stdio: "ignore" });
+    hidden.ended = new Promise((done) => hidden.on("exit", (code) => done(code ?? "killed")));
+    await until("the engine", () => engines().length === 1);
+    await sleep(2500);
+    assert.equal(system.hasWindow(), false);
+    spawn(system.program, [], { env, stdio: "ignore" });
+    await until("the window", () => system.hasWindow());
+    await api("/settings", { start_with_system: false }, "PATCH");
+    await until("no entry", () => !system.starts());
+    await quit(hidden);
+  },
+  "the quick box comes over other windows within 200 ms": async () => {
+    const app = await open();
+    await api("/settings", { welcomed: true, keep_running: true }, "PATCH");
+    await until("the keys to work", async () => (await api("/state")).desktop.shortcut === "works");
+    system.cover(app);
+    await sleep(3000); // it gets ready in the background
+    const times = [];
+    for (let i = 0; i < 6; i++) {
+      times.push(await measured());
+      await sleep(400);
+      assert.equal(seen("L-Ai quick box"), true);
+      press("Escape");
+      await until("the box to hide", () => !seen("L-Ai quick box"));
+      await sleep(200);
+    }
+    console.log(`     after ${times.join(", ")} ms`);
+    assert.ok(Math.max(...times) <= 200, "too slow");
+    system.uncover();
+    await quit(app);
   },
   "killing it by force leaves nothing behind": async () => {
     const app = await open();
@@ -282,7 +452,7 @@ const checks = {
     await gone();
   },
   "a newer version replaces the engine of a running older one": async () => {
-    if (!second) return "skipped: only one version given";
+    if (!second || first.endsWith(".AppImage")) return "skipped: that is for installers";
     const before = await read("before-update");
     const app = await open();
     system.install(second);
@@ -293,12 +463,75 @@ const checks = {
       spawn(system.program, [], { env, stdio: "ignore" });
       await until("the newer engine", () => engines().length === 1 && engines()[0] !== old);
       await until("its window", () => system.hasWindow());
-      system.close();
+      run(system.program, "--quit");
     }
     await gone();
     const after = await read("after-update");
     assert.notEqual(before, after);
     console.log(`     ${before.match(VERSION)[0]} became ${after.match(VERSION)[0]}`);
+  },
+  "updates itself from a server, and only to what is signed": async () => {
+    const signature = second && existsSync(`${second}.sig`) && readFileSync(`${second}.sig`, "utf8").trim();
+    if (!signature) return "skipped: no signed newer version given";
+    if (second.endsWith(".deb")) return "skipped: the system replaces its packages itself";
+    if (windows) system.install(first); // the check before this one has put the newer one there
+    const newer = readFileSync(second);
+    const name = windows ? "windows-x86_64" : "linux-x86_64";
+    const broken = Buffer.from(newer);
+    broken[broken.length >> 1] ^= 1;
+    const offer = { version: "0.99.0", signature, content: newer };
+    const server = createServer((request, answer) => {
+      if (request.url !== "/latest.json") return answer.end(offer.content);
+      const url = `http://127.0.0.1:${server.address().port}/file`;
+      const platforms = { [name]: { signature: offer.signature, url } };
+      answer.end(JSON.stringify({ version: offer.version, notes: "- Calmer colours", platforms }));
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    env.L_AI_UPDATES = `http://127.0.0.1:${server.address().port}/latest.json`;
+    const place = join(tmpdir(), "L-Ai.AppImage");
+    if (!windows) {
+      copyFileSync(first, place); // it is about to be replaced
+      system.program = place;
+    }
+    let app = await open();
+    const version = async () => (await api("/state")).version;
+    const before = await version();
+    const { chat } = await api("/chats", {});
+    await api(`/chats/${chat.id}`, { title: "Kept" }, "PATCH");
+    const state = async () => (await api("/state")).desktop.update;
+    const arrived = (wanted) => until(wanted, async () => (await state()).state === wanted && state(), 90);
+    for (const [what, wrong] of [
+      ["one changed bit", { content: broken }],
+      ["a signature by somebody else", { signature: forged(signature) }],
+      ["an old version under a new name", { version: "1.5.0" }],
+    ]) {
+      const right = { ...offer };
+      Object.assign(offer, wrong);
+      await api("/desktop", { do: "look" });
+      assert.equal((await arrived("found")).version, offer.version);
+      await api("/desktop", { do: "install" });
+      assert.equal((await arrived("failed")).why, "not_signed", what);
+      assert.equal(await version(), before);
+      Object.assign(offer, right);
+    }
+    await api("/desktop", { do: "look" });
+    assert.equal((await arrived("found")).notes, "- Calmer colours");
+    const old = engines()[0];
+    await api("/desktop", { do: "install" });
+    await app.ended;
+    await until("the newer engine", () => engines().length === 1 && engines()[0] !== old, 60);
+    await until("its window", () => system.hasWindow(), 30);
+    assert.equal(await until("its version", version), "0.99.0");
+    assert.notEqual(before, "0.99.0");
+    const { chats } = await api("/state");
+    assert.ok(
+      chats.some((one) => one.title === "Kept"),
+      "a chat is gone",
+    );
+    console.log(`     ${before} became 0.99.0 by itself`);
+    server.close();
+    app = undefined;
+    await quit();
   },
   "uninstalls and keeps the person's data": async () => {
     if (first.endsWith(".AppImage")) return "skipped: an AppImage is one file";

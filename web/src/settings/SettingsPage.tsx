@@ -6,10 +6,10 @@ import { useKnown } from "../state/store";
 import { type Mode, STYLES, type Style } from "../state/types";
 import { Schedules } from "../today/ScheduleList";
 import { t, type Word } from "../words";
+import { About, OnThisDesktop } from "./Desktop";
 import { Models } from "./Models";
 
 export function SettingsPage({ part }: { part: string | undefined }) {
-  const version = useKnown((known) => known.version);
   const page = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (part) page.current?.querySelector(`#${CSS.escape(part)}`)?.scrollIntoView();
@@ -26,6 +26,7 @@ export function SettingsPage({ part }: { part: string | undefined }) {
         <Models />
         <ConnectorList />
         <Schedules />
+        <OnThisDesktop />
         <section>
           <h2>{t("settings.keys")}</h2>
           <dl className="keys">
@@ -36,10 +37,7 @@ export function SettingsPage({ part }: { part: string | undefined }) {
             <Keys name={t("box.stop")} keys={["Esc"]} />
           </dl>
         </section>
-        <section>
-          <h2>{t("settings.about")}</h2>
-          <p className="soft">{t("settings.version", { version })}</p>
-        </section>
+        <About />
       </div>
     </div>
   );

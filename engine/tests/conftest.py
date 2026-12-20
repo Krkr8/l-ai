@@ -129,6 +129,7 @@ class World:
     connector_home: str
     opened: list[str]  # addresses that were shown in the person's browser
     noticed: list[tuple[str, str, str]]  # what was shown on the desktop
+    shell: list[dict[str, Any]]  # what the desktop app was told
     keys: int = 0
     pages: list[Page] = field(default_factory=list)
 
@@ -202,6 +203,7 @@ async def world(folder: Path, before: World | None = None) -> AsyncIterator[Worl
     connector_socket = listen(int(before.connector_home.rsplit(":")[-1]) if before else 0)
     opened: list[str] = []
     noticed: list[tuple[str, str, str]] = []
+    shell: list[dict[str, Any]] = []
     engine = Engine(
         data,
         {
@@ -213,6 +215,7 @@ async def world(folder: Path, before: World | None = None) -> AsyncIterator[Worl
         },
         opened.append,
         lambda title, text, chat: noticed.append((title, text, chat)),
+        lambda **said: shell.append(said),
     )
     sock = listen(0)
     port = sock.getsockname()[1]
@@ -226,7 +229,7 @@ async def world(folder: Path, before: World | None = None) -> AsyncIterator[Worl
     ):
         engine.store.set("sources", sources(fake_address))
         engine.store.set("model", "fake-openai/echo")
-        here = World(engine, http, fake, connectors, connector_home, opened, noticed)
+        here = World(engine, http, fake, connectors, connector_home, opened, noticed, shell)
         try:
             yield here
         finally:
