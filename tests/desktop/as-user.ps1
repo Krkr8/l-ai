@@ -50,7 +50,8 @@ while (-not (Test-Path $done) -and (Get-Date) -lt $end) {
   if (Test-Path $ask) {
     $work = Join-Path $hands "now.ps1"
     Move-Item -Force $ask $work
-    powershell -NoProfile -ExecutionPolicy Bypass -File $work | Set-Content (Join-Path $hands "said.part")
+    $said = powershell -NoProfile -ExecutionPolicy Bypass -File $work
+    Set-Content (Join-Path $hands "said.part") "$said"
     Move-Item -Force (Join-Path $hands "said.part") (Join-Path $hands "said")
   }
   Start-Sleep -Milliseconds 50
