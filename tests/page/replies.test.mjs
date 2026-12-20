@@ -118,6 +118,54 @@ describe("live replies", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await w.page.screenshot({ path: `${shots}/m1-summed-up.png` });
   });
 
+  it("what is typed while a message is on its way stays", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    const box = page.getByLabel("Message", { exact: true });
+    let go = () => {};
+    const slow = async (route) => {
+      if (route.request().method() === "POST") await new Promise((done) => (go = done));
+      await route.continue();
+    };
+    await page.route(/\/api\/chats/, slow);
+    for (const [text, next] of [
+      ["First", "Typed while the chat is made"],
+      ["Second", "Typed while it is sent"],
+    ]) {
+      await box.fill(text);
+      await page.keyboard.press("Enter");
+      await page.keyboard.type(next);
+      go();
+      await page.getByText(`You said: ${text}`).waitFor();
+      assert.equal(await box.inputValue(), next);
+    }
+    await page.unroute(/\/api\/chats/, slow);
+    await page.route(/\/api\/chats/, (route) => route.abort());
+    await box.fill("Third");
+    await page.keyboard.press("Enter");
+    await page.getByText("L-Ai isn't answering right now").waitFor();
+    assert.equal(await box.inputValue(), "Third", "nothing is lost when sending fails");
+  });
+
+  it("are complete when the engine's answer is slower than the reply", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    const slow = async (route) => {
+      const response = await route.fetch();
+      await new Promise((done) => setTimeout(done, 900));
+      await route.fulfill({ response });
+    };
+    await page.route(/\/api\/chats/, slow);
+    await w.say("Hello");
+    await page.getByText("You said: Hello").waitFor();
+    await w.finished();
+    await page.getByRole("button", { name: "Send", exact: true }).waitFor();
+    assert.equal(await page.locator(".side .chat [role=img], .side .chat .pulse").count(), 0);
+    await w.say("Again");
+    await page.getByText("You said: Again").waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+
   it("say what went wrong", async (t) => {
     const said = {
       "wrong-key": /didn't accept the key/,

@@ -104,6 +104,9 @@ def last_words(messages: list[dict[str, Any]]) -> str:
     return ""
 
 
+FAILING = ("wrong-key", "no-credit", "rate-limit", "overloaded", "cut-off")
+
+
 def script(model: str, body: dict[str, Any]) -> Script:
     messages = body["messages"]
     asked = last_words(messages)
@@ -113,6 +116,8 @@ def script(model: str, body: dict[str, Any]) -> Script:
         for message in messages
     )  # fmt: skip
     everything = json.dumps(body, ensure_ascii=False)
+    if model == "echo" and asked.split("\n")[-1] in FAILING:
+        model = asked.split("\n")[-1]
     match model:
         case "echo":
             return Script(f"You said: {asked}")

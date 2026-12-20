@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { until, world } from "./world.mjs";
+import { shots, until, world } from "./world.mjs";
 
 const settings = (w) => w.page.evaluate(async () => (await (await fetch("/api/state")).json()).settings);
 const picker = (w) => w.page.getByRole("button", { name: /^Model: / });
@@ -104,6 +104,67 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.ok(!(await page.content()).includes('"good"'));
     assert.deepEqual(w.problems, []);
   });
+
+  for (const [name, needsKey] of [
+    ["OpenAI", true],
+    ["Anthropic", true],
+    ["Google", true],
+    ["OpenRouter", true],
+    ["DeepSeek", true],
+    ["LM Studio", false],
+    ["Ollama", false],
+  ])
+    it(`${name}: answers, and every error says what to do`, { timeout: 60_000 }, async (t) => {
+      const w = await world(t, { model: "slow", settings: { cloud_known: true } });
+      const { page } = w;
+      const dialog = page.getByRole("dialog");
+      const refused = (words) => dialog.getByRole("alert").filter({ hasText: words }).waitFor();
+      await add(w, name);
+      if (needsKey) {
+        const connect = async (key) => {
+          await dialog.getByLabel("Key").fill(key);
+          await dialog.getByRole("button", { name: "Connect" }).click();
+        };
+        await connect("wrong");
+        await refused(`${name} didn't accept this key`);
+        await connect("empty");
+        await refused("there is no credit on this account");
+        await connect("good");
+      }
+      if (name === "OpenRouter") {
+        await dialog.getByRole("checkbox").first().check();
+        await dialog.getByRole("button", { name: "Show 1 model" }).click();
+      }
+      await closed(w);
+      await page.evaluate(() => (location.hash = "#/"));
+      await picker(w).click();
+      await page.getByLabel("Search models").fill(`${name === "Anthropic" ? "claude" : ""} echo`);
+      await page.getByRole("option").filter({ hasText: /echo/i }).last().click();
+      for (const [text, words] of [
+        ["hello", /You said: hello/],
+        ["wrong-key", /didn't accept the key.*Models and keys/s],
+        ...(needsKey ? [["no-credit", /no credit left/]] : []),
+        ["rate-limit", /Too many requests for now/],
+        ["overloaded", /overloaded right now/],
+        ["cut-off", /connection broke/],
+      ]) {
+        await w.say(text);
+        await w
+          .reply()
+          .getByText(words)
+          .or(w.reply().filter({ hasText: words }))
+          .first()
+          .waitFor();
+        await w.finished();
+        if (needsKey) await page.getByText(`This chat is sent to ${name}`).waitFor();
+      }
+      await w.endModels();
+      await w.say("hello again");
+      const gone = needsKey ? /can't be reached. Check the internet/ : /Check that it is running/;
+      await w.reply().filter({ hasText: gone }).waitFor();
+      await page.screenshot({ path: `${shots}/gone-${name}.png` });
+      assert.deepEqual(w.problems, []);
+    });
 
   it("from a long list only the wanted ones are shown", async (t) => {
     const w = await world(t, { model: "echo" });

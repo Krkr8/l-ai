@@ -42,7 +42,10 @@ let known: Known = {
   talks: {},
 };
 const listeners = new Set<() => void>();
-const loading = new Map<string, { waiting: { number: number; event: Event }[]; done: Promise<void> }>();
+const loading = new Map<string, Promise<void>>();
+/** What happened lately. A snapshot can arrive later than events that are newer than it. */
+let recent: { number: number; event: Event }[] = [];
+const RECENT = 4000;
 let used: string[] = [];
 let stream: EventSource | undefined;
 let last = "";
@@ -72,6 +75,7 @@ export async function start(): Promise<void> {
   try {
     const { now, ...state } = await ask<State>("GET", "/state");
     last = now;
+    recent = [];
     set({ ...state, loaded: true, connected: true, talks: {} });
     const open = used[0];
     used = [];
@@ -110,6 +114,8 @@ export function wake() {
 }
 
 function take(number: number, event: Event) {
+  recent.push({ number, event });
+  if (recent.length > 2 * RECENT) recent = recent.slice(-RECENT);
   switch (event.kind) {
     case "settings":
       return set({ settings: event.settings });
@@ -128,7 +134,6 @@ function take(number: number, event: Event) {
     case "anew":
       return;
   }
-  loading.get(event.chat)?.waiting.push({ number, event });
   const talk = known.talks[event.chat];
   if (!talk || number <= talk.since) return;
   const messages = apply(talk.messages, event);
@@ -194,34 +199,36 @@ export function load(chat: string): Promise<void> {
   used = [chat, ...used.filter((one) => one !== chat)];
   if (known.talks[chat]) return Promise.resolve();
   const already = loading.get(chat);
-  if (already) return already.done;
-  const waiting: { number: number; event: Event }[] = [];
+  if (already) return already;
   const done = (async () => {
     try {
-      const opened = await ask<Opened>("GET", `/chats/${chat}`);
-      keep(opened, waiting);
+      keep(await ask<Opened>("GET", `/chats/${chat}`));
     } finally {
       loading.delete(chat);
     }
   })();
-  loading.set(chat, { waiting, done });
+  loading.set(chat, done);
   return done;
 }
 
 /** Puts a snapshot in place, and what happened since on top of it. */
-export function keep(opened: Opened, waiting: { number: number; event: Event }[] = []) {
-  const since = numberOf(opened.now);
-  let messages = opened.messages;
-  let newest = since;
-  for (const { number, event } of waiting)
-    if (number > since) {
+export function keep(opened: Opened) {
+  const { id } = opened.chat;
+  let { chat, messages } = opened;
+  let since = numberOf(opened.now);
+  for (const { number, event } of recent) {
+    if (number <= since) continue;
+    if (event.kind === "chat_gone" && event.chat === id) return;
+    if (event.kind === "chat" && event.chat.id === id) chat = event.chat;
+    if ("chat" in event && event.chat === id) {
       messages = apply(messages, event);
-      newest = number;
+      since = number;
     }
-  const talks = { ...known.talks, [opened.chat.id]: { messages, since: newest } };
+  }
+  const talks = { ...known.talks, [id]: { messages, since } };
   for (const old of used.slice(KEPT)) delete talks[old];
   used = used.slice(0, KEPT);
-  set({ talks, chats: withChat(known.chats, opened.chat) });
+  set({ talks, chats: withChat(known.chats, chat) });
 }
 
 export { Problem };

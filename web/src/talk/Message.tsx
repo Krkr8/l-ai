@@ -135,7 +135,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
         <Versions message={message} free={free} />
         <div className="extra">
           {text && <CopyButton text={text} label={t("message.copy")} />}
-          {free && <Retry message={message} />}
+          {free && message.state !== "failed" && <Retry message={message} />}
         </div>
       </div>
     </article>
@@ -182,7 +182,12 @@ function Pen({ on, children }: { on: boolean; children: ReactNode }) {
   );
 }
 
+function useSource(message: Message) {
+  return useKnown((known) => known.sources.find((one) => message.model?.startsWith(`${one.id}/`)));
+}
+
 function Ending({ message, free }: { message: Message; free: boolean }) {
+  const source = useSource(message);
   if (message.state === "stopped") return <p className="aside">{t("message.stopped")}</p>;
   if (message.state === "interrupted") return <p className="aside">{t("message.interrupted")}</p>;
   if (message.state !== "failed" || !message.problem) return null;
@@ -194,9 +199,13 @@ function Ending({ message, free }: { message: Message; free: boolean }) {
         <p>
           {kind === "too_fast" && wait
             ? t("problem.too_fast_wait", { seconds: Math.ceil(wait) })
-            : problem(kind)}
+            : kind === "unreachable" && source?.models.every((one) => one.away)
+              ? t("add.no_internet", { name: source.name })
+              : problem(kind)}
         </p>
-        {detail && <p className="detail">{t("problem.detail", { detail })}</p>}
+        {detail && kind !== "unreachable" && kind !== "silent" && (
+          <p className="detail">{t("problem.detail", { detail })}</p>
+        )}
         <div className="buttons">
           {free && <Again message={message} />}
           <Way message={message} />
@@ -223,7 +232,7 @@ function Again({ message }: { message: Message }) {
 /** Where the person can do something about it. */
 function Way({ message }: { message: Message }) {
   const kind = message.problem?.kind ?? "";
-  const source = useKnown((known) => known.sources.find((one) => message.model?.startsWith(`${one.id}/`)));
+  const source = useSource(message);
   const place = useKnown((known) => known.places.find((one) => one.kind === source?.kind));
   if (kind === "no_credit" && place?.billing)
     return (

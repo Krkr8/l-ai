@@ -104,7 +104,14 @@ export async function startModels() {
       () => false,
     );
   await until(answers, "the fake models");
-  return { address, end: () => fake.kill() };
+  const gone = new Promise((done) => fake.once("exit", done));
+  return {
+    address,
+    end: () => {
+      fake.kill("SIGKILL");
+      return gone;
+    },
+  };
 }
 
 /**
@@ -155,6 +162,7 @@ export async function world(test, plan = {}) {
     context,
     page,
     problems,
+    endModels: fake.end,
     log: async () => (await fetch(`${models}/log`)).json(),
     open: async (path = "") => {
       const other = watch(await context.newPage());

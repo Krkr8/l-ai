@@ -33,6 +33,10 @@ export function Box({
   // The same text gets the same key again, so trying twice never sends twice.
   const key = useRef({ text: "", key: "" });
 
+  const at = useRef(place);
+  useEffect(() => {
+    at.current = place;
+  }, [place]);
   const [shownFor, setShownFor] = useState(place);
   if (shownFor !== place) {
     setShownFor(place);
@@ -70,19 +74,27 @@ export function Box({
     if (writing) return setTrouble(t("box.wait"));
     if (key.current.text !== message) key.current = { text: message, key: randomKey() };
     setSending(true);
+    change(""); // at once: what is written from now on belongs to the next message
     try {
       const to = chat ?? (await actions.startChat(message, key.current.key));
       if (chat) await actions.send(chat, message, key.current.key);
       key.current = { text: "", key: "" };
-      drafts.delete(place);
-      setText("");
-      setTrouble("");
+      const since = drafts.get(place);
+      if (!chat && since) {
+        drafts.set(to, since); // it goes along into the new chat
+        drafts.delete(place);
+      }
       sent(to);
       // Sending it means having read what is said above.
       if (choice?.model.away && !get().settings.cloud_known)
         void attempt(actions.changeSettings({ cloud_known: true }));
     } catch (error) {
-      setTrouble(problem(error instanceof Problem ? error.code : "unknown"));
+      const since = drafts.get(place);
+      drafts.set(place, since ? `${message}\n${since}` : message);
+      if (at.current === place) {
+        setText(drafts.get(place) ?? "");
+        setTrouble(problem(error instanceof Problem ? error.code : "unknown"));
+      }
     }
     setSending(false);
   };
