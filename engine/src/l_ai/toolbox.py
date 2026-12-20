@@ -230,6 +230,8 @@ def checked(values: dict[str, Any], schema: dict[str, Any]) -> tuple[dict[str, A
         values[name] = _fitting(values[name], about)
         if name not in required and values[name] in (None, "") and not _takes_nothing(about):
             del values[name]  # small models write down everything they were offered
+    order = list(properties)  # as the connector lists them: the title before the date
+    values = dict(sorted(values.items(), key=lambda one: order.index(one[0]) if one[0] in order else len(order)))
     if len(json.dumps(values)) > 200_000:
         return values, "The values are too long."
     known = {name: one for name, one in schema.items() if name != "$schema"}
@@ -245,6 +247,24 @@ def checked(values: dict[str, Any], schema: dict[str, Any]) -> tuple[dict[str, A
         return values, None
     place = ".".join(str(one) for one in error.absolute_path)
     return values, f"{place + ': ' if place else ''}{error.message[:300]}"
+
+
+def found_nothing(text: str) -> bool:
+    """Whether a result is empty: no text, or JSON in which every list is empty."""
+    if not text.strip():
+        return True
+    try:
+        said = json.loads(text)
+    except ValueError:
+        return False
+    lists = (
+        [said]
+        if isinstance(said, list)
+        else [one for one in said.values() if isinstance(one, list)]
+        if isinstance(said, dict)
+        else []
+    )
+    return bool(lists) and not any(lists)
 
 
 def _calm(schema: Any) -> Any:

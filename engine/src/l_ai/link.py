@@ -80,10 +80,19 @@ class _Wire:
     """Follows the one request that matters, to know afterwards whether the server can have acted on it."""
 
     attempts: list[int | None] = field(default_factory=list)  # HTTP status of each, None without an answer
+    under_way: bool = False  # whether the first letter of the newest attempt left this computer
 
     async def asked(self, request: httpx2.Request) -> None:
-        if _is_call(request):
-            self.attempts.append(None)
+        if not _is_call(request):
+            return
+        self.attempts.append(None)
+        self.under_way = False
+
+        async def watch(event: str, _: Any) -> None:
+            if "send_request_headers" in event:
+                self.under_way = True
+
+        request.extensions = {**request.extensions, "trace": watch}
 
     async def answered(self, response: httpx2.Response) -> None:
         if "content-encoding" in response.headers and response.headers["content-encoding"] != "identity":
@@ -92,14 +101,14 @@ class _Wire:
             self.attempts[-1] = response.status_code
         response.stream = _Limited(response.stream)
 
-    def nothing_happened(self, error: BaseException) -> Literal["not_sent", "refused"] | None:
+    def nothing_happened(self) -> Literal["not_sent", "refused"] | None:
         """None when it can't be told."""
         if not self.attempts:
             return "not_sent"
         turned_down = [status is not None and 400 <= status < 500 and status != 408 for status in self.attempts]
         if all(turned_down):
             return "refused"
-        if all(turned_down[:-1]) and _is_before_sending(error):
+        if all(turned_down[:-1]) and not self.under_way:
             return "not_sent"
         return None
 
@@ -124,10 +133,6 @@ def _is_call(request: httpx2.Request) -> bool:
     return request.method == "POST" and request.headers.get("mcp-method", "tools/call") == "tools/call" and (
         b'"tools/call"' in request.content
     )  # fmt: skip
-
-
-def _is_before_sending(error: BaseException) -> bool:
-    return any(isinstance(one, httpx2.ConnectError | httpx2.ConnectTimeout | httpx2.PoolTimeout) for one in _all(error))
 
 
 def _all(error: BaseException | None) -> list[BaseException]:
@@ -250,9 +255,11 @@ async def call(
             return answer
         problem = _problem(error)
         told = next((one for one in _all(error) if isinstance(one, MCPError)), None)
-        state = wire.nothing_happened(error)
+        state = wire.nothing_happened()
         if state is None and told and told.code in (INVALID_PARAMS, METHOD_NOT_FOUND) and wire.attempts[-1] == 200:
             state = "refused"  # it said so itself
+        if state == "not_sent" and problem.code == "slow":
+            problem = LinkProblem("unreachable", "ConnectTimeout")
         return Outcome(state or "unsure", told.message[:2000] if told and state == "refused" else "", problem)
 
 

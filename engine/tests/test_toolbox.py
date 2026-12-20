@@ -7,6 +7,7 @@ import pytest
 
 from connector_server import MANY, TASKS
 from l_ai import dates, toolbox
+from l_ai.dealing import claims_a_change
 from l_ai.origins import Origins, asks_for_search
 from l_ai.toolbox import Usable
 
@@ -134,6 +135,14 @@ def test_the_model_reads_the_day_with_its_name() -> None:
     assert dates.note("Move it", datetime(2026, 3, 18, 9)) == ""
 
 
+def test_results_come_with_their_weekdays() -> None:
+    text = '[{"due": "2026-03-19"}, {"due": "2026-03-20T10:00"}, {"due": "2026-02-31"}, {"due": "2026-03-19"}]'
+    assert dates.weekdays(text, date(2026, 3, 19)) == (
+        "[Worked out by the app: 2026-03-19 is today, Thursday; 2026-03-20 is tomorrow, Friday]"
+    )
+    assert dates.weekdays("nothing here", date(2026, 3, 19)) == ""
+
+
 def test_where_words_come_from() -> None:
     origins = Origins()
     origins.person = ["Find a place to eat in Graz"]
@@ -156,3 +165,32 @@ def test_asking_for_a_search(text: str) -> None:
 @pytest.mark.parametrize("text", ["I like roses", "What is a rose?", "Was ist eine Rose?", "ما هي الوردة؟"])
 def test_not_asking_for_a_search(text: str) -> None:
     assert not asks_for_search(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "claims"),
+    [
+        ("I've added it to your list.", True),
+        ("I’ve marked the task as done!", True),
+        ("The task has been created for tomorrow.", True),
+        ("Ich habe die Aufgabe abgehakt.", True),
+        ("Die Aufgabe wurde für morgen angelegt.", True),
+        ("تمت إضافة المهمة إلى قائمتك.", True),
+        ("لقد أضفت المهمة.", True),
+        ("You have two tasks due today.", False),
+        ("The plumber task is set for Tuesday.", False),
+        ("Nothing was added, because you said no.", False),
+        ("Du hast heute eine Aufgabe.", False),
+        ("لديك مهمتان اليوم.", False),
+        ("I've added some salt to the recipe. " + "Stir it well and wait. " * 20, False),
+    ],
+)
+def test_who_says_that_something_was_done(text: str, claims: bool) -> None:
+    assert claims_a_change(text) == claims
+
+
+def test_an_empty_result() -> None:
+    for text in ("", "[]", '{"tasks": []}', '{"tasks": [], "more": false}'):
+        assert toolbox.found_nothing(text), text
+    for text in ("Nothing", "{}", '{"tasks": [{"id": 1}]}', "0"):
+        assert not toolbox.found_nothing(text), text

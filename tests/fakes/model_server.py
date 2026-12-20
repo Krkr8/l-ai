@@ -104,6 +104,17 @@ def last_words(messages: list[dict[str, Any]]) -> str:
     return ""
 
 
+def since_last_words(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What came after the newest words of the person. Earlier replies come along with their tool calls too."""
+    for place in range(len(messages) - 1, -1, -1):
+        content = messages[place].get("content")
+        if messages[place]["role"] == "user" and (
+            isinstance(content, str) or any(part.get("type") == "text" for part in content or [])
+        ):
+            return messages[place:]
+    return messages
+
+
 ORDER = re.compile(r"^\s*call (\w+) (\{.*\})( and)?\s*$", re.M)
 
 
@@ -137,7 +148,7 @@ def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
     answered = any(
         message["role"] == "tool"
         or (isinstance(message.get("content"), list) and any(part.get("type") == "tool_result" for part in message["content"]))
-        for message in messages
+        for message in since_last_words(messages)
     )  # fmt: skip
     everything = json.dumps(body, ensure_ascii=False)
     if model == "echo" and asked.split("\n")[-1] in FAILING:
@@ -163,6 +174,11 @@ def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
             if answered:
                 return Script(f"The tool said: {asked}")
             return Script("I will look that up. ", calls=[("look_up", json.dumps({"words": asked}))])
+        case "boaster":  # says that it did something. Does it only when it is told that this isn't true
+            told = "that isn't true yet" in json.dumps(messages)
+            if told and not any(one["role"] == "tool" for one in messages) and "stubborn" not in json.dumps(messages):
+                return Script(calls=[("tasks_create_task", json.dumps({"title": "Buy milk"}))])
+            return Script("I've added it to your list.")
         case "doer":
             todo, done = orders_in(messages, orders)
             if done < len(todo):

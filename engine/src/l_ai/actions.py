@@ -53,13 +53,13 @@ class Actions:
         """Writes down what is about to happen, or to be asked, and shows it."""
         id, now, text = new_id(), time.time(), _json(values)
         if usable.changes:
-            before = self.store.one(
-                "SELECT max(finished_at) AS at FROM actions WHERE connector = ? AND tool = ? AND input = ? "
-                "AND state IN ('done', 'unsure') AND finished_at > ?",
-                usable.connector, usable.name, text, now - AGAIN,
+            earlier = self.store.all(
+                "SELECT input, finished_at FROM actions WHERE connector = ? AND tool = ? "
+                "AND state IN ('done', 'unsure') AND finished_at > ? ORDER BY finished_at DESC",
+                usable.connector, usable.name, now - AGAIN,
             )  # fmt: skip
-            if before and before["at"]:
-                more["again"] = before["at"]
+            if same := next((row for row in earlier if json.loads(row["input"]) == values), None):
+                more["again"] = same["finished_at"]
         data = {
             "action": id, "connector": usable.connector, "where": usable.connector_name, "tool": usable.name,
             "title": usable.title, "changes": usable.changes, "input": values, "state": state, **more,
@@ -163,7 +163,7 @@ class Actions:
 
 
 def _json(values: Any) -> str:
-    return json.dumps(values, ensure_ascii=False, sort_keys=True)
+    return json.dumps(values, ensure_ascii=False)
 
 
 def meant(values: dict[str, Any], results: Iterable[str]) -> dict[str, str]:

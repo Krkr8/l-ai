@@ -15,7 +15,7 @@ from .actions import Actions
 from .chats import Chats, NotFound
 from .connectors import Connectors
 from .context import Memory, Said, shorten, tokens, weight, with_summary
-from .dealing import RESULTS, TOOLS, Dealing, Turns
+from .dealing import NOT_DONE, RESULTS, TOOLS, Dealing, Turns
 from .files import Files
 from .mainfile import MainFile
 from .material import choose
@@ -47,7 +47,7 @@ SUGGEST = Tool(
     "Offers the person one line for their main file, which every chat gets to read. Use it only when the person asks "
     "you to remember something, or says something lasting about themselves that other chats should know. They see "
     "the exact line and decide. This call saves nothing. There is no other way for you to remember something for "
-    "later chats, so never promise it without this call.",
+    "later chats, so never promise it without this call. It is not for tasks, reminders or appointments.",
     {
         "type": "object",
         "properties": {
@@ -121,11 +121,13 @@ class Writer:
         text, self.waiting = self.waiting, ""
         self.chats.write(self.chat, self.message, self.part, text)
 
-    def end(self) -> None:
+    def end(self) -> int:
+        """Gives the part that was written last, or 0."""
         self.flush()
+        part, self.part = self.part, 0
         self.waiting = ""
         self.kind = ""
-        self.part = 0
+        return part
 
 
 class Replies:
@@ -476,6 +478,7 @@ class Replies:
         think = away if row["think"] is None else bool(row["think"])
         dealing = self._dealing(chat, message, away)
         smaller_once = False
+        nudge: tuple[Turn, ...] = ()
         prepared = 0
         for round in range(len([one for one in self.turns.of(message) if one.turn.calls]), MOST_ROUNDS + 1):
             limit = min(model.limit, self.limits.get(model.name, model.limit))
@@ -499,16 +502,18 @@ class Replies:
                 if not dealing.offer.by_name and any("<result " in one.turn.text for one in said):
                     system += f"\n\n{RESULTS}"
                 self._note(chat, message, notes)
-            tools = (SUGGEST, *dealing.tools()) if knows_tools else ()
+            tools = (*dealing.tools(), SUGGEST) if knows_tools else ()
             extra = dealing.so_far(limit)
 
-            fixed = tokens(system) + sum(weight(turn) + 20 for turn in extra)
+            fixed = tokens(system) + sum(weight(turn) + 20 for turn in (*extra, *nudge))
             fixed += sum(tokens(tool.description) + tokens(json.dumps(tool.inputs)) + 20 for tool in tools)
             fitted = await self.memory.fit(sized, said, fixed, writing, lambda: step("summing_up"), away)
             if fitted.summed_up:
                 self._end_step(chat, message)
             whole = with_summary(system, fitted.summary)
-            request = Request(whole, (*fitted.turns, *extra), tools, most=writing, think=think)
+            request = Request(
+                whole, (*fitted.turns, *extra, *nudge), tools, writing, think, careful=bool(dealing.offer.by_name)
+            )
             text, calls, ended = "", [], None
             try:
                 async for piece in model.answer(request):
@@ -534,10 +539,18 @@ class Replies:
                     prepared = 0
                     continue
                 raise
-            writer.end()
+            written = writer.end()
             assert ended is not None
             if ended.why == "length":
                 self.chats.new_part(chat, message, "note", data={"what": "too_long_to_finish"})
+            if not calls and dealing.only_says_so(text):
+                if not nudge:
+                    # What isn't true doesn't stay. The model gets one more chance to really do it.
+                    nudge = (Turn("assistant", text), Turn("person", NOT_DONE))
+                    if written:
+                        self.chats.drop_part(message, written)
+                    continue
+                self.chats.new_part(chat, message, "note", data={"what": "nothing_changed"})
             if not calls:
                 if not text.strip() and not any(turn.role == "tool" for turn in extra):
                     raise ModelProblem("broken", "The answer was empty.")
@@ -546,17 +559,25 @@ class Replies:
                 return False
             if round == MOST_ROUNDS:
                 break
-            if await dealing.deal(text, calls, ended.replay, lambda values: self._suggest(chat, message, values)):
+            if await dealing.deal(
+                text, calls, ended.replay, lambda values: self._suggest(chat, message, values, dealing)
+            ):
                 return True
         raise ModelProblem("broken", "The model kept asking for tools.")
 
-    def _suggest(self, chat: str, message: str, values: dict[str, Any]) -> tuple[str, bool]:
+    def _suggest(self, chat: str, message: str, values: dict[str, Any], dealing: Dealing) -> tuple[str, bool]:
         """Shows a card with the exact line. Only a click of the person puts it into the file."""
         line = only_visible(str(values.get("line") or ""))
         if not line or len(line) > LONGEST_SUGGESTION:
             return "The line must be one short sentence.", True
         if self.main.has(line):
             return "This is in the main file already.", False
+        if dealing.mistaken_for_a_change():
+            return (
+                f"Nothing was offered yet. The person also has {dealing.names}. If they want something done or marked "
+                "there, such as a task or a reminder, call the tools for that instead. Only if this is a lasting fact "
+                "about them, call this again."
+            ), True
         cards = [part for part in self.chats.message(message)["parts"] if part["kind"] == "suggestion"]
         if len(cards) >= MOST_SUGGESTIONS or any(part["text"] == line for part in cards):
             return "That was offered already. Go on without it.", True

@@ -60,7 +60,8 @@ class Connectors:
             row["connector"]: row
             for row in self.store.all(
                 "SELECT connector, count(*) AS tools, sum(changes) AS changes, "
-                "sum(confirmed IS NOT print) AS unseen FROM tools WHERE NOT gone GROUP BY connector"
+                "sum(confirmed IS NOT print) AS unseen, group_concat(name, ' ') AS names "
+                "FROM tools WHERE NOT gone GROUP BY connector"
             )
         }
         return [
@@ -204,6 +205,9 @@ class Connectors:
                     json.dumps(tool.claims), print, toolbox.seems_to_change(tool.name, tool.claims),
                 )  # fmt: skip
             self.store.run("DELETE FROM tools WHERE connector = ? AND gone AND confirmed IS NULL", id)
+            row = self.row(id)
+            if row["confirmed_at"] is None and _is_mail(row, " ".join(tool.name for tool in found.tools)):
+                self._set(id, local_only=1)  # the person can still say otherwise when they look at the tools
 
     def failed(self, id: str, problem: "LinkProblem", quiet: bool = False) -> None:
         log.info("connector %s: %s", id, problem.code)  # without its address or what it said
@@ -395,13 +399,19 @@ def _brief(row: sqlite3.Row, counts: sqlite3.Row | None) -> dict[str, Any]:
         "signed": "token" if row["token"] else "yes" if row["signed"] else "no",
         "own_id": bool(row["client_id"]),
         "server": server.get("title") or server.get("name") or "",
-        "mail": bool(toolbox.MAIL.search(f"{row['name']} {row['address']} {server.get('name', '')}")),
+        "mail": _is_mail(row, counts["names"] if counts else ""),
         "count": counts["tools"] if counts else 0,
         "changing": counts["changes"] if counts else 0,
         "unseen": unseen,
         "created": row["created_at"],
         "used": row["used_at"],
     }
+
+
+def _is_mail(row: sqlite3.Row, tools: str) -> bool:
+    """Whether a connector looks like one for mail."""
+    server = json.loads(row["server"]).get("name", "")
+    return bool(toolbox.MAIL.search(f"{row['name']} {row['address']} {server} {tools}"))
 
 
 def _tool(row: sqlite3.Row) -> dict[str, Any]:

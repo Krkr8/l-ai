@@ -89,6 +89,7 @@ class Request:
     tools: tuple[Tool, ...] = ()
     most: int = 8192  # tokens to write
     think: bool = True
+    careful: bool = False  # exact values matter more than lively words
 
 
 @dataclass(frozen=True)

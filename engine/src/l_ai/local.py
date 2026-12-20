@@ -95,6 +95,7 @@ class LocalServer:
             yield OpenAI(
                 f"http://127.0.0.1:{self.port}/v1", file.id, self.limit, self.key,
                 quick={"chat_template_kwargs": {"enable_thinking": False}},
+                careful={"temperature": 0.2},
             )  # fmt: skip
         except ModelProblem as problem:
             if self.paused:

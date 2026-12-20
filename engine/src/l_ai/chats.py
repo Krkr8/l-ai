@@ -258,6 +258,11 @@ class Chats:
         self.store.run("UPDATE parts SET data = ? WHERE id = ?", json.dumps(data), part)
         self.hub.tell("part", chat=chat, message=message, part=self._read_part(part))
 
+    def drop_part(self, message: str, part: int) -> None:
+        """Takes back something that turned out to be wrong while the reply is still being written."""
+        self.store.run("DELETE FROM parts WHERE id = ? AND message = ?", part, message)
+        self.tell_message(message)
+
     def begin_again(self, message: str) -> None:
         """A reply that waited, or broke off, goes on."""
         self.store.run(

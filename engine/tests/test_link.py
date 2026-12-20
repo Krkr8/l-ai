@@ -312,6 +312,20 @@ def test_what_can_not_be_added(alone: Alone) -> None:
     alone(check)
 
 
+def test_mail_begins_with_local_models_only(alone: Alone) -> None:
+    async def check(it: Here) -> None:
+        post = await it.add("notes", "My mail")
+        assert post["mail"] and post["local_only"]
+        it.agree(post["id"])
+        await it.connectors.change(post["id"], {"local_only": False})
+        await it.connectors.look(post["id"])
+        assert not it.connectors.get(post["id"])["local_only"]  # the person decided
+        other = await it.add("notes", "Notes")
+        assert not other["mail"] and not other["local_only"]
+
+    alone(check)
+
+
 def test_many_tools_and_lies(alone: Alone) -> None:
     async def check(it: Here) -> None:
         assert len((await it.add("many"))["tools"]) == 100

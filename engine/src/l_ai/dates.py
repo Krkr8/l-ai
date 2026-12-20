@@ -197,8 +197,8 @@ RULES: list[tuple[str, Make]] = [
      lambda m, today: _next(today, WEEKDAYS[m[1]])),
     # Arabic, also as it is spoken
     (rf"{B}(?:بعد|عقب)\s+(?:غد|غدا|بكره|بكرا|باجر|باچر){E}", _fixed(2)),
-    (rf"{B}[بل]?(?:غدا|غد|بكره|بكرا|باجر|باچر){E}", _fixed(1)),
-    (rf"{B}(?:اليوم|الليله|هاليوم|النهارده){E}", _fixed(0)),
+    (rf"{B}(?:[بل]?|لل)(?:غدا|غد|بكره|بكرا|باجر|باچر){E}", _fixed(1)),
+    (rf"{B}(?:اليوم|لليوم|الليله|هاليوم|النهارده){E}", _fixed(0)),
     (rf"{B}(?:اول|قبل)\s+(?:امس|امبارح|البارحه){E}", _fixed(-2)),
     (rf"{B}(?:امس|البارحه|امبارح){E}", _fixed(-1)),
     (rf"{B}(?:بعد|خلال)\s+يومين{E}", _fixed(2)),
@@ -277,6 +277,21 @@ def note(text: str, when: datetime) -> str:
     if SOON.search(_even(text[:20_000])[0]):
         parts.append(f"it was {when:%H:%M} when this was written")
     return f"[Worked out by the app: {'; '.join(parts)}]" if parts else ""
+
+
+def weekdays(text: str, today: date) -> str:
+    """The days of the week for the dates in a result. Models get them wrong when they have to count."""
+    found: dict[date, str] = {}
+    for match in ISO.finditer(text):
+        try:
+            day = date(int(match[1]), int(match[2]), int(match[3]))
+        except ValueError:
+            continue
+        near = {0: "today, ", 1: "tomorrow, ", -1: "yesterday, "}.get((day - today).days, "")
+        found.setdefault(day, f"{day} is {near}{DAYS[day.weekday()]}")
+        if len(found) == 14:
+            break
+    return f"[Worked out by the app: {'; '.join(found[day] for day in sorted(found))}]" if found else ""
 
 
 # --- dates in what a model wants to send

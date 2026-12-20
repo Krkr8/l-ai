@@ -31,8 +31,10 @@ class OpenAI:
         most_field: str = "max_tokens",
         extra: dict[str, Any] | None = None,
         quick: dict[str, Any] | None = None,
+        careful: dict[str, Any] | None = None,
     ) -> None:
-        """[extra] goes with every request, [quick] with those that should be answered without thinking."""
+        """[extra] goes with every request, [quick] with those that should be answered without thinking, and [careful]
+        with those in which exact values matter."""
         self.address = address
         self.name = name
         self.limit = limit
@@ -40,6 +42,7 @@ class OpenAI:
         self.most_field = most_field
         self.extra = extra or {}
         self.quick = quick or {}
+        self.careful = careful or {}
 
     async def answer(self, request: Request) -> AsyncGenerator[Piece]:
         body: dict[str, Any] = {
@@ -53,6 +56,7 @@ class OpenAI:
             self.most_field: request.most,
             **self.extra,
             **({} if request.think else self.quick),
+            **(self.careful if request.careful else {}),
         }
         if request.tools:
             body["tools"] = [
