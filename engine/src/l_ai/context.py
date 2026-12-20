@@ -115,8 +115,8 @@ class Memory:
         ids = list({one.id for one in chunk})
         marks = ", ".join("?" * len(ids))
         return sum(
-            len(self.store.all(f"SELECT 1 FROM {table} WHERE private AND message IN ({marks})", *ids))
-            for table in ("turns", "actions")
+            len(self.store.all(f"SELECT 1 FROM {table} WHERE private AND {column} IN ({marks})", *ids))
+            for table, column in (("turns", "message"), ("actions", "message"), ("messages", "id"))
         )
 
     def _known(self, said: list[Said], away: bool) -> tuple[str, list[Said], bool]:

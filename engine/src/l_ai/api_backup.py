@@ -1,0 +1,106 @@
+"""What the page can ask about backups, and about saving a chat as a file."""
+
+import asyncio
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+from . import places
+from .api import Refused, body, route, words
+from .backup import TooNew
+from .backups import Backups, CantBackUp, _free
+from .chats import Chats
+from .export import file_name, markdown
+from .settings import Settings
+
+
+class BackupApi:
+    def __init__(self, backups: Backups, chats: Chats, settings: Settings) -> None:
+        self.backups = backups
+        self.chats = chats
+        self.settings = settings
+
+    def routes(self) -> list[Route]:
+        # Backups hold everything, and restoring adds connectors: only at the computer itself.
+        return [
+            route("/backup", self.make, "POST", here=True),
+            route("/backup/show", self.show, "POST", here=True),
+            route("/backup/look", self.look, "POST", here=True),
+            route("/backup/restore", self.restore, "POST", here=True),
+            route("/backup/forget", self.forget, "POST", here=True),
+            route("/chats/{chat}/markdown", self.download),
+            route("/chats/{chat}/markdown", self.save, "POST", here=True),
+        ]
+
+    async def make(self, _: Request) -> Response:
+        return await self._done(self.backups.make())
+
+    async def show(self, request: Request) -> Response:
+        path = words(await body(request), "path", 4000)
+
+        async def show() -> dict[str, Any]:
+            await asyncio.to_thread(self.backups.show, path)
+            return {}
+
+        return await self._done(show())
+
+    async def look(self, request: Request) -> Response:
+        """The file itself is the body."""
+        return await self._done(self.backups.take(request.stream()))
+
+    async def restore(self, request: Request) -> Response:
+        values = await body(request)
+        main = values.get("main")
+        if main not in ("take", "keep", None):
+            raise Refused("not_understood")
+        take = None if main is None else main == "take"
+        return await self._done(self.backups.restore(words(values, "token", 100), take))
+
+    async def forget(self, request: Request) -> Response:
+        token = words(await body(request), "token", 100)
+        await asyncio.to_thread(self.backups.forget, token)
+        return JSONResponse({})
+
+    async def _done(self, work: Any) -> Response:
+        try:
+            return JSONResponse(await work)
+        except CantBackUp as error:
+            status = 404 if error.code == "gone" else 409 if error.code == "backup_busy" else 400
+            raise Refused(error.code, status, {"detail": error.detail} if error.detail else None) from error
+        except TooNew as error:
+            raise Refused("backup_too_new") from error
+
+    # --- one chat as a file
+
+    def _markdown(self, chat: str) -> tuple[str, str]:
+        found = self.chats.open(chat)
+        text = markdown(found["chat"], found["messages"], self.settings["name"], self.settings.say)
+        return file_name(found["chat"]["title"], self.settings.say("export.untitled")), text
+
+    async def download(self, request: Request) -> Response:
+        """For a browser on another device: it keeps the file in its own way."""
+        name, text = self._markdown(request.path_params["chat"])
+        return Response(
+            text.encode(), media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "no-store"},
+        )  # fmt: skip
+
+    async def save(self, request: Request) -> Response:
+        """In the app the file goes where browsers put theirs."""
+        name, text = self._markdown(request.path_params["chat"])
+
+        def keep() -> dict[str, str]:
+            folder = places.downloads()
+            folder.mkdir(parents=True, exist_ok=True)
+            path = _free(folder, Path(name).stem, ".md")
+            path.write_text(text, "utf-8")
+            return {"path": str(path), "name": path.name}
+
+        try:
+            return JSONResponse(await asyncio.to_thread(keep))
+        except OSError as error:
+            raise Refused("cant_write", 500, {"detail": str(error)}) from error

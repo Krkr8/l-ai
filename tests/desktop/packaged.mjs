@@ -544,6 +544,41 @@ const checks = {
     app = undefined;
     await quit();
   },
+  "makes a backup, and restores one made on the other system": async () => {
+    const app = await open();
+    const here = windows ? "windows" : "linux";
+    const { chat } = await api("/chats", {});
+    await api(`/chats/${chat.id}`, { title: `Made on ${here}` }, "PATCH");
+    const made = await api("/backup", {});
+    assert.match(made.name, /^L-Ai backup .*\.zip$/);
+    copyFileSync(made.path, join(shots, `backup-${here}.zip`)); // to restore on the other system
+    const other = resolve("tests/fixtures", `backup-${windows ? "linux" : "windows"}.zip`);
+    let note = "";
+    if (existsSync(other)) {
+      const headers = {
+        Cookie: `l-ai-8750=${readFileSync(join(data, "session.key"), "utf8")}`,
+        Origin: "http://127.0.0.1:8750",
+      };
+      const looked = await fetch("http://127.0.0.1:8750/api/backup/look", {
+        method: "POST",
+        headers,
+        body: readFileSync(other),
+      });
+      assert.ok(looked.ok, `looking: ${looked.status} ${await looked.clone().text()}`);
+      const { token, counts } = await looked.json();
+      const done = await api("/backup/restore", { token, main: "keep" });
+      assert.equal(done.added.chats, counts.chats, JSON.stringify(done));
+      const { chats } = await api("/state");
+      const there = windows ? "linux" : "windows";
+      assert.ok(
+        chats.some((one) => one.title === `Made on ${there}`),
+        `the chat from ${there} is missing`,
+      );
+      note = `restored ${counts.chats} chats and ${counts.messages} messages from ${there}`;
+    } else note = "nothing from the other system to restore yet";
+    await quit(app);
+    return note;
+  },
   "uninstalls and keeps the person's data": async () => {
     if (first.endsWith(".AppImage")) return "skipped: an AppImage is one file";
     system.uninstall();

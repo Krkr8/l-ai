@@ -182,6 +182,11 @@ def test_some_things_only_work_at_the_computer_itself(live: Live, net: Net) -> N
             ("DELETE", "/model-files/x?file=delete", None),
             ("PATCH", "/settings", {"style": "onyx", "start_with_system": True}),
             ("PATCH", "/settings", {"models_folder": "/"}),
+            ("PATCH", "/settings", {"weekly_backups": True}),
+            ("POST", "/backup", {}),
+            ("POST", "/backup/look", {}),
+            ("POST", "/backup/restore", {"token": "x"}),
+            ("POST", "/backup/show", {"path": "/etc/passwd"}),
         ]:
             answer = await ask(here, f"{target}/api{path}", method, values)
             assert (answer.status_code, answer.json()) == (403, {"problem": "only_there"}), path

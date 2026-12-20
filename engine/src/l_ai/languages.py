@@ -70,6 +70,15 @@ TEXTS: dict[str, tuple[str, str]] = {
     "main.who": ("Who I am", "من أنا"),
     "main.like": ("What I like", "ما أحبه"),
     "main.doing": ("What I'm working on", "ما أعمل عليه"),
+    # A chat saved as a Markdown file.
+    "export.you": ("You", "أنت"),
+    "export.file": ("File: {name}", "ملف: {name}"),
+    "export.untitled": ("Chat", "محادثة"),
+    "export.made": ("Saved from L-Ai on {when}.", "حُفظت من L-Ai في {when}."),
+    "export.versions": (
+        "Only the versions that were shown are in here.",
+        "هنا النسخ المعروضة فقط.",
+    ),
 }
 
 

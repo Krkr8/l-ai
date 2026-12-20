@@ -477,7 +477,7 @@ class Replies:
             away = self.models.is_surely_away(one["model"])
             read = [(kept.connector, kept.private) for kept in self.turns.of(one["id"])]
             read += [(row["connector"], row["private"]) for row in self.actions.of(one["id"])]
-            if any(stays or connector in private for connector, stays in read):
+            if one["private"] or any(stays or connector in private for connector, stays in read):
                 found.add(one["id"])
                 here = True
                 clouds = clouds or away  # the person made it private only after that

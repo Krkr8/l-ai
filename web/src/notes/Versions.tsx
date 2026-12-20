@@ -33,7 +33,7 @@ function List({ choose }: { choose: (version: MainVersion) => void }) {
     void attempt(save().then(actions.mainVersions)).then((found) => found && setAll(found.versions));
   }, [base]);
   if (!all) return null;
-  const now = all.findIndex((one) => one.by !== "not_saved");
+  const now = all.findIndex((one) => one.by !== "not_saved" && one.by !== "from_backup");
   return (
     <ul className="rows versions-list">
       {all.map((one, index) => (

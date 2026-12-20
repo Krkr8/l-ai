@@ -57,6 +57,8 @@ CHOICES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "start_with_system": (False, _one_of(True, False)),
     "look_for_updates": (True, _one_of(True, False)),
     "keys_in_file": (False, _one_of(True, False)),
+    "backup_folder": (None, _folder_or_nothing),  # None: "L-Ai backups" in the documents of the person
+    "weekly_backups": (False, _one_of(True, False)),
 }
 
 

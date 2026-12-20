@@ -6,6 +6,7 @@ if sys.platform == "win32":
     import ctypes
     import winreg
     from ctypes import wintypes
+    from pathlib import Path
     from typing import Any
 
     _crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
@@ -104,3 +105,32 @@ if sys.platform == "win32":
                 except OSError:
                     continue
         return found
+
+    class _Guid(ctypes.Structure):
+        _fields_ = (("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", ctypes.c_ubyte * 8))
+
+    FOLDERS = {  # as Windows names them
+        "DOCUMENTS": "FDD39AD0-238F-46AF-ADB4-6C85480369C7",
+        "DOWNLOAD": "374DE290-123F-4565-9164-39C4925E467B",
+    }
+    _shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    _ole32 = ctypes.WinDLL("ole32", use_last_error=True)
+    _shell32.SHGetKnownFolderPath.argtypes = (
+        ctypes.POINTER(_Guid), wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(ctypes.c_wchar_p)
+    )  # fmt: skip
+    _ole32.CoTaskMemFree.argtypes = (ctypes.c_void_p,)
+
+    def known_folder(kind: str) -> Path | None:
+        """The folder where it really is: the person may have moved it, for example to another drive."""
+        from uuid import UUID
+
+        raw = UUID(FOLDERS[kind]).bytes_le
+        guid = _Guid.from_buffer_copy(raw)
+        found = ctypes.c_wchar_p()
+        if _shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(found)) != 0:
+            return None
+        try:
+            path = Path(found.value or "")
+        finally:
+            _ole32.CoTaskMemFree(found)
+        return path if path.is_absolute() and path.is_dir() else None

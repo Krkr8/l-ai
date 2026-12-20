@@ -28,6 +28,7 @@ from .window import CantLookIn, Window
 
 THIS_COMPUTER = {  # settings that are about the computer L-Ai runs on
     "models_folder", "keys_in_file", "shortcut", "keep_running", "start_with_system", "look_for_updates",
+    "backup_folder", "weekly_backups",
 }  # fmt: skip
 LONGEST = 1_000_000  # letters in one message
 MOST_FILES = 20
@@ -37,10 +38,11 @@ Handler = Callable[[Request], Awaitable[Response]]
 class Refused(Exception):
     """A request that can't be carried out. The page has the words for [code]."""
 
-    def __init__(self, code: str, status: int = 400) -> None:
+    def __init__(self, code: str, status: int = 400, facts: dict[str, Any] | None = None) -> None:
         super().__init__(code)
         self.code = code
         self.status = status
+        self.facts = facts
 
 
 async def body(request: Request) -> dict[str, Any]:
@@ -141,6 +143,7 @@ class Api:
         self.desktop = desktop
         self.remote = remote
         self.window = window
+        self.backups: Any = None  # set when everything is there
 
     def routes(self) -> list[Route]:
         return [
@@ -178,6 +181,7 @@ class Api:
                 "desktop": self.desktop.as_data(),
                 "remote": self.remote.as_data(),
                 "window": self.window.as_data(),
+                "backup": self.backups.as_data() if self.backups and not from_afar(request) else None,
                 "places": places(),
                 "local": self.sources.server.as_data(),
                 "downloads": [one.as_data() for one in self.sources.downloads.all.values()],
@@ -321,7 +325,8 @@ def _answers(handler: Handler) -> Handler:
         try:
             return await handler(request)
         except Refused as refused:
-            return JSONResponse({"problem": refused.code}, refused.status)
+            said = {"problem": refused.code, **({"facts": refused.facts} if refused.facts else {})}
+            return JSONResponse(said, refused.status)
         except NotFound:
             return JSONResponse({"problem": "gone"}, 404)
         except Busy:

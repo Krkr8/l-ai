@@ -105,6 +105,14 @@ class Sources:
                         return source, one
         raise NoModel(wanted)
 
+    def knows(self, name: str) -> bool:
+        """Whether this model can be used here."""
+        try:
+            self._pick(name)
+        except NoModel:
+            return False
+        return True
+
     def is_away(self, name: str | None) -> bool:
         """Whether what is said to this model leaves the computer. When in doubt, it does."""
         try:

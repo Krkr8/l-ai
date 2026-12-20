@@ -238,6 +238,29 @@ export type Settings = {
   keep_running: boolean;
   start_with_system: boolean;
   look_for_updates: boolean;
+  /** Null: "L-Ai backups" in the person's documents. */
+  backup_folder: string | null;
+  weekly_backups: boolean;
+};
+
+/** Backups of this computer. Only known at the computer itself. */
+export type Backup = {
+  folder: string;
+  /** When the last backup was made, in seconds. */
+  last: number | null;
+  /** Why the last weekly backup failed. */
+  problem: string | null;
+  busy: boolean;
+};
+
+/** What a backup holds, before it is restored. */
+export type Looked = {
+  token: string;
+  made_at: number;
+  made_by: string;
+  counts: Record<"chats" | "messages" | "projects" | "connectors" | "scheduled" | "files", number>;
+  /** none: no main file in it. same: as here. take: the one here is empty. ask: both have something. */
+  main: "none" | "same" | "take" | "ask";
 };
 
 /** What the desktop app around the page said about itself. */
@@ -362,6 +385,7 @@ export type State = {
   places: Place[];
   local: Local;
   downloads: Download[];
+  backup: Backup | null;
   now: string;
 };
 
@@ -380,6 +404,7 @@ export type Event =
   | { kind: "scheduled"; scheduled: Schedule[] }
   | { kind: "desktop"; desktop: Desktop }
   | { kind: "remote"; remote: Remote }
+  | { kind: "backup"; backup: Backup }
   | { kind: "own_settings"; settings: Partial<Settings> }
   | { kind: "reload" }
   | { kind: "local"; local: Local }

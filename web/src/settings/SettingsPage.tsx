@@ -6,6 +6,7 @@ import { useKnown } from "../state/store";
 import { type Mode, STYLES, type Style } from "../state/types";
 import { Schedules } from "../today/ScheduleList";
 import { LANGUAGES, type Language, t, type Word } from "../words";
+import { Backups } from "./Backup";
 import { About, OnThisDesktop } from "./Desktop";
 import { OtherDevices } from "./Devices";
 import { Models } from "./Models";
@@ -30,6 +31,7 @@ export function SettingsPage({ part }: { part: string | undefined }) {
         <ConnectorList />
         <Schedules />
         <OtherDevices />
+        <Backups />
         <OnThisDesktop />
         <section className="for-keys">
           <h2>{t("settings.keys")}</h2>

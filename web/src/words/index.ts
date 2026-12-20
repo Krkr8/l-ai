@@ -112,6 +112,9 @@ export function when(seconds: number, exact = false): string {
   }).format(then);
 }
 
+/** A number as it is written in the language of the page. */
+export const number = (value: number) => new Intl.NumberFormat(locale).format(value);
+
 /** The day and the time, however long ago. */
 export const moment = (seconds: number) =>
   new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(seconds * 1000);

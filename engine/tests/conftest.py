@@ -27,6 +27,13 @@ def no_real_keyring(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nowhere/at/all")
 
 
+@pytest.fixture(autouse=True)
+def own_folders(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Nor into their documents and downloads."""
+    monkeypatch.setenv("L_AI_DOCUMENTS", str(tmp_path / "documents"))
+    monkeypatch.setenv("L_AI_DOWNLOADS", str(tmp_path / "downloads"))
+
+
 @asynccontextmanager
 async def serving(app: ASGIApp, port: int, sock: Any) -> AsyncIterator[str]:
     server = uvicorn.Server(uvicorn.Config(app, log_config=None, timeout_graceful_shutdown=1))

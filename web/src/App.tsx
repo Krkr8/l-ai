@@ -308,7 +308,7 @@ export function Notice() {
                 now.undo?.();
               }}
             >
-              {t("chat.undo")}
+              {now.label ?? t("chat.undo")}
             </button>
           )}
         </div>

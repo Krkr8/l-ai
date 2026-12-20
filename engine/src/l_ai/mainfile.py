@@ -26,7 +26,8 @@ from .words import plain
 
 log = logging.getLogger(__name__)
 
-By = Literal["start", "page", "outside", "suggestion", "message", "not_saved", "back"]
+By = Literal["start", "page", "outside", "suggestion", "message", "not_saved", "back", "restored", "from_backup"]
+UNUSED: tuple[By, ...] = ("not_saved", "from_backup")  # kept, but never what the file was
 
 
 def outline(say: Callable[[str], str]) -> str:
@@ -235,6 +236,19 @@ class MainFile:
         self.save(added(self.text, text, heading), self.base, by)
         return {"base": self.base, "before": before["id"] if before else None}
 
+    @property
+    def unfilled(self) -> bool:
+        """Nothing of the person in it yet."""
+        return not self.text.strip() or self.text.strip() in OUTLINES
+
+    def from_backup(self, text: str, use: bool) -> None:
+        """[use]: it becomes the file. Otherwise it is only kept among the earlier states, to be brought back."""
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+        if use:
+            self.save(text, self.base, "restored")
+        elif text.strip() != self.text.strip():
+            self._keep(text, "from_backup")
+
     def headings(self) -> list[str]:
         return [name for _, name in headings(self.text)]
 
@@ -249,12 +263,14 @@ class MainFile:
     # --- earlier states
 
     def _last(self) -> Any:
-        return self.store.one("SELECT * FROM main_versions WHERE made_by != 'not_saved' ORDER BY id DESC LIMIT 1")
+        return self.store.one(
+            "SELECT * FROM main_versions WHERE made_by NOT IN ('not_saved', 'from_backup') ORDER BY id DESC LIMIT 1"
+        )
 
     def _keep(self, text: str, by: By) -> None:
         last, now = self._last(), time.time()
         newest = self.store.one("SELECT id, text, made_by FROM main_versions ORDER BY id DESC LIMIT 1")
-        if by == "not_saved" or last is None or last["text"] != text:
+        if by in UNUSED or last is None or last["text"] != text:
             same_sitting = (
                 by == "page"
                 and last is not None

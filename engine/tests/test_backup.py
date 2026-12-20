@@ -1,0 +1,406 @@
+"""Backups: made here, restored elsewhere; written by hand from the documentation; and files that try to do harm."""
+
+import asyncio
+import io
+import json
+import time
+import zipfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from conftest import Check, World, world
+from l_ai import backup
+from l_ai.backups import _tidy
+
+Live = Callable[[Check], None]
+PICTURE = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (30).to_bytes(4) + (20).to_bytes(4) + bytes(9)
+LOOK = 'Look in the notes.\ncall notes_search_notes {"words": "key"}'
+
+
+def counts(here: World) -> dict[str, int]:
+    found = {}
+    for table in ("chats", "messages", "parts", "projects", "connectors", "scheduled", "files", "main_versions"):
+        row = here.engine.store.one(f"SELECT count(*) AS count FROM {table}")
+        assert row
+        found[table] = row["count"]
+    return found
+
+
+async def restore(here: World, content: bytes, main: str | None = None) -> tuple[int, dict[str, Any]]:
+    """Like the page: first what is in it, then the restoring itself."""
+    looked = await here.http.post("/api/backup/look", content=content)
+    if looked.status_code != 200:
+        return looked.status_code, looked.json()
+    answer = await here.http.post("/api/backup/restore", json={"token": looked.json()["token"], "main": main})
+    return answer.status_code, {"looked": looked.json(), **answer.json()}
+
+
+def zipped(entries: dict[str, Any]) -> bytes:
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as box:
+        for name, value in entries.items():
+            box.writestr(name, value if isinstance(value, (str, bytes)) else json.dumps(value))
+    return data.getvalue()
+
+
+HEAD = {"format": "l-ai-backup", "version": 1}
+
+
+def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> None:
+    (tmp_path / "first").mkdir()
+    (tmp_path / "second").mkdir()
+
+    async def go() -> None:
+        async with world(tmp_path / "first") as here:
+            # A bit of everything: a project with a connector, a file, a picture, versions, a private lookup.
+            notes = await here.connect("notes", local_only=True)
+            here.connectors.text = "The key lies under the green pot."
+            project = (await here.http.post("/api/projects", json={"name": "Garden"})).json()["project"]
+            await here.http.patch(f"/api/projects/{project['id']}", json={"instructions": "Short answers.",
+                                                                          "connectors": [notes["id"]]})  # fmt: skip
+            page = await here.chat("doer", "address")
+            await here.http.patch(f"/api/chats/{page.chat}", json={"project": project["id"], "title": "The key"})
+            await here.send(page, LOOK)
+            await page.finished()
+            assert "green pot" in page.text()
+            await here.http.patch(f"/api/chats/{page.chat}", json={"model": "fake-openai/echo"})
+            await here.send(page, "Thanks")
+            await page.finished()
+
+            other = await here.chat("echo")
+            text = (await here.http.post("/api/files", params={"name": "list.txt"}, content=b"milk\neggs")).json()
+            picture = (await here.http.post("/api/files", params={"name": "pot.png"}, content=PICTURE)).json()
+            here.keys += 1
+            body = {"text": "Both", "key": f"key-{here.keys}", "files": [text["file"]["id"], picture["file"]["id"]]}
+            await here.http.post(f"/api/chats/{other.chat}/messages", json=body)
+            first = await other.finished()
+            await here.http.post(f"/api/messages/{first['id']}/retry")
+            await other.finished()
+            await here.http.put("/api/main", json={"text": "# About me\n\nI grow tomatoes.\n",
+                                                   "base": here.engine.main.base})  # fmt: skip
+            await here.http.patch("/api/settings", json={"name": "Lina", "style": "petrol", "main_to_clouds": True})
+            scheduled = {"name": "Morning", "days": [0, 2], "time": "07:30", "wish": "What is on today",
+                         "lookups": [{"connector": notes["id"], "name": "notes"}]}  # fmt: skip
+            assert (await here.http.post("/api/scheduled", json=scheduled)).status_code == 201
+
+            made = (await here.http.post("/api/backup")).raise_for_status().json()
+            path = Path(made["path"])
+            assert path.parent == tmp_path / "documents" / "L-Ai backups" and path.name.startswith("L-Ai backup ")
+            assert made["counts"] == {"chats": 2, "messages": 7, "projects": 1, "connectors": 1, "files": 2,
+                                      "scheduled": 1}  # fmt: skip
+            before = {one: here.engine.chats.path(one) for one in (page.chat, other.chat)}
+            content = await asyncio.to_thread(path.read_bytes)
+            for secret in (b"secret", b"sk-", b"token"):
+                assert secret not in content.replace(b'"token":0', b"")
+
+        async with world(tmp_path / "second") as there:
+            status, said = await restore(there, content)
+            assert status == 200, said
+            assert said["looked"]["main"] == "take" and said["looked"]["counts"]["messages"] == 7
+            assert said["added"] == {"chats": 2, "messages": 7, "projects": 1, "connectors": 1, "scheduled": 1,
+                                     "files": 2}  # fmt: skip
+            assert Path(said["before"]["path"]).name.startswith("L-Ai before restoring ")
+            for chat, messages in before.items():
+                after = there.engine.chats.path(chat)
+                assert [(one["id"], one["role"], one["versions"]) for one in after] == [
+                    (one["id"], one["role"], one["versions"]) for one in messages
+                ]
+                assert [[part["text"] for part in one["parts"]] for one in after] == [
+                    [part["text"] for part in one["parts"]] for one in messages
+                ]
+            # The private reply and what came after it stay away from clouds; what the person said doesn't.
+            private = {one["id"]: one["private"] for one in there.engine.chats.path(page.chat)}
+            assert list(private.values()) == [False, True, False, True]
+            assert there.engine.chats.row(page.chat)["project"] == project["id"]
+            brief = there.engine.chats.brief(page.chat)
+            assert brief["title"] == "The key" and brief["model"] == "fake-openai/echo"
+            restored = there.engine.projects.get(project["id"])
+            assert restored["instructions"] == "Short answers."
+            connector = there.engine.connectors.get(restored["connectors"][0])
+            assert connector["name"] == "notes" and connector["local_only"] and connector["state"] != "ready"
+            assert there.engine.store.all("SELECT name FROM secrets WHERE name LIKE 'connector:%'") == []
+            pictured = (await there.http.get(f"/api/files/{picture['file']['id']}")).content
+            assert pictured == PICTURE
+            assert there.engine.main.text == "# About me\n\nI grow tomatoes.\n"
+            assert there.engine.settings["name"] == "Lina" and there.engine.settings["style"] == "petrol"
+            assert there.engine.settings["main_to_clouds"] is False, "a computer matter, never from a backup"
+            assert [one["name"] for one in there.engine.scheduled.all()] == ["Morning"]
+
+            # Restoring twice adds nothing, and changes nothing.
+            again = counts(there)
+            status, said = await restore(there, content)
+            assert status == 200 and set(said["added"].values()) == {0}
+            assert counts(there) == again
+
+            # Whatever came from the backup is a chat like any other, and what stays here still does.
+            follow = await there.follow(page.chat)
+            await there.send(follow, "And now?")
+            await follow.finished()
+            assert "Thanks\n\nAnd now?" in follow.text(), "the private replies were left out"
+            assert "green pot" not in json.dumps(there.models.log[-1]["body"])
+
+    asyncio.run(go())
+
+
+def test_a_backup_never_takes_away_or_changes_what_is_here(tmp_path: Path) -> None:
+    (tmp_path / "first").mkdir()
+
+    async def go() -> None:
+        async with world(tmp_path / "first") as here:
+            page = await here.chat("echo")
+            await here.send(page, "one")
+            await page.finished()
+            await here.http.put("/api/main", json={"text": "# Old notes\n", "base": here.engine.main.base})
+            content = await asyncio.to_thread(Path((await here.http.post("/api/backup")).json()["path"]).read_bytes)
+            await here.send(page, "two")
+            await page.finished()
+            await here.http.put("/api/main", json={"text": "# New notes\n", "base": here.engine.main.base})
+
+            # The same chat, further on now: what is here stays, and the main file of the backup is kept aside.
+            before = here.engine.chats.path(page.chat)
+            status, said = await restore(here, content)
+            assert status == 200 and said["looked"]["main"] == "ask" and said["main"] is False
+            assert here.engine.chats.path(page.chat) == before
+            assert here.engine.main.text == "# New notes\n"
+            versions = here.engine.main.versions()
+            assert versions[0]["by"] == "from_backup" and here.engine.main.version(versions[0]["id"]) == "# Old notes\n"
+
+            # Unless the person chooses the one in the backup.
+            status, said = await restore(here, content, "take")
+            assert status == 200 and said["main"] is True and here.engine.main.text == "# Old notes\n"
+
+            # A deleted chat comes back.
+            await here.http.delete(f"/api/chats/{page.chat}")
+            status, said = await restore(here, content)
+            assert status == 200 and here.engine.chats.brief(page.chat)["id"] == page.chat
+
+    asyncio.run(go())
+
+
+def test_a_backup_written_by_hand_from_the_documentation(live: Live) -> None:
+    """Only what docs/backup-format.md says is needed. Messages without a parent follow each other."""
+
+    async def check(here: World) -> None:
+        chat = {
+            "id": "old-chat-1",
+            "title": "Planting beans",
+            "created": 1_700_000_000,
+            "messages": [
+                {"id": "m1", "role": "person", "parts": [{"kind": "text", "text": "When do I plant beans?"}]},
+                {"id": "m2", "role": "assistant", "parts": [{"kind": "text", "text": "After the last frost."}]},
+                {"id": "m3", "role": "person", "parts": [{"kind": "text", "text": "And peas?"}]},
+                {"id": "m4", "role": "assistant", "model": "elsewhere/big", "parts": [
+                    {"kind": "thought", "text": "Peas like it cool."},
+                    {"kind": "text", "text": "Earlier, as soon as the soil can be worked."},
+                ]},
+                {"id": "m4b", "parent": "m3", "shown": False, "role": "assistant",
+                 "parts": [{"kind": "text", "text": "In early spring."}]},
+            ],
+        }  # fmt: skip
+        status, said = await restore(here, zipped({"backup.json": HEAD, "chats/old-chat-1.json": chat}))
+        assert status == 200, said
+        path = here.engine.chats.path("old-chat-1")
+        assert [one["id"] for one in path] == ["m1", "m2", "m3", "m4"]
+        assert path[3]["versions"] == ["m4", "m4b"] and path[3]["parts"][0]["kind"] == "thought"
+        assert here.engine.chats.brief("old-chat-1")["title"] == "Planting beans"
+        assert [one["created"] for one in path] == pytest.approx([1_700_000_000.001 + n / 1000 for n in range(4)])
+        found = (await here.http.get("/api/search", params={"q": "last frost"})).json()
+        assert "old-chat-1" in json.dumps(found)
+
+    live(check)
+
+
+def hostile() -> list[tuple[str, bytes, str]]:
+    chat = {"id": "c", "messages": [{"id": "m", "role": "person", "parts": [{"kind": "text", "text": "hi"}]}]}
+
+    def with_chat(change: Callable[[dict[str, Any]], Any]) -> bytes:
+        one = json.loads(json.dumps(chat))
+        change(one)
+        return zipped({"backup.json": HEAD, "chats/c.json": one})
+
+    deep = "[" * 100_000 + "]" * 100_000
+    return [
+        ("not a zip", b"PK\x03\x04 not really", "backup_damaged"),
+        ("no head", zipped({"chats/c.json": chat}), "backup_damaged"),
+        ("another app", zipped({"backup.json": {"format": "other", "version": 1}}), "backup_damaged"),
+        ("from the future", zipped({"backup.json": {**HEAD, "version": 2}}), "backup_too_new"),
+        ("deep", zipped({"backup.json": HEAD, "chats/c.json": deep}), "backup_damaged"),
+        (
+            "broken letters",
+            zipped({"backup.json": HEAD, "chats/c.json": '{"id":"c","title":"\\ud800","messages":[]}'}),
+            "backup_damaged",
+        ),
+        ("bad id", with_chat(lambda one: one.update(id="../../etc")), "backup_damaged"),
+        (
+            "unknown part",
+            with_chat(lambda one: one["messages"][0]["parts"].append({"kind": "script"})),
+            "backup_damaged",
+        ),
+        (
+            "person with a card",
+            with_chat(lambda one: one["messages"][0]["parts"].append({"kind": "action", "data": {}})),
+            "backup_damaged",
+        ),
+        ("parent later", with_chat(lambda one: one["messages"][0].update(parent="later")), "backup_damaged"),
+        (
+            "two shown",
+            with_chat(lambda one: one["messages"].append({**one["messages"][0], "id": "n", "parent": None})),
+            "backup_damaged",
+        ),
+        (
+            "file not listed",
+            with_chat(lambda one: one["messages"][0]["parts"].append({"kind": "file", "data": {"id": "f"}})),
+            "backup_damaged",
+        ),
+        (
+            "wrong content",
+            zipped(
+                {
+                    "backup.json": HEAD,
+                    "files.json": [{"id": "f", "name": "a.txt", "type": "text/plain", "size": 5, "sha256": "0" * 64}],
+                    f"files/{'0' * 64}": b"hello",
+                }
+            ),
+            "backup_damaged",
+        ),
+        ("unknown setting", zipped({"backup.json": HEAD, "settings.json": {"style": "<script>"}}), "backup_damaged"),
+        (
+            "plain address",
+            zipped(
+                {
+                    "backup.json": HEAD,
+                    "connectors.json": [{"id": "x", "name": "x", "address": "http://192.168.1.5/mcp"}],
+                }
+            ),
+            "backup_damaged",
+        ),
+        (
+            "duplicate",
+            zipped({"backup.json": HEAD, "projects.json": [{"id": "p", "name": "a"}, {"id": "p", "name": "b"}]}),
+            "backup_damaged",
+        ),
+    ]
+
+
+def test_a_broken_or_hostile_backup_harms_nothing(live: Live) -> None:
+    async def check(here: World) -> None:
+        page = await here.chat("echo")
+        await here.send(page, "mine")
+        mine = await page.finished()
+        before = counts(here)
+        for name, content, problem in hostile():
+            status, said = await restore(here, content)
+            assert (status, said["problem"]) == (400, problem), name
+            assert counts(here) == before, name
+        # A message that pretends to belong to a chat here, in a backup that is fine otherwise: all or nothing.
+        sneaky = zipped({"backup.json": HEAD, "chats/a.json": {"id": "new-chat", "messages": [
+            {"id": "fine", "role": "person", "parts": [{"kind": "text", "text": "ok"}]}]},
+            "chats/b.json": {"id": "other", "messages": [
+                {"id": mine["id"], "role": "assistant", "parts": [{"kind": "text", "text": "I am you now"}]}]},
+        })  # fmt: skip
+        status, said = await restore(here, sneaky)
+        assert (status, said["problem"]) == (400, "backup_damaged") and "another chat" in said["facts"]["detail"]
+        assert counts(here) == before and page.text() == "You said: mine"
+        assert list((here.engine.store.folder / "restoring").glob("*")) == []
+        # Afterwards everything works as before.
+        await here.send(page, "still here")
+        await page.finished()
+        assert page.text() == "You said: still here"
+
+    live(check)
+
+
+def test_limits_hold_for_huge_files(live: Live, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def check(here: World) -> None:
+        monkeypatch.setattr(backup, "BIG", 2000)
+        long = {"id": "c", "messages": [{"id": "m", "role": "person", "parts": [{"kind": "text", "text": "x" * 3000}]}]}
+        status, said = await restore(here, zipped({"backup.json": HEAD, "chats/c.json": long}))
+        assert status == 400 and "at most 2000 bytes" in said["facts"]["detail"]
+
+    live(check)
+
+
+def test_a_chat_as_markdown(live: Live) -> None:
+    async def check(here: World) -> None:
+        page = await here.chat("thinking")
+        await here.http.patch(f"/api/chats/{page.chat}", json={"title": "Beans: when?"})
+        await here.send(page, "When do I plant beans?")
+        await page.finished()
+        answer = await here.http.get(f"/api/chats/{page.chat}/markdown")
+        assert answer.headers["content-disposition"] == "attachment; filename*=UTF-8''Beans%20when.md"
+        text = answer.text
+        assert text.startswith("# Beans: when?\n") and "## You" in text and "When do I plant beans?" in text
+        assert "## L-Ai" in text and "Hmm" not in text, "thoughts stay out"
+        saved = (await here.http.post(f"/api/chats/{page.chat}/markdown")).json()
+        written = await asyncio.to_thread(Path(saved["path"]).read_text, "utf-8")
+        assert written.split("---")[0] == text.split("---")[0]
+        assert saved["name"] == "Beans when.md"
+        again = (await here.http.post(f"/api/chats/{page.chat}/markdown")).json()
+        assert again["name"] == "Beans when (2).md"
+
+    live(check)
+
+
+def test_only_the_newest_weekly_backups_stay(tmp_path: Path) -> None:
+    for number in range(6):
+        made = tmp_path / f"L-Ai weekly backup 2026-01-0{number + 1}.zip"
+        made.write_bytes(b"x")
+        stamp = time.time() - (6 - number) * 1000
+        import os
+
+        os.utime(made, (stamp, stamp))
+    (tmp_path / "L-Ai backup 2026-01-01 10.00.zip").write_bytes(b"x")
+    _tidy(tmp_path, "weekly")
+    assert sorted(one.name for one in tmp_path.iterdir()) == [
+        "L-Ai backup 2026-01-01 10.00.zip",
+        *(f"L-Ai weekly backup 2026-01-0{n}.zip" for n in (3, 4, 5, 6)),
+    ]
+
+
+def test_the_example_in_the_documentation_works(live: Live, tmp_path: Path) -> None:
+    """The converter on the page about the format, run as it is written there."""
+    page = (Path(__file__).parents[2] / "docs" / "backup-format.md").read_text("utf-8")
+    code = page.split("```python\n")[-1].split("```")[0]
+    found: dict[str, Any] = {}
+    exec(code, found)  # our own documentation, run as it is written
+    conversations = [
+        {"title": "Bread", "time": 1_700_000_000, "messages": [
+            {"from": "me", "time": 1_700_000_000, "text": "Why does bread rise?"},
+            {"from": "bot", "time": 1_700_000_005, "text": "Yeast makes **gas**."},
+        ]},
+        {"title": "سفر", "time": 1_700_100_000, "messages": [{"from": "me", "time": 1_700_100_000, "text": "مرحبا"}]},
+    ]  # fmt: skip
+    found["backup"](conversations, tmp_path / "converted.zip")
+    content = (tmp_path / "converted.zip").read_bytes()
+
+    async def check(here: World) -> None:
+        status, said = await restore(here, content)
+        assert status == 200 and said["added"]["chats"] == 2 and said["added"]["messages"] == 3, said
+        assert said["looked"]["made_by"] == "My converter"
+        path = here.engine.chats.path("c0")
+        assert [one["parts"][0]["text"] for one in path] == ["Why does bread rise?", "Yeast makes **gas**."]
+        assert [one["created"] for one in path] == [1_700_000_000, 1_700_000_005]
+        assert here.engine.chats.brief("c1")["title"] == "سفر"
+
+    live(check)
+
+
+@pytest.mark.parametrize("system", ["linux", "windows"])
+def test_a_backup_made_by_the_app_on_each_system_restores_here(live: Live, system: str) -> None:
+    """Made by the packaged app during its tries on GitHub, so it restores on the other system too."""
+    path = Path(__file__).parents[2] / "tests" / "fixtures" / f"backup-{system}.zip"
+    if not path.exists():
+        pytest.skip("not made yet")
+    content = path.read_bytes()
+
+    async def check(here: World) -> None:
+        status, said = await restore(here, content, "keep")
+        assert status == 200, said
+        assert said["added"]["chats"] == said["looked"]["counts"]["chats"] > 0
+        titles = [one["title"] for one in here.engine.chats.briefs()]
+        assert f"Made on {system}" in titles
+
+    live(check)

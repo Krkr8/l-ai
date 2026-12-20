@@ -322,6 +322,7 @@ def _message(row: Row, parts: list[dict[str, Any]], versions: list[str]) -> dict
         "state": row["state"],
         "problem": json.loads(row["problem"]) if row["problem"] else None,
         "model": row["model"],
+        "private": bool(row["private"]),  # from a backup: it read something that stays on this computer
         "created": row["created_at"],
         "parts": parts,
         "versions": versions,

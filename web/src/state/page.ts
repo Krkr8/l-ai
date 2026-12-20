@@ -3,7 +3,8 @@ import { problem } from "../words";
 import { Problem } from "./api";
 import { shared } from "./little";
 
-export type Notice = { text: string; undo?: () => void };
+/** [undo] is offered with the words [label], "Undo" when there are none. */
+export type Notice = { text: string; undo?: () => void; label?: string };
 
 export const drawer = shared(false);
 export const finding = shared(false);
@@ -34,9 +35,9 @@ export const notice = shared<Notice | null>(null);
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-export function say(text: string, undo?: () => void) {
+export function say(text: string, undo?: () => void, label?: string) {
   clearTimeout(timer);
-  notice.set(undo ? { text, undo } : { text });
+  notice.set(undo ? { text, undo, ...(label ? { label } : {}) } : { text });
   timer = setTimeout(() => notice.set(null), undo ? 8000 : 3000);
 }
 

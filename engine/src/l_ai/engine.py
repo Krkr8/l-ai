@@ -9,10 +9,12 @@ from starlette.types import ASGIApp
 
 from .actions import Actions
 from .api import Api
+from .api_backup import BackupApi
 from .api_connectors import ConnectorsApi
 from .api_models import ModelsApi
 from .api_notes import NotesApi
 from .api_scheduled import ScheduledApi
+from .backups import Backups
 from .chats import Chats
 from .connectors import Connectors
 from .context import Memory
@@ -91,12 +93,17 @@ class Engine:
         search = Search(self.store, self.projects, self.main)
         self.notes_api = NotesApi(self.chats, self.main, self.projects, self.files, search)
         self.models_api = ModelsApi(self.sources, self.replies)
+        self.backups = Backups(
+            self.store, self.hub, self.settings, self.chats, self.main, self.files, self.sources, folder
+        )  # fmt: skip
+        self.api.backups = self.backups
+        self.backup_api = BackupApi(self.backups, self.chats, self.settings)
 
     def app(self, keys: Keys, port: int, page: Path) -> ASGIApp:
         self.connectors.port = self.remote.port = port
         routes = [
             *self.api.routes(), *self.models_api.routes(), *self.notes_api.routes(), *self.connectors_api.routes(),
-            *self.scheduled_api.routes(),
+            *self.scheduled_api.routes(), *self.backup_api.routes(),
         ]  # fmt: skip
         return build(keys, port, page, self.settings, routes, self.start, self._door, self.window)
 
@@ -113,7 +120,9 @@ class Engine:
             self.server.resume()
 
     async def start(self) -> None:
-        watching = (self.main.watch(), self.scheduled.watch(), self.desktop.watch(), self.remote.watch())
+        watching = (
+            self.main.watch(), self.scheduled.watch(), self.desktop.watch(), self.remote.watch(), self.backups.watch()
+        )  # fmt: skip
         self._watching = [asyncio.create_task(one) for one in watching]
 
     async def end(self) -> None:

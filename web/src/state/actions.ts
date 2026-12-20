@@ -11,6 +11,7 @@ import type {
   ConnectorTool,
   FileBrief,
   Found,
+  Looked,
   MainFile,
   MainVersion,
   Model,
@@ -87,6 +88,16 @@ export const deleteProject = (project: string) => ask("DELETE", `/projects/${pro
 export const restoreProject = (project: string) => ask("POST", `/projects/${project}/restore`);
 export const addUpload = async (name: string, file: Blob) =>
   (await ask<{ file: FileBrief }>("POST", `/files?name=${encodeURIComponent(name)}`, file)).file;
+export const makeBackup = () => ask<Saved & { size: number }>("POST", "/backup");
+export const showSaved = (path: string) => ask("POST", "/backup/show", { path });
+export const lookAtBackup = (file: Blob) => ask<Looked>("POST", "/backup/look", file);
+export const restoreBackup = (token: string, main: "take" | "keep" | null) =>
+  ask<{ added: Looked["counts"]; main: boolean }>("POST", "/backup/restore", { token, main });
+export const forgetBackup = (token: string) => ask("POST", "/backup/forget", { token });
+/** In the app the file is saved where downloads go. Elsewhere the browser keeps it, from the address. */
+export const saveChat = (chat: string) => ask<Saved>("POST", `/chats/${chat}/markdown`);
+export const chatFile = (chat: string) => `/api/chats/${chat}/markdown`;
+export type Saved = { path: string; name: string };
 export const search = (text: string) => ask<Found>("GET", `/search?q=${encodeURIComponent(text)}`);
 /** Shows the version of the conversation that a message is in, and says which chat that is. */
 export const reveal = (message: string) => ask<{ chat: string }>("POST", `/messages/${message}/reveal`);

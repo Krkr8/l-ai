@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   Ellipsis,
+  FileDown,
   Folder,
   FolderInput,
   NotebookText,
@@ -496,6 +497,10 @@ export function ChatMenu({ chat, at, open, setOpen, children }: MenuProps) {
             {t(chat.pinned ? "chat.unpin" : "chat.pin")}
           </DropdownMenu.Item>
           <Move chat={chat} />
+          <DropdownMenu.Item onSelect={() => saveChat(chat.id)}>
+            <FileDown size={16} />
+            {t("chat.save")}
+          </DropdownMenu.Item>
           <DropdownMenu.Item className="danger" onSelect={() => remove(chat.id)}>
             <Trash2 size={16} />
             {t("chat.delete")}
@@ -542,6 +547,22 @@ function Move({ chat }: { chat: Chat }) {
       </DropdownMenu.Portal>
     </DropdownMenu.Sub>
   );
+}
+
+/** Here into the downloads of this computer, elsewhere the way the browser keeps files. */
+async function saveChat(chat: string) {
+  if (!get().here) {
+    const link = Object.assign(document.createElement("a"), { href: actions.chatFile(chat), download: "" });
+    link.click();
+    return;
+  }
+  const saved = await attempt(actions.saveChat(chat));
+  if (saved)
+    say(
+      t("chat.saved", { name: saved.name }),
+      () => attempt(actions.showSaved(saved.path)),
+      t("backup.show"),
+    );
 }
 
 async function remove(chat: string) {

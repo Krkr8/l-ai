@@ -58,6 +58,8 @@ let known: Known = {
     keep_running: true,
     start_with_system: false,
     look_for_updates: true,
+    backup_folder: null,
+    weekly_backups: false,
   },
   desktop: {
     here: false,
@@ -74,6 +76,7 @@ let known: Known = {
   places: [],
   local: { state: "off", model: null, paused: false, on_card: "", limit: 0 },
   downloads: [],
+  backup: null,
   talks: {},
 };
 const listeners = new Set<() => void>();
@@ -190,6 +193,8 @@ function take(number: number, event: Event) {
       return set({ desktop: event.desktop });
     case "remote":
       return set({ remote: event.remote });
+    case "backup":
+      return known.backup ? set({ backup: event.backup }) : undefined; // not for other devices
     case "own_settings": // from this computer, while everything else comes from another one
       return set({ settings: { ...known.settings, ...event.settings } });
     case "reload":
