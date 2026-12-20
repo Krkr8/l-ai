@@ -269,7 +269,7 @@ def found_nothing(text: str) -> bool:
         return True
     try:
         said = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return False
     lists = (
         [said]

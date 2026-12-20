@@ -90,7 +90,7 @@ async def _get(address: str, path: str, headers: dict[str, str], **query: str) -
         raise complaint(response.status_code, response.text, response.headers.get("retry-after"))
     try:
         found = response.json()
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise ModelProblem("broken", response.text[:200]) from error
     if not isinstance(found, dict):
         raise ModelProblem("broken", response.text[:200])
@@ -197,7 +197,7 @@ async def _ollama_model(address: str, name: str) -> dict[str, Any]:
             response = await http.post("api/show", json={"model": name})
             found = response.json() if response.status_code == 200 else {}
             return found if isinstance(found, dict) else {}
-    except (httpx2.HTTPError, ValueError):
+    except (httpx2.HTTPError, ValueError, RecursionError):
         return {}
 
 

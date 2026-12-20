@@ -8,6 +8,7 @@ import pytest
 from connector_server import MANY, TASKS
 from l_ai import dates, toolbox
 from l_ai.dealing import claims_a_change
+from l_ai.models.base import strict_json
 from l_ai.origins import asks_for_search
 from l_ai.toolbox import Usable
 
@@ -182,3 +183,10 @@ def test_an_empty_result() -> None:
         assert toolbox.found_nothing(text), text
     for text in ("Nothing", "{}", '{"tasks": [{"id": 1}]}', "0"):
         assert not toolbox.found_nothing(text), text
+
+
+def test_an_endless_answer_is_not_empty() -> None:
+    endless = "[" * 100_000 + "]" * 100_000
+    assert not toolbox.found_nothing(endless)
+    with pytest.raises(ValueError):
+        strict_json(endless)

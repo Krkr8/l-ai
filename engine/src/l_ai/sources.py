@@ -354,7 +354,7 @@ class Remote:
     async def _load(self, step: Step) -> int:
         """Makes LM Studio hold more than the little it holds by itself."""
         name = self.about["name"]
-        with contextlib.suppress(httpx2.HTTPError, ValueError, KeyError):
+        with contextlib.suppress(httpx2.HTTPError, ValueError, KeyError, RecursionError):
             async with client(self.source["address"], {}) as http:
                 found = (await http.get("api/v1/models")).json()
                 entry = next(one for one in found["models"] if one["key"] == name)

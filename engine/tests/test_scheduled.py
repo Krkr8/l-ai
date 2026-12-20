@@ -179,7 +179,8 @@ def test_other_shapes() -> None:
     assert facts.entries('{"tasks": []}', "x") == []
     assert facts.entries("It will rain until noon.", "x") is None
     assert facts.entries('{"weather": "rain", "degrees": 12}', "x") is None
-    assert facts.entries("[" * 5000, "x") is None
+    assert facts.entries("[" * 100_000, "x") is None
+    assert facts.entries("[" * 100_000 + "]" * 100_000, "x") is None
 
 
 def test_hidden_letters_and_endless_titles() -> None:

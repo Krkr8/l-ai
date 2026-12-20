@@ -69,8 +69,11 @@ def strict_json(text: str) -> Any:
     def refuse(name: str) -> float:
         raise ValueError(f"{name} is no JSON")
 
-    found = json.loads(text, parse_float=number, parse_constant=refuse)
-    json.dumps(found, ensure_ascii=False).encode()  # complains about half letters, which can't be stored or sent
+    try:
+        found = json.loads(text, parse_float=number, parse_constant=refuse)
+        json.dumps(found, ensure_ascii=False).encode()  # complains about half letters, which can't be stored or sent
+    except RecursionError as error:
+        raise ValueError("lists without an end") from error
     return found
 
 
@@ -200,7 +203,7 @@ async def events(lines: AsyncIterator[str]) -> AsyncIterator[dict[str, Any]]:
 def _read(text: str) -> dict[str, Any]:
     try:
         found = json.loads(text)
-    except json.JSONDecodeError as error:
+    except (json.JSONDecodeError, RecursionError) as error:
         raise ModelProblem("broken", text[:200]) from error
     if not isinstance(found, dict):
         raise ModelProblem("broken", text[:200])
@@ -223,7 +226,7 @@ def complaint(status: int, body: str, retry_after: str | None = None) -> ModelPr
                 facts["limit"] = error["n_ctx"]
         else:
             detail = str(error)
-    except (json.JSONDecodeError, AttributeError):
+    except (json.JSONDecodeError, AttributeError, RecursionError):
         pass
     said = f"{code} {detail}".lower()
     if status in (400, 413, 422, 500) and any(words in said for words in TOO_LONG):

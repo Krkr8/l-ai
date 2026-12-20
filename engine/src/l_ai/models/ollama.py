@@ -65,7 +65,7 @@ class Ollama:
                         continue
                     try:
                         event = json.loads(line)
-                    except json.JSONDecodeError as error:
+                    except (json.JSONDecodeError, RecursionError) as error:
                         raise ModelProblem("broken", line[:200]) from error
                     if said := event.get("error"):
                         raise ModelProblem("failed", str(said))

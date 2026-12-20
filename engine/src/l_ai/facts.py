@@ -53,7 +53,7 @@ def entries(text: str, source: str) -> list[Entry] | None:
     """The entries in an answer. None when it isn't a list of things, but for example a text."""
     try:
         thing = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return _lines(text, source)
     if isinstance(thing, str):
         return _lines(thing, source)
