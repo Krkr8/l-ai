@@ -39,7 +39,13 @@ export const changeSource = (source: string, changes: { name?: string; key?: str
 export const removeSource = (source: string) => ask("DELETE", `/sources/${source}`);
 
 export type Entry = { name: string; path: string; size?: number };
-export type Folder = { path: string; parent: string | null; folders: Entry[]; files: Entry[] };
+export type Folder = {
+  path: string;
+  parent: string | null;
+  folders: Entry[];
+  files: Entry[];
+  drives: Entry[];
+};
 
 export const modelFiles = () => ask<{ files: Entry[] }>("GET", "/model-files");
 export const folder = (path?: string) =>

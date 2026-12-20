@@ -1,5 +1,5 @@
-import { ArrowUp, FileBox, Folder as FolderIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowUp, FileBox, Folder as FolderIcon, HardDrive } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { Entry, Folder } from "../state/actions";
 import * as actions from "../state/actions";
 import { Problem } from "../state/api";
@@ -8,10 +8,16 @@ import { problem, size, t } from "../words";
 /** Looks through the folders of this computer for a model file, or for a place to keep models in. */
 export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: string) => void }) {
   const [here, setHere] = useState<Folder>();
+  const [text, setText] = useState("");
   const [trouble, setTrouble] = useState("");
+  const asked = useRef(0);
   const open = async (path?: string) => {
+    const number = ++asked.current; // a slow answer must not push away what was asked for later
     try {
-      setHere(await actions.folder(path));
+      const found = await actions.folder(path);
+      if (number !== asked.current) return;
+      setHere(found);
+      setText(found.path);
       setTrouble("");
     } catch (error) {
       setTrouble(problem(error instanceof Problem ? error.code : "unknown"));
@@ -34,9 +40,28 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
         >
           <ArrowUp size={17} />
         </button>
-        <bdi className="one" title={here?.path}>
-          {here?.path || t("files.computer")}
-        </bdi>
+        <form
+          className="one"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const path = text.trim().replace(/^"(.*)"$/, "$1"); // Windows copies paths with quotes
+            if (want === "file" && /\.gguf$/i.test(path)) pick(path);
+            else void open(path);
+          }}
+        >
+          <input
+            value={text}
+            dir="ltr"
+            aria-label={t("files.path")}
+            placeholder={t("files.computer")}
+            onChange={(event) => {
+              asked.current++;
+              setText(event.target.value);
+            }}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </form>
         {want === "folder" && (
           <button
             type="button"
@@ -48,6 +73,16 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
           </button>
         )}
       </div>
+      {!!here?.drives.length && (
+        <div className="drives">
+          {here.drives.map((one) => (
+            <button type="button" key={one.path} className="button" onClick={() => open(one.path)}>
+              <HardDrive size={15} />
+              <bdi>{one.name}</bdi>
+            </button>
+          ))}
+        </div>
+      )}
       <ul className="rows">
         {here?.folders.map((one) => (
           <li key={one.path}>

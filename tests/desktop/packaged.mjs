@@ -5,6 +5,7 @@
 //   Linux:    node tests/desktop/packaged.mjs <app.AppImage>
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -94,8 +95,8 @@ const open = async () => {
 };
 const gone = () => until("no engine left", () => engines().length === 0, 5);
 
-/** Opens the app under a driver that can read the page, and returns what it says. */
-async function read(name) {
+/** Opens the app under a driver that can work in the page. [visit] gets a way to run code there. */
+async function look(name, visit) {
   if (windows) {
     const { chromium } = await import("playwright");
     const app = spawn(system.program, [], {
@@ -111,16 +112,12 @@ async function read(name) {
         .flatMap((context) => context.pages())
         .find((found) => found.url().startsWith("http://127.0.0.1")),
     );
-    await page.getByLabel("Message", { exact: true }).waitFor();
-    await page.screenshot({ path: join(shots, `${name}-start.png`) });
-    await page.evaluate(() => (location.hash = "#/settings"));
-    await page.getByText(VERSION).waitFor();
-    const text = await page.locator("body").innerText();
-    await page.screenshot({ path: join(shots, `${name}.png`) });
     const ended = new Promise((done) => app.on("exit", done));
+    const result = await visit((code) => page.evaluate(`(async () => { ${code} })()`));
+    await page.screenshot({ path: join(shots, `${name}.png`) });
     system.close(app);
     await ended;
-    return text;
+    return result;
   }
   const driver = spawn("WebKitWebDriver", ["--port=4455"], {
     env: { ...env, TAURI_WEBVIEW_AUTOMATION: "true" },
@@ -143,18 +140,70 @@ async function read(name) {
     );
     assert.ok(session.sessionId, JSON.stringify(session));
     const here = `/session/${session.sessionId}`;
-    const text = await until("the page", async () => {
-      const found = await ask("POST", `${here}/execute/sync`, {
-        script: "location.hash = '#/settings'; return document.body.innerText",
+    const result = await visit(async (code) => {
+      const found = await ask("POST", `${here}/execute/async`, {
+        script: `const done = arguments[0]; (async () => { ${code} })().then((value) => done({ value }), (error) => done({ error: String(error) }));`,
         args: [],
       });
-      return typeof found === "string" && VERSION.test(found) && found;
+      if (!found || found.error) throw new Error(found?.error ?? "no answer");
+      return found.value;
     });
     writeFileSync(join(shots, `${name}.png`), Buffer.from(await ask("GET", `${here}/screenshot`), "base64"));
     await ask("DELETE", here);
-    return text;
+    return result;
   } finally {
     driver.kill();
+  }
+}
+
+const API = `const api = async (path, values, method = "POST") => {
+  const answer = await fetch("/api" + path, values ? { method, body: JSON.stringify(values) } : {});
+  if (!answer.ok) throw new Error(path + ": " + (await answer.text()));
+  return answer.json();
+};`;
+
+/** What stands in Settings, the version too. Before that, the first start is put behind us. */
+const read = (name) =>
+  look(name, async (run) => {
+    await until("the page", () => run("return document.querySelector('h1, textarea') !== null"));
+    const first = await run("return document.body.innerText");
+    await run(`${API} await api("/settings", { welcomed: true }, "PATCH"); location.hash = "#/settings"`);
+    const text = await until("the version", async () => {
+      const found = await run("return document.body.innerText");
+      return VERSION.test(found) && found;
+    });
+    return `${first}\n${text}`;
+  });
+
+/** A very small model that can talk a little. */
+async function tinyModel() {
+  if (process.env.L_AI_TINY) return process.env.L_AI_TINY;
+  const address =
+    "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/09816acd5d99df7be770d85ea30822623dab342c/SmolLM2-135M-Instruct-Q4_K_M.gguf";
+  const answer = await fetch(address);
+  assert.ok(answer.ok, `the small model: ${answer.status}`);
+  const content = Buffer.from(await answer.arrayBuffer());
+  const hash = createHash("sha256").update(content).digest("hex");
+  assert.equal(hash, "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d");
+  // On GitHub's Windows this is another drive than the one L-Ai keeps its data on.
+  const folder = resolve("a folder of the person");
+  mkdirSync(folder, { recursive: true });
+  const path = join(folder, "a small model.gguf");
+  writeFileSync(path, content);
+  return path;
+}
+
+function modelServers() {
+  if (windows)
+    return powershell(
+      "Get-Process llama-server -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }; exit 0",
+    )
+      .split(/\s+/)
+      .filter(Boolean);
+  try {
+    return run("pgrep", "-x", "llama-server").split("\n");
+  } catch {
+    return [];
   }
 }
 
@@ -165,8 +214,44 @@ const checks = {
   },
   "opens and shows the page": async () => {
     const text = await read("page");
+    assert.match(text, /What should your assistant be called/, "the first start");
     assert.match(text, VERSION);
     await gone();
+  },
+  "fetches llama.cpp and answers with a model file": async () => {
+    const path = await tinyModel();
+    await look("model", async (run) => {
+      await until("the page", () => run("return document.querySelector('h1, textarea') !== null"));
+      const chat = await run(`${API}
+        const { model } = await api("/model-files", { path: ${JSON.stringify(path)} });
+        const { chat } = await api("/chats", { model, key: "packaged", text: "Say hello to Robin." });
+        location.hash = "#/chat/" + chat.id;
+        return chat.id;`);
+      const started = Date.now();
+      const reply = await until(
+        "a reply",
+        async () => {
+          const last = await run(`${API} return (await api("/chats/${chat}")).messages.at(-1)`);
+          return last.role === "assistant" && last.state !== "writing" && last;
+        },
+        150,
+      );
+      assert.equal(reply.state, "done", JSON.stringify(reply.problem));
+      const said = reply.parts.filter((part) => part.kind === "text").map((part) => part.text);
+      assert.ok(said.join("").trim(), "an empty answer");
+      console.log(
+        `     after ${((Date.now() - started) / 1000).toFixed(1)} s: ${said.join("").slice(0, 90)}`,
+      );
+      assert.equal(modelServers().length, 1);
+      console.log(`     the file: ${path}, the data: ${data}`);
+      assert.ok(!existsSync(join(data, "models", "a small model.gguf")), "the file was copied");
+      await run(`${API} await api("/pause", { on: true })`);
+      await until("its memory to be free", () => modelServers().length === 0, 2);
+      await run(`${API} await api("/pause", { on: false }); await api("/messages/${reply.id}/retry", {})`);
+      await until("the model again", () => modelServers().length === 1, 60);
+    });
+    await gone();
+    await until("no model left behind", () => modelServers().length === 0, 5);
   },
   "a second start brings the open window forward": async () => {
     const app = await open();

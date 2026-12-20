@@ -441,6 +441,24 @@
   border-radius: 12px;
   background: var(--bg);
 }
+.files .where input {
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.files .drives {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 8px;
+}
+.files .drives .button {
+  padding-block: 5px;
+}
 .files .where .one {
   flex: 1;
   font-size: 14px;

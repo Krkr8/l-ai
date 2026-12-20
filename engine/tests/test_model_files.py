@@ -1,5 +1,6 @@
 """Reading model files, finding them, and what is suggested for which computer."""
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ from files import gguf
 from l_ai import catalog
 from l_ai.computer import GB, Card, Computer
 from l_ai.gguf import NotAModel, eyes_for, is_first, read
-from l_ai.sources import look_into
+from l_ai.sources import drives, look_into
 
 
 def test_a_model_file_says_what_it_is(tmp_path: Path) -> None:
@@ -77,3 +78,16 @@ def test_everything_that_can_be_fetched_is_pinned() -> None:
         assert len(file.sha256) == 64
         assert file.size > 1_000_000
         assert "/main/" not in file.url
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has letters for them")
+def test_other_drives_are_found(tmp_path: Path) -> None:
+    mounts = tmp_path / "mounts"
+    mounts.write_text(
+        "/dev/sda1 / btrfs rw 0 0\n/dev/sdb1 /run/media/robin/Big\\040disk exfat rw 0 0\n"
+        "tmpfs /run tmpfs rw 0 0\n/dev/sdc1 /mnt/models ext4 rw 0 0\n"
+    )
+    assert [(one["name"], one["path"]) for one in drives(mounts)] == [
+        ("models", "/mnt/models"),
+        ("Big disk", "/run/media/robin/Big disk"),
+    ]

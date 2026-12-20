@@ -425,18 +425,27 @@ def model_files() -> list[dict[str, Any]]:
     return sorted(found.values(), key=lambda one: one["name"].lower())
 
 
+def drives(mounts: Path = Path("/proc/mounts")) -> list[dict[str, str]]:
+    """Other drives of this computer, where large model files often are."""
+    if sys.platform == "win32":
+        found = [f"{letter}:\\" for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if Path(f"{letter}:\\").exists()]
+        return [{"name": drive, "path": drive} for drive in found]
+    else:
+        try:
+            lines = mounts.read_text("utf-8", "replace").splitlines()
+        except OSError:
+            return []
+        places = [line.split(" ")[1].replace("\\040", " ") for line in lines if line.count(" ") >= 3]
+        own = [one for one in places if one.startswith(("/run/media/", "/media/", "/mnt/"))]
+        return [{"name": Path(one).name, "path": one} for one in sorted(set(own))]
+
+
 def look_into(folder: str | None) -> dict[str, Any]:
     """A folder as the page shows it, to choose a model file or a place for models."""
     if folder is None:
         here = Path.home()
     elif folder == "" and sys.platform == "win32":
-        drives = [f"{letter}:\\" for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if Path(f"{letter}:\\").exists()]
-        return {
-            "path": "",
-            "parent": None,
-            "folders": [{"name": drive, "path": drive} for drive in drives],
-            "files": [],
-        }
+        return {"path": "", "parent": None, "folders": drives(), "files": [], "drives": []}
     else:
         here = Path(folder or "/")
     if not here.is_absolute():
@@ -454,4 +463,4 @@ def look_into(folder: str | None) -> dict[str, Any]:
     except OSError as error:
         raise CantAdd("cant_read") from error
     parent: str | None = str(here.parent) if here.parent != here else ("" if sys.platform == "win32" else None)
-    return {"path": str(here), "parent": parent, "folders": folders, "files": files}
+    return {"path": str(here), "parent": parent, "folders": folders, "files": files, "drives": drives()}

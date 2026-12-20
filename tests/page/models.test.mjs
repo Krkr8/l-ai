@@ -169,11 +169,10 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     mkdirSync(folder);
     gguf(join(folder, "wren.gguf"), "Wren 3B");
     writeFileSync(join(folder, "broken.gguf"), "nothing");
-    await page.route("**/api/folders", (route) =>
-      route.continue({ url: `${route.request().url()}?path=${encodeURIComponent(folder)}` }),
-    );
     await add(w, "A model file");
     const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Folder or file").fill(folder);
+    await page.keyboard.press("Enter");
     await dialog.getByRole("button", { name: /broken/ }).click();
     await dialog.getByRole("alert").filter({ hasText: "isn't a model" }).waitFor();
     await dialog.getByRole("button", { name: /wren/ }).click();
