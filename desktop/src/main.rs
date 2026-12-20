@@ -68,6 +68,10 @@ fn on_engine(app: &AppHandle, home: &Home, event: Event) {
             *home.lock().unwrap() = Some(address.clone());
             WebviewUrl::External(address)
         }
+        Event::Open(address) => {
+            let _ = tauri_plugin_opener::open_url(address.as_str(), None::<&str>);
+            return;
+        }
         Event::InUse => WebviewUrl::App("in-use.html".into()),
         Event::NewerData => WebviewUrl::App("newer-data.html".into()),
         Event::Failed => WebviewUrl::App("failed.html".into()),

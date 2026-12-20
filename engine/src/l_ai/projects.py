@@ -1,5 +1,6 @@
-"""Projects: groups of chats with instructions and a model of their own."""
+"""Projects: groups of chats with instructions, a model and connectors of their own."""
 
+import json
 import time
 from typing import Any
 
@@ -41,7 +42,9 @@ class Projects:
 
     def change(self, id: str, **values: Any) -> None:
         self.get(id)
-        assert values and values.keys() <= {"name", "instructions", "model"}, values
+        assert values and values.keys() <= {"name", "instructions", "model", "connectors"}, values
+        if values.get("connectors") is not None:
+            values["connectors"] = json.dumps(values["connectors"])
         names = ", ".join(f"{name} = ?" for name in values)
         self.store.run(f"UPDATE projects SET {names}, updated_at = ? WHERE id = ?", *values.values(), time.time(), id)
         self.tell(id)
@@ -61,4 +64,10 @@ class Projects:
 
 
 def _project(row: Any) -> dict[str, Any]:
-    return {"id": row["id"], "name": row["name"], "instructions": row["instructions"], "model": row["model"]}
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "instructions": row["instructions"],
+        "model": row["model"],
+        "connectors": json.loads(row["connectors"]) if row["connectors"] else None,  # None: all of them
+    }

@@ -81,5 +81,5 @@ def build(
             Route("/", start),
             Mount("/", StaticFiles(directory=page, html=True)),
         ],
-        middleware=[Middleware(Guard, keys=keys, port=port, open_paths=frozenset({"/login"}))],
+        middleware=[Middleware(Guard, keys=keys, port=port, open_paths=("/login", "/callback", "/callback/"))],
     )

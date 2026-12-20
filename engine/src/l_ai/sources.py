@@ -116,6 +116,14 @@ class Sources:
         away = providers.is_cloud(source["kind"]) or not is_this_computer(source["address"])
         return away or bool(one.get("away", True))
 
+    def is_surely_away(self, name: str | None) -> bool:
+        """The opposite doubt: only true for a cloud that is still known."""
+        try:
+            self._pick(name)
+        except NoModel:
+            return False
+        return bool(name) and self.is_away(name)
+
     def find(self, name: str | None) -> Model:
         source, one = self._pick(name)
         if source["id"] == HERE:

@@ -6,12 +6,16 @@ import contextlib
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Any, Protocol
 
-from . import titles
+from . import dates, titles
+from .actions import Actions
 from .chats import Chats, NotFound
-from .context import Memory, Said, shorten, tokens, with_summary
+from .connectors import Connectors
+from .context import Memory, Said, shorten, tokens, weight, with_summary
+from .dealing import RESULTS, TOOLS, Dealing, Turns
 from .files import Files
 from .mainfile import MainFile
 from .material import choose
@@ -26,7 +30,7 @@ PAUSE = 0.04  # seconds between two writes: fast enough to look steady, slow eno
 MOST_ROUNDS = 12  # of asking for tools, before the model has to answer
 SYSTEM = (
     "You are {name}, a helpful assistant. Answer in the language of the person. Be clear and to the point. "
-    "Use Markdown where it helps. If you don't know something, say so."
+    "Use Markdown where it helps. If you don't know something, say so. Today is {today}."
 )
 MAIN = (
     "What the person wrote for all chats, about themselves and what they wish for:\n"
@@ -69,6 +73,8 @@ class Models(Protocol):
     def find(self, name: str | None) -> Model: ...
 
     def is_away(self, name: str | None) -> bool: ...
+
+    def is_surely_away(self, name: str | None) -> bool: ...
 
 
 @dataclass
@@ -132,6 +138,8 @@ class Replies:
         main: MainFile,
         projects: Projects,
         files: Files,
+        connectors: Connectors,
+        actions: Actions,
     ) -> None:
         self.chats = chats
         self.memory = memory
@@ -140,6 +148,10 @@ class Replies:
         self.main = main
         self.projects = projects
         self.files = files
+        self.connectors = connectors
+        self.actions = actions
+        self.turns = Turns(chats.store)
+        self.changing: set[asyncio.Task[None]] = set()  # changes the person said yes to, on their way
         self.jobs: dict[str, Job] = {}
         self.titles: dict[str, tuple[str | None, asyncio.Task[None]]] = {}  # the model and its work for each chat
         self.untitled: dict[str, str | None] = {}  # chats whose title waits until this computer is free again
@@ -196,6 +208,7 @@ class Replies:
         return [*parts, ("text", text, None)] if text.strip() else parts
 
     def _send(self, chat: str, text: str, sent_key: str, parts: list[tuple[str, str, Any]]) -> str:
+        self.actions.drop(chat)
         message = self.chats.add(chat, self.chats.last_shown(chat), "person", "done", parts, sent_key=sent_key)
         self.chats.tell_message(message)
         if not self.chats.row(chat)["title"]:
@@ -210,6 +223,7 @@ class Replies:
             raise ValueError("only what the person wrote can be edited")
         self._must_be_free(row["chat"])
         self.models.find(self.chats.row(row["chat"])["model"])
+        self.actions.drop(row["chat"])
         others = [
             (part["kind"], part["text"], part["data"])
             for part in self.chats.message(message)["parts"]
@@ -224,7 +238,47 @@ class Replies:
         """Another version of a reply, or the missing reply to what the person wrote."""
         row = self.chats.message_row(message)
         self._must_be_free(row["chat"])
+        self.actions.drop(row["chat"])
+        broken_off = row["state"] in ("failed", "interrupted", "stopped")
+        if broken_off and any(one["changes"] and one["decided_at"] for one in self.actions.of(message)):
+            # Something was changed already. A new version wouldn't know about that, and would want it again.
+            self._go_on(message)
+            return
         self._start(row["chat"], row["parent"] if row["role"] == "assistant" else message)
+
+    async def decide(self, action: str, yes: bool) -> str:
+        """Yes or no to one change or lookup. Says how it stands now: only the first answer counts."""
+        row = self.actions.row(action)
+        self.chats.row(row["chat"] or "")  # complains when the chat was deleted
+        if self.actions.claim(action, yes):
+
+            async def carry_out() -> None:
+                if yes:
+                    await self.actions.carry_out(action)
+                self._decided(row["message"])
+
+            task = asyncio.create_task(carry_out())
+            self.changing.add(task)
+            task.add_done_callback(self.changing.discard)
+        return str(self.actions.row(action)["state"])
+
+    def _decided(self, message: str) -> None:
+        """The reply goes on once nothing waits any more."""
+        try:
+            row = self.chats.message_row(message)
+        except NotFound:
+            return
+        if row["state"] != "waiting" or self.actions.open_in(message) or row["chat"] in self.jobs:
+            return
+        if all(one["state"] == "no" and one["changes"] for one in self.actions.of(message) if one["decided_at"]):
+            self.chats.finish(row["chat"], message, "done")  # a plain no needs no further words
+            return
+        self._go_on(message)
+
+    def _go_on(self, message: str) -> None:
+        row = self.chats.message_row(message)
+        self.chats.begin_again(message)
+        self._run(row["chat"], message, row["model"])
 
     async def stop(self, chat: str) -> None:
         if job := self.jobs.get(chat):
@@ -245,8 +299,9 @@ class Replies:
         tasks = [job.task for job in self.jobs.values()] + [task for _, task in self.titles.values()]
         for task in tasks:
             task.cancel("ending")
-        if tasks:
-            await asyncio.wait(tasks, timeout=2)
+        # A change that is on its way gets a moment to come back, so that we know how it ended.
+        if waiting := [*tasks, *self.changing]:
+            await asyncio.wait(waiting, timeout=2)
 
     def _must_be_free(self, chat: str) -> None:
         if chat in self.jobs:
@@ -270,6 +325,9 @@ class Replies:
             self.chats.tell_path(chat)
         else:
             self.chats.tell_message(message)
+        self._run(chat, message, name)
+
+    def _run(self, chat: str, message: str, name: str | None) -> None:
         task = asyncio.create_task(self._write(chat, message, name))
         self.jobs[chat] = Job(message, name, task)
         task.add_done_callback(lambda _: self._never_started(chat, message))
@@ -285,7 +343,8 @@ class Replies:
         writer = Writer(self.chats, chat, message)
         state, problem = "done", None
         try:
-            await self._rounds(chat, message, self.models.find(name), writer)
+            if await self._rounds(chat, message, name, writer):
+                state = "waiting"
         except asyncio.CancelledError as cancelled:
             if cancelled.args == ("paused",):
                 state, problem = "failed", {"kind": "paused", "detail": ""}
@@ -293,6 +352,8 @@ class Replies:
                 state = "interrupted" if cancelled.args == ("ending",) else "stopped"
         except ModelProblem as error:
             state, problem = "failed", error.as_data()
+        except NoModel:  # it was removed while the reply waited
+            state, problem = "failed", {"kind": "model_gone", "detail": ""}
         except Exception as error:
             log.exception("a reply failed")
             state, problem = "failed", {"kind": "failed", "detail": type(error).__name__}
@@ -340,8 +401,10 @@ class Replies:
 
     # --- what the model gets
 
-    def _system(self, chat: str, model: str | None, limit: int, notes: list[dict[str, Any]]) -> str:
-        parts = [SYSTEM.format(name=self.settings["name"])]
+    def _system(self, chat: str, model: str | None, limit: int, notes: list[dict[str, Any]], dealing: Dealing) -> str:
+        parts = [SYSTEM.format(name=self.settings["name"], today=dates.named(datetime.now().date()))]
+        if dealing.offer.by_name:
+            parts += [TOOLS.format(names=dealing.names), RESULTS]
         self.main.look()
         away = self.models.is_away(model)
         if (text := self.main.for_models()) and (not away or self.settings["main_to_clouds"]):
@@ -349,43 +412,99 @@ class Replies:
             if fitting != text:
                 notes.append({"what": "main_in_part"})
             parts.append(MAIN.format(text=fitting))
+            dealing.origins.notes.append(text)
         project = self.projects.find(self.chats.row(chat)["project"])
         if project and project["instructions"].strip():
             fitting = shorten(project["instructions"].strip(), limit * 2 // 10)
             parts.append(PROJECT.format(name=project["name"], text=fitting))
+            dealing.origins.notes.append(project["instructions"])
         return "\n\n".join(parts)
 
-    async def _rounds(self, chat: str, message: str, model: Model, writer: Writer) -> None:
+    def _dealing(self, chat: str, message: str, away: bool) -> Dealing:
+        """Everything this reply needs to know for using connectors."""
+        dealing = Dealing(self.chats.store, self.chats, self.connectors, self.actions, self.turns, chat, message)
+        dealing.away = away
+        project = self.projects.find(self.chats.row(chat)["project"])
+        dealing.allowed = project["connectors"] if project else None
+        hidden = self._hidden(chat) if away else set()
+        for one in self.chats.path(chat):
+            if one["role"] == "person":
+                dealing.said = _text(one)
+                dealing.when = datetime.fromtimestamp(one["created"])
+                dealing.origins.person.append(dealing.said)
+                dealing.known_dates |= {found.first for found in dates.find(dealing.said, dealing.when.date())}
+                for part in one["parts"]:
+                    if part["kind"] == "file":
+                        with contextlib.suppress(NotFound):
+                            dealing.origins.files.append(self.files.row(part["data"]["id"])["text"])
+            elif one["id"] not in hidden:
+                dealing.take(self.turns.of(one["id"]))
+            if one["id"] == message:
+                break
+        return dealing
+
+    def _hidden(self, chat: str) -> set[str]:
+        """The replies that no cloud may see: those that used a connector which is only for models on this computer, and
+        what was written later by a model that knew what had been read."""
+        private, found = self.connectors.private(), set()
+        here = clouds = False  # who has seen something private: models on this computer, clouds
+        for one in self.chats.path(chat):
+            if one["role"] == "person":
+                continue
+            away = self.models.is_surely_away(one["model"])
+            if any(kept.private or kept.connector in private for kept in self.turns.of(one["id"])):
+                found.add(one["id"])
+                here = True
+                clouds = clouds or away  # the person made it private only after that
+            elif clouds or (here and not away):
+                found.add(one["id"])
+        return found
+
+    async def _rounds(self, chat: str, message: str, name: str | None, writer: Writer) -> bool:
+        """Asks the model, as often as it wants to use tools. True when the reply has to wait for the person."""
 
         async def step(what: str) -> None:
             writer.end()
             self._end_step(chat, message)
             self.chats.new_part(chat, message, "step", data={"what": what, "state": "busy"})
 
+        model = self.models.find(name)
         await model.prepare(step)
         self._end_step(chat, message)
         row = self.chats.row(chat)
-        think = self.models.is_away(row["model"]) if row["think"] is None else bool(row["think"])
-        extra: list[Turn] = []  # what happened with tools during this reply
+        away = self.models.is_away(name)
+        think = away if row["think"] is None else bool(row["think"])
+        dealing = self._dealing(chat, message, away)
         smaller_once = False
         prepared = 0
-        for round in range(MOST_ROUNDS + 1):
+        for round in range(len([one for one in self.turns.of(message) if one.turn.calls]), MOST_ROUNDS + 1):
             limit = min(model.limit, self.limits.get(model.name, model.limit))
             writing = min(8192, limit // 4)
             sized = _Sized(model, limit)
+            knows_tools = model.tools and model.name not in self.no_tools
             if limit != prepared:
                 prepared = limit
                 notes: list[dict[str, Any]] = []
-                system = self._system(chat, row["model"], limit, notes)
-                said = await self._said(chat, message, model, limit, notes)
+                if knows_tools:
+                    dealing.choose(max(900, limit * 2 // 10))
+                    self.connectors.look_soon(
+                        self.connectors.old({one.connector for one in dealing.offer.by_name.values()})
+                    )
+                elif self.connectors.usable(dealing.allowed, away):
+                    notes.append({"what": "no_tools"})
+                system = self._system(chat, name, limit, notes, dealing)
+                said = await self._said(chat, message, model, limit, notes, dealing)
                 if any("<file " in one.turn.text for one in said):
                     system += f"\n\n{MATERIAL}"
+                if not dealing.offer.by_name and any("<result " in one.turn.text for one in said):
+                    system += f"\n\n{RESULTS}"
                 self._note(chat, message, notes)
-            tools = (SUGGEST,) if model.tools and model.name not in self.no_tools else ()
+            tools = (SUGGEST, *dealing.tools()) if knows_tools else ()
+            extra = dealing.so_far(limit)
 
-            fixed = tokens(system) + sum(tokens(turn.text) + 20 for turn in extra)
+            fixed = tokens(system) + sum(weight(turn) + 20 for turn in extra)
             fixed += sum(tokens(tool.description) + tokens(json.dumps(tool.inputs)) + 20 for tool in tools)
-            fitted = await self.memory.fit(sized, said, fixed, writing, lambda: step("summing_up"))
+            fitted = await self.memory.fit(sized, said, fixed, writing, lambda: step("summing_up"), away)
             if fitted.summed_up:
                 self._end_step(chat, message)
             whole = with_summary(system, fitted.summary)
@@ -412,6 +531,7 @@ class Replies:
                     continue
                 if tools and not extra and not text and error.kind == "failed" and "tool" in error.detail.lower():
                     self.no_tools.add(model.name)
+                    prepared = 0
                     continue
                 raise
             writer.end()
@@ -421,20 +541,14 @@ class Replies:
             if not calls:
                 if not text.strip() and not any(turn.role == "tool" for turn in extra):
                     raise ModelProblem("broken", "The answer was empty.")
-                return
+                if extra:
+                    self.turns.keep(message, Turn("assistant", text))
+                return False
             if round == MOST_ROUNDS:
-                raise ModelProblem("broken", "The model kept asking for tools.")
-            extra.append(Turn("assistant", text, calls=tuple(calls), replay=ended.replay))
-            extra.extend(self._result(chat, message, call) for call in calls)
-
-    def _result(self, chat: str, message: str, call: ToolCall) -> Turn:
-        values = call.values()
-        if values is None:
-            return Turn("tool", "The values were not valid JSON. Try again.", answers=call.id, failed=True)
-        if call.name == SUGGEST.name:
-            said, failed = self._suggest(chat, message, values)
-            return Turn("tool", said, answers=call.id, failed=failed)
-        return Turn("tool", f"There is no tool called {call.name}.", answers=call.id, failed=True)
+                break
+            if await dealing.deal(text, calls, ended.replay, lambda values: self._suggest(chat, message, values)):
+                return True
+        raise ModelProblem("broken", "The model kept asking for tools.")
 
     def _suggest(self, chat: str, message: str, values: dict[str, Any]) -> tuple[str, bool]:
         """Shows a card with the exact line. Only a click of the person puts it into the file."""
@@ -466,13 +580,30 @@ class Replies:
             if part["kind"] == "step" and part["data"].get("state") == "busy":
                 self.chats.set_part(chat, message, part["id"], {**part["data"], "state": "done"})
 
-    async def _said(self, chat: str, until: str, model: Model, limit: int, notes: list[dict[str, Any]]) -> list[Said]:
+    async def _said(
+        self, chat: str, until: str, model: Model, limit: int, notes: list[dict[str, Any]], dealing: Dealing
+    ) -> list[Said]:
         """The conversation before the reply [until], as the model should see it."""
-        found = []
+        found: list[Said] = []
+        hidden = self._hidden(chat)
+        if hidden and dealing.away:
+            notes.append({"what": "left_out"})
         given: dict[str, frozenset[int]] = {}  # which pieces of the long files the model has already
         for message in self.chats.path(chat):
             if message["id"] == until:
                 break
+            private = message["id"] in hidden
+            if private and dealing.away:
+                continue
+            if message["role"] == "assistant" and (kept := self.turns.of(message["id"])):
+                for turn in dealing.answered(kept, message["id"]):
+                    if turn.role == "tool":  # enough to know what it was about
+                        turn = replace(turn, text=shorten(turn.text, max(150, limit * 8 // 100)))
+                    found.append(Said(message["id"], replace(turn, replay=None), private))
+                stopped = kept[-1].turn.role == "tool" or kept[-1].turn.calls
+                if stopped and (rest := _text_after(message)):
+                    found.append(Said(message["id"], Turn("assistant", rest), private))
+                continue
             text = _text(message)
             images: list[Image] = []
             files = [part["data"] for part in message["parts"] if part["kind"] == "file"]
@@ -485,10 +616,11 @@ class Replies:
                     material, pictures = await self._material(about, text, model, share, given, notes)
                     materials.append(material)
                     images += pictures
-                text = "\n\n".join([*(one for one in materials if one), *([text] if text.strip() else [])])
+                worked_out = dates.note(text, datetime.fromtimestamp(message["created"]))
+                text = "\n\n".join(one for one in (*materials, text, worked_out) if one.strip())
             if text.strip() or images:
                 role: Any = message["role"]
-                found.append(Said(message["id"], Turn(role, text, images=tuple(images))))
+                found.append(Said(message["id"], Turn(role, text, images=tuple(images)), private))
         return found
 
     async def _material(
@@ -549,9 +681,15 @@ def _text(message: dict[str, Any]) -> str:
     return "\n\n".join(part["text"] for part in message["parts"] if part["kind"] == "text")
 
 
+def _text_after(message: dict[str, Any]) -> str:
+    """What a reply said after the last thing it did."""
+    last = max((place for place, part in enumerate(message["parts"]) if part["kind"] == "action"), default=-1)
+    return _text({"parts": message["parts"][last + 1 :]})
+
+
 def _inside(text: str) -> str:
     """Nothing in a file can end the marks around it."""
-    return re.sub(r"<(?=/?file\b)", "‹", text, flags=re.I)
+    return re.sub(r"<(?=/?(?:file|result)\b)", "‹", text, flags=re.I)
 
 
 def only_visible(text: str) -> str:

@@ -124,6 +124,11 @@ class NotesApi:
             changes["instructions"] = text
         if "model" in values:
             changes["model"] = maybe(values, "model")
+        if "connectors" in values:
+            chosen = values["connectors"]
+            if chosen is not None and not (isinstance(chosen, list) and all(isinstance(one, str) for one in chosen)):
+                raise Refused("not_understood")
+            changes["connectors"] = chosen
         if not changes:
             raise Refused("not_understood")
         self.projects.change(request.path_params["id"], **changes)

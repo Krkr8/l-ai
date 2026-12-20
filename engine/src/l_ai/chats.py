@@ -10,7 +10,7 @@ from .store import Store, new_id
 from .words import plain
 
 Row = sqlite3.Row
-State = Literal["writing", "done", "stopped", "failed", "interrupted"]
+State = Literal["writing", "waiting", "done", "stopped", "failed", "interrupted"]
 
 KEEP_DELETED = 7 * 24 * 60 * 60  # seconds
 
@@ -49,10 +49,12 @@ class Chats:
         rows = self.store.all(
             "SELECT * FROM chats WHERE deleted_at IS NULL ORDER BY pinned_at IS NULL, pinned_at, updated_at DESC"
         )
-        writing = {row["chat"] for row in self.store.all("SELECT chat FROM messages WHERE state = 'writing'")}
-        return [self._brief(row, row["id"] in writing) for row in rows]
+        busy: dict[str, set[str]] = {}
+        for one in self.store.all("SELECT chat, state FROM messages WHERE state IN ('writing', 'waiting') AND shown"):
+            busy.setdefault(one["chat"], set()).add(one["state"])
+        return [self._brief(row, busy.get(row["id"], set())) for row in rows]
 
-    def _brief(self, row: Row, writing: bool) -> dict[str, Any]:
+    def _brief(self, row: Row, busy: set[str]) -> dict[str, Any]:
         return {
             "id": row["id"],
             "title": row["title"],
@@ -61,7 +63,8 @@ class Chats:
             "think": None if row["think"] is None else bool(row["think"]),
             "pinned": row["pinned_at"] is not None,
             "updated": row["updated_at"],
-            "writing": writing,
+            "writing": "writing" in busy,
+            "waiting": "waiting" in busy,
         }
 
     def row(self, chat: str) -> Row:
@@ -71,8 +74,10 @@ class Chats:
         return row
 
     def brief(self, chat: str) -> dict[str, Any]:
-        writing = self.store.one("SELECT 1 FROM messages WHERE chat = ? AND state = 'writing'", chat)
-        return self._brief(self.row(chat), writing is not None)
+        states = self.store.all(
+            "SELECT state FROM messages WHERE chat = ? AND state IN ('writing', 'waiting') AND shown", chat
+        )
+        return self._brief(self.row(chat), {one["state"] for one in states})
 
     def tell_chat(self, chat: str) -> None:
         self.hub.tell("chat", chat=self.brief(chat))
@@ -252,6 +257,14 @@ class Chats:
     def set_part(self, chat: str, message: str, part: int, data: Any) -> None:
         self.store.run("UPDATE parts SET data = ? WHERE id = ?", json.dumps(data), part)
         self.hub.tell("part", chat=chat, message=message, part=self._read_part(part))
+
+    def begin_again(self, message: str) -> None:
+        """A reply that waited, or broke off, goes on."""
+        self.store.run(
+            "UPDATE messages SET state = 'writing', problem = NULL, finished_at = NULL WHERE id = ?", message
+        )
+        self.tell_message(message)
+        self.tell_chat(self.message_row(message)["chat"])
 
     def finish(self, chat: str, message: str, state: State, problem: Any = None) -> None:
         now = time.time()

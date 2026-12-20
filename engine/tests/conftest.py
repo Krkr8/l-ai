@@ -14,6 +14,7 @@ import pytest
 import uvicorn
 from starlette.types import ASGIApp
 
+from connector_server import FakeConnectors
 from l_ai.engine import Engine
 from l_ai.guard import Keys
 from l_ai.server import listen
@@ -124,6 +125,9 @@ class World:
     engine: Engine
     http: httpx2.AsyncClient
     models: FakeModels
+    connectors: FakeConnectors
+    connector_home: str
+    opened: list[str]  # addresses that were shown in the person's browser
     keys: int = 0
     pages: list[Page] = field(default_factory=list)
 
@@ -135,6 +139,20 @@ class World:
         page = await Page(self.http, chat).open()
         self.pages.append(page)
         return page
+
+    async def connect(self, kind: str, name: str = "", **more: Any) -> dict[str, Any]:
+        """Adds a connector and agrees to all its tools as they were sorted."""
+        wanted = {"address": f"{self.connector_home}/{kind}/mcp", "name": name or kind}
+        found = (await self.http.post("/api/connectors", json=wanted)).raise_for_status().json()["connector"]
+        if more:
+            (await self.http.patch(f"/api/connectors/{found['id']}", json=more)).raise_for_status()
+        return await self.agree(found)
+
+    async def agree(self, found: dict[str, Any]) -> dict[str, Any]:
+        tools = {one["name"]: {"print": one["print"], "changes": one["changes"], "on": True} for one in found["tools"]}
+        answer = await self.http.put(f"/api/connectors/{found['id']}/tools", json={"tools": tools})
+        agreed: dict[str, Any] = answer.raise_for_status().json()["connector"]
+        return agreed
 
     async def send(self, page: Page, text: str) -> httpx2.Response:
         self.keys += 1
@@ -148,7 +166,7 @@ class World:
         return answer
 
 
-MODELS = ["echo", "slow", "fast", "bursts", "thinking", "waits", "tools", "bad-tools", "broken-json", "cut-off",
+MODELS = ["echo", "slow", "fast", "bursts", "thinking", "waits", "tools", "bad-tools", "broken-json", "cut-off", "doer",
           "error-inside", "too-short", "empty", "suggests", "quiet", "wrong-key", "no-credit", "rate-limit", "overloaded"]  # fmt: skip
 
 
@@ -169,7 +187,8 @@ def sources(address: str) -> list[dict[str, Any]]:
 
 
 @asynccontextmanager
-async def world(folder: Path) -> AsyncIterator[World]:
+async def world(folder: Path, before: World | None = None) -> AsyncIterator[World]:
+    """[before] is the world that ended, to start again with the same folder and the same connectors."""
     page = folder / "page"
     page.mkdir(exist_ok=True)
     (page / "index.html").write_text('<html lang="en"><p>hello</p></html>')
@@ -178,6 +197,9 @@ async def world(folder: Path) -> AsyncIterator[World]:
     fake = FakeModels()
     fake_socket = listen(0)
     fake_home = f"http://127.0.0.1:{fake_socket.getsockname()[1]}"
+    connectors = before.connectors if before else FakeConnectors()
+    connector_socket = listen(int(before.connector_home.rsplit(":")[-1]) if before else 0)
+    opened: list[str] = []
     engine = Engine(
         data,
         {
@@ -187,11 +209,13 @@ async def world(folder: Path) -> AsyncIterator[World]:
             "openrouter": f"{fake_home}/many/v1",
             "files": f"{fake_home}/files",
         },
+        opened.append,
     )
     sock = listen(0)
     port = sock.getsockname()[1]
     async with (
         serving(fake.app(), fake_socket.getsockname()[1], fake_socket) as fake_address,
+        serving(connectors.app(), connector_socket.getsockname()[1], connector_socket) as connector_home,
         serving(engine.app(Keys("secret"), port, page), port, sock) as address,
         httpx2.AsyncClient(
             base_url=address, headers={"Cookie": f"l-ai-{port}=secret", "Origin": address}, timeout=20
@@ -199,7 +223,7 @@ async def world(folder: Path) -> AsyncIterator[World]:
     ):
         engine.store.set("sources", sources(fake_address))
         engine.store.set("model", "fake-openai/echo")
-        here = World(engine, http, fake)
+        here = World(engine, http, fake, connectors, connector_home, opened)
         try:
             yield here
         finally:

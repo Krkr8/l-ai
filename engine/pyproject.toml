@@ -11,6 +11,8 @@ dependencies = [
   "secretstorage==3.5.0 ; sys_platform == 'linux'",
   "cryptography==51.0.1 ; sys_platform == 'linux'",
   "pypdfium2==5.15.2",
+  "mcp==2.4.0",
+  "jsonschema==4.26.0",
 ]
 
 [dependency-groups]

@@ -68,12 +68,12 @@ class Keys:
 class Guard:
     """Refuses everything that is not this app's own page."""
 
-    def __init__(self, app: ASGIApp, keys: Keys, port: int, open_paths: frozenset[str]) -> None:
+    def __init__(self, app: ASGIApp, keys: Keys, port: int, open_paths: tuple[str, ...]) -> None:
         self.app = app
         self.keys = keys
         self.host = f"127.0.0.1:{port}"
         self.cookie = f"l-ai-{port}"  # cookies are shared between ports, so the name tells them apart
-        self.open_paths = open_paths
+        self.open_paths = open_paths  # those that end with a slash stand for everything below them
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
@@ -102,7 +102,8 @@ class Guard:
         changes = scope["method"] not in ("GET", "HEAD")
         if (origin is not None or changes) and origin != f"http://{self.host}":
             return "Only L-Ai's own page can do this."
-        if scope["path"] in self.open_paths:
+        path = scope["path"]
+        if any(path == one or (one.endswith("/") and path.startswith(one)) for one in self.open_paths):
             return None
         if headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
             return "Only L-Ai's own page can do this."

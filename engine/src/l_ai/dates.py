@@ -1,0 +1,336 @@
+"""Works out what words such as "next Thursday" mean. Models are bad at it, so they get told.
+
+It knows English, German and Arabic. A word that names a weekday means the next one after today.
+"""
+
+import re
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from .words import plain
+
+DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+          "December")  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Found:
+    words: str
+    first: date
+    last: date  # the same, unless the words mean several days
+    at: tuple[int, int]
+
+    @property
+    def exact(self) -> bool:
+        return self.first == self.last
+
+
+WEEKDAYS = {
+    **{name: number for number, names in enumerate((
+        "monday montag", "tuesday dienstag", "wednesday mittwoch", "thursday donnerstag", "friday freitag",
+        "saturday samstag sonnabend", "sunday sonntag",
+    )) for name in names.split()},
+    # As [plain] writes them: without hamza, and with a plain h at the end.
+    "اثنين": 0, "ثلاثاء": 1, "ثلاثا": 1, "اربعاء": 2, "اربعا": 2, "خميس": 3, "جمعه": 4, "سبت": 5, "احد": 6,
+}  # fmt: skip
+MONTH_NAMES = {
+    **{name: number for number, names in enumerate((
+        "january januar jan يناير كانون الثاني", "february februar feb فبراير شباط", "march marz mar مارس اذار",
+        "april apr ابريل نيسان", "may mai مايو ايار", "june juni jun يونيو حزيران", "july juli jul يوليو تموز",
+        "august aug اغسطس اب", "september sep sept سبتمبر ايلول", "october oktober oct okt اكتوبر",
+        "november nov نوفمبر", "december dezember dec dez ديسمبر",
+    ), 1) for name in names.split() if name not in ("كانون", "الثاني")},
+    "تشرين الاول": 10, "تشرين الثاني": 11, "كانون الاول": 12, "كانون الثاني": 1,
+}  # fmt: skip
+NUMBERS = {
+    "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "ten": 10,
+    "einem": 1, "einer": 1, "ein": 1, "eine": 1, "zwei": 2, "drei": 3, "vier": 4, "funf": 5, "sechs": 6, "sieben": 7,
+    "zehn": 10, "ثلاثه": 3, "ثلاث": 3, "اربعه": 4, "اربع": 4, "خمسه": 5, "خمس": 5, "سته": 6, "سبعه": 7, "عشره": 10,
+}  # fmt: skip
+
+_number = "|".join(sorted(NUMBERS, key=len, reverse=True))
+_count = rf"(\d{{1,3}}|{_number})"
+_weekday = "|".join(name for name in WEEKDAYS if name.isascii())
+_arabic_weekday = "|".join(name for name in WEEKDAYS if not name.isascii())
+_month = "|".join(sorted(MONTH_NAMES, key=len, reverse=True))
+B, E = r"(?<!\w)", r"(?!\w)"  # beginning and end of a word
+
+Make = Callable[[re.Match[str], date], tuple[date, date] | date | None]
+
+
+def _in(match: re.Match[str], today: date) -> date:
+    count = NUMBERS.get(match[1]) or int(match[1])
+    unit = match[2]
+    if unit.startswith(("m", "شهر", "اشهر")):
+        return _months_later(today, count)
+    return today + timedelta(count * (7 if unit.startswith(("w", "اس")) else 1))
+
+
+def _months_later(day: date, count: int) -> date:
+    year, month = divmod(day.year * 12 + day.month - 1 + count, 12)
+    for last in (day.day, 30, 29, 28):
+        try:
+            return date(year, month + 1, last)
+        except ValueError:
+            continue
+    raise AssertionError("unreachable")
+
+
+def _next(today: date, weekday: int) -> date:
+    return today + timedelta((weekday - today.weekday() - 1) % 7 + 1)
+
+
+def _last(today: date, weekday: int) -> date:
+    return today - timedelta((today.weekday() - weekday - 1) % 7 + 1)
+
+
+def _week(today: date, later: int, start: int = 0) -> tuple[date, date]:
+    first = today - timedelta((today.weekday() - start) % 7) + timedelta(7 * later)
+    return first, first + timedelta(6)
+
+
+def _in_week(later: int) -> Make:
+    return lambda match, today: _week(today, later)[0] + timedelta(WEEKDAYS[match[1]])
+
+
+def _month_span(today: date, later: int) -> tuple[date, date]:
+    first = _months_later(today.replace(day=1), later)
+    return first, _months_later(first, 1) - timedelta(1)
+
+
+def _weekend(today: date, later: int) -> tuple[date, date]:
+    saturday = today - timedelta(1) if today.weekday() == 6 else today + timedelta(5 - today.weekday())
+    return saturday + timedelta(7 * later), saturday + timedelta(7 * later + 1)
+
+
+def _named(today: date, day: str, month: int, year: str | None) -> date | None:
+    """That day this year, or next year once it is well past."""
+    for candidate in [_year(year)] if year else [today.year, today.year + 1]:
+        try:
+            found = date(candidate, month, int(day))
+        except ValueError:
+            continue
+        if year or found >= today - timedelta(60):
+            return found
+    return None
+
+
+def _coming(today: date, day: int) -> date | None:
+    """The next day with this number."""
+    for later in range(4):
+        month = _months_later(today.replace(day=1), later)
+        try:
+            found = month.replace(day=day)
+        except ValueError:
+            continue
+        if found >= today:
+            return found
+    return None
+
+
+def _year(text: str) -> int:
+    return int(text) + 2000 if len(text) == 2 else int(text)
+
+
+def _month_name(name: str) -> int:
+    return MONTH_NAMES[re.sub(r"\s+", " ", name)]
+
+
+def _fixed(days: int) -> Make:
+    return lambda _, today: today + timedelta(days)
+
+
+# The first rule that fits wins, and what it took is not looked at again.
+RULES: list[tuple[str, Make]] = [
+    (rf"{B}(\d{{4}})-(\d{{1,2}})-(\d{{1,2}})(?!\d)", lambda m, today: _named(today, m[3], int(m[2]), m[1])),
+    (rf"{B}(\d{{1,2}})\.(\d{{1,2}})\.(\d{{4}}|\d\d)?(?!\d)", lambda m, today: _named(today, m[1], int(m[2]), m[3])),
+    (rf"{B}(\d{{1,2}})(?:st|nd|rd|th|\.)?\s+(?:of\s+)?({_month}){E}(?:,?\s+(\d{{4}}))?",
+     lambda m, today: _named(today, m[1], _month_name(m[2]), m[3])),
+    (rf"{B}({_month})\s+(?:the\s+)?(\d{{1,2}})(?:st|nd|rd|th)?{E}(?:,?\s+(\d{{4}}))?",
+     lambda m, today: _named(today, m[2], _month_name(m[1]), m[3])),
+    (rf"{B}(?:on|by|until|till|before|for)\s+the\s+(\d{{1,2}})(?:st|nd|rd|th){E}",
+     lambda m, today: _coming(today, int(m[1]))),
+    (rf"{B}(?:am|bis zum)\s+(\d{{1,2}})\.(?!\d)", lambda m, today: _coming(today, int(m[1]))),
+    # English
+    (rf"{B}(?:the\s+)?day after tomorrow{E}", _fixed(2)),
+    (rf"{B}(?:tomorrow|tmrw|tmr){E}", _fixed(1)),
+    (rf"{B}(?:today|tonight|this (?:morning|afternoon|evening)){E}", _fixed(0)),
+    (rf"{B}(?:the\s+)?day before yesterday{E}", _fixed(-2)),
+    (rf"{B}(?:yesterday|last night){E}", _fixed(-1)),
+    (rf"{B}(?:in|within)\s+{_count}\s+(day|week|month)s?{E}", _in),
+    (rf"{B}{_count}\s+(day|week|month)s?\s+from\s+(?:now|today){E}", _in),
+    (rf"{B}({_weekday})\s+(?:of\s+)?next\s+week{E}", _in_week(1)),
+    (rf"{B}next\s+week(?:\s+on)?\s+({_weekday}){E}", _in_week(1)),
+    (rf"{B}(?:a\s+week\s+(?:from|on)\s+({_weekday})|({_weekday})\s+week){E}",
+     lambda m, today: _next(today, WEEKDAYS[m[1] or m[2]]) + timedelta(7)),
+    (rf"{B}last\s+({_weekday}){E}", lambda m, today: _last(today, WEEKDAYS[m[1]])),
+    (rf"{B}this\s+week{E}", lambda _, today: _week(today, 0)),
+    (rf"{B}next\s+week{E}", lambda _, today: _week(today, 1)),
+    (rf"{B}last\s+week{E}", lambda _, today: _week(today, -1)),
+    (rf"{B}(?:this|the|at the)\s+weekend{E}", lambda _, today: _weekend(today, 0)),
+    (rf"{B}next\s+weekend{E}", lambda _, today: _weekend(today, 1)),
+    (rf"{B}(?:this|end of (?:the|this))\s+month{E}", lambda _, today: _month_span(today, 0)),
+    (rf"{B}next\s+month{E}", lambda _, today: _month_span(today, 1)),
+    # German
+    (rf"{B}ubermorgen{E}", _fixed(2)),
+    (rf"{B}(?:morgen\s+(?:fruh|vormittag|mittag|nachmittag|abend)|(?<!guten )(?<!heute )(?<!jeden )(?<!am )morgen){E}",
+     _fixed(1)),
+    (rf"{B}heute(?:\s+(?:morgen|abend|nacht|nachmittag|mittag|vormittag))?{E}", _fixed(0)),
+    (rf"{B}vorgestern{E}", _fixed(-2)),
+    (rf"{B}gestern{E}", _fixed(-1)),
+    (rf"{B}in\s+{_count}\s+(?:(tag|woche|monat)(?:en|n|e)?){E}",
+     lambda m, today: _months_later(today, NUMBERS.get(m[1]) or int(m[1])) if m[2] == "monat" else _in(m, today)),
+    (rf"{B}nachste(?:n|r)?\s+woche(?:\s+am)?\s+({_weekday}){E}", _in_week(1)),
+    (rf"{B}({_weekday})\s+(?:in\s+der\s+)?nachste(?:n|r)?\s+woche{E}", _in_week(1)),
+    (rf"{B}letzte(?:n|r)?\s+({_weekday}){E}", lambda m, today: _last(today, WEEKDAYS[m[1]])),
+    (rf"{B}diese(?:r)?\s+woche{E}", lambda _, today: _week(today, 0)),
+    (rf"{B}nachste(?:n|r)?\s+woche{E}", lambda _, today: _week(today, 1)),
+    (rf"{B}letzte(?:n|r)?\s+woche{E}", lambda _, today: _week(today, -1)),
+    (rf"{B}(?:am|dieses|dem)\s+wochenende{E}", lambda _, today: _weekend(today, 0)),
+    (rf"{B}nachstes\s+wochenende{E}", lambda _, today: _weekend(today, 1)),
+    (rf"{B}diese(?:n|m|r)\s+monat{E}", lambda _, today: _month_span(today, 0)),
+    (rf"{B}nachste(?:n|r)\s+monat{E}", lambda _, today: _month_span(today, 1)),
+    (rf"{B}(?:(?:on|by|this|next|coming|until|till|am|an|bis|kommende[nr]?|nachste[nr]?|diese[nr]?)\s+)*({_weekday}){E}",
+     lambda m, today: _next(today, WEEKDAYS[m[1]])),
+    # Arabic, also as it is spoken
+    (rf"{B}(?:بعد|عقب)\s+(?:غد|غدا|بكره|بكرا|باجر|باچر){E}", _fixed(2)),
+    (rf"{B}[بل]?(?:غدا|غد|بكره|بكرا|باجر|باچر){E}", _fixed(1)),
+    (rf"{B}(?:اليوم|الليله|هاليوم|النهارده){E}", _fixed(0)),
+    (rf"{B}(?:اول|قبل)\s+(?:امس|امبارح|البارحه){E}", _fixed(-2)),
+    (rf"{B}(?:امس|البارحه|امبارح){E}", _fixed(-1)),
+    (rf"{B}(?:بعد|خلال)\s+يومين{E}", _fixed(2)),
+    (rf"{B}(?:بعد|خلال)\s+اسبوعين{E}", _fixed(14)),
+    (rf"{B}(?:بعد|خلال)\s+(?:يوم){E}", _fixed(1)),
+    (rf"{B}(?:بعد|خلال)\s+(?:اسبوع){E}", _fixed(7)),
+    (rf"{B}(?:بعد|خلال)\s+(?:شهر){E}", lambda _, today: _months_later(today, 1)),
+    (rf"{B}(?:بعد|خلال)\s+{_count}\s+(يوم|ايام|اسبوع|اسابيع|شهر|اشهر){E}", _in),
+    (rf"{B}(?:هذا|هذ|ها)\s*(?:الاسبوع|لاسبوع){E}", lambda _, today: _week(today, 0, 6)),
+    (rf"{B}الاسبوع\s+(?:القادم|المقبل|الجاي|الجاى){E}", lambda _, today: _week(today, 1, 6)),
+    (rf"{B}الاسبوع\s+(?:الماضي|الفايت){E}", lambda _, today: _week(today, -1, 6)),
+    (rf"{B}(?:هذا\s+)?الشهر\s+(?:القادم|المقبل|الجاي){E}", lambda _, today: _month_span(today, 1)),
+    (rf"{B}(?:(?:يوم|نهار|ليله)\s+)?ال({_arabic_weekday})\s+(?:الماضي|الفايت){E}",
+     lambda m, today: _last(today, WEEKDAYS[m[1]])),
+    (rf"{B}[بو]?(?:(?:يوم|نهار|ليله)\s+ال?|ال|لل)({_arabic_weekday})(?:\s+(?:القادم|المقبل|الجاي))?{E}",
+     lambda m, today: _next(today, WEEKDAYS[m[1]])),
+]  # fmt: skip
+COMPILED = [(re.compile(pattern), make) for pattern, make in RULES]
+
+
+def find(text: str, today: date) -> list[Found]:
+    """Every date that a text names, in the order it names them."""
+    low, places = _even(text[:20_000])
+    taken: list[tuple[int, int]] = []
+    found: list[Found] = []
+    for pattern, make in COMPILED:
+        for match in pattern.finditer(low):
+            start, end = match.span()
+            if any(start < other_end and other_start < end for other_start, other_end in taken):
+                continue
+            try:
+                made = make(match, today)
+            except (ValueError, OverflowError):
+                continue
+            if made is None:
+                continue
+            first, last = made if isinstance(made, tuple) else (made, made)
+            taken.append((start, end))
+            at = places[start], places[end - 1] + 1
+            found.append(Found(" ".join(text[at[0] : at[1]].split()), first, last, at))
+    return sorted(found, key=lambda one: one.at)
+
+
+def _even(text: str) -> tuple[str, list[int]]:
+    """The text as [plain] writes it, and where each letter stood before."""
+    letters, places = [], []
+    for place, letter in enumerate(text):
+        for made in plain(letter)[1:]:
+            letters.append("'" if letter == "’" else made)
+            places.append(place)
+    return "".join(letters), places
+
+
+def named(day: date) -> str:
+    return f"{DAYS[day.weekday()]}, {day.day} {MONTHS[day.month - 1]} {day.year}"
+
+
+SOON = re.compile(
+    r"\b(?:now|in\s+(?:a|an|one|half an|\d+)\s+(?:minute|hour)s?|(?:minutes?|hours?)\s+from\s+now|jetzt|gleich|"
+    r"in\s+(?:einer|\d+|einer halben)\s+(?:minute|stunde)n?)\b|الان|هسه|"
+    r"(?:بعد|خلال)\s+(?:\S+\s+)?(?:ساعه|ساعتين|ساعات|دقيقه|دقايق|دقيقتين)"
+)
+
+
+def note(text: str, when: datetime) -> str:
+    """What the model is told along with a message. Empty when the message names no date."""
+    found: dict[str, str] = {}
+    for one in find(text, when.date()):
+        if re.fullmatch(r"\d{4}-\d\d-\d\d", one.words):
+            continue
+        meant = f"{one.first} ({DAYS[one.first.weekday()]})"
+        if not one.exact:
+            meant += f" to {one.last} ({DAYS[one.last.weekday()]})"
+        found.setdefault(one.words, meant)
+    parts = [f'"{words}" is {meant}' for words, meant in list(found.items())[:8]]
+    if SOON.search(_even(text[:20_000])[0]):
+        parts.append(f"it was {when:%H:%M} when this was written")
+    return f"[Worked out by the app: {'; '.join(parts)}]" if parts else ""
+
+
+# --- dates in what a model wants to send
+
+ISO = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
+DATE_NAME = re.compile(
+    r"(?:^|_|\b)(?:date|day|due|deadline|when|start|end|from|until|till|since|before|after)(?:$|_|\b)", re.I
+)
+
+
+def _texts(value: Any, about: Any, name: str = "") -> Iterator[tuple[str, str, Any]]:
+    if isinstance(value, str):
+        yield name, value, about
+    elif isinstance(value, dict):
+        inside = about.get("properties") if isinstance(about, dict) else None
+        for key, one in value.items():
+            yield from _texts(one, (inside or {}).get(key) if isinstance(inside, dict) else None, key)
+    elif isinstance(value, list):
+        for one in value:
+            yield from _texts(one, about.get("items") if isinstance(about, dict) else None, name)
+
+
+def is_date(name: str, about: Any) -> bool:
+    if isinstance(about, dict):
+        if about.get("format") in ("date", "date-time"):
+            return True
+        if "YYYY" in str(about.get("description", "")).upper():
+            return True
+    return bool(DATE_NAME.search(re.sub(r"([a-z])([A-Z])", r"\1_\2", name)))
+
+
+def put_right(value: Any, about: Any, today: date, name: str = "") -> Any:
+    """Turns "tomorrow" into a date, where a date belongs."""
+    if isinstance(value, dict):
+        inside = about.get("properties") if isinstance(about, dict) else None
+        inside = inside if isinstance(inside, dict) else {}
+        return {key: put_right(one, inside.get(key), today, key) for key, one in value.items()}
+    if isinstance(value, list):
+        return [put_right(one, about.get("items") if isinstance(about, dict) else None, today, name) for one in value]
+    if not isinstance(value, str) or ISO.search(value) or not is_date(name, about):
+        return value
+    found = find(value, today)
+    whole = len(found) == 1 and found[0].exact and found[0].at == (0, len(value.strip()))
+    return found[0].first.isoformat() if whole else value
+
+
+def in_values(values: dict[str, Any], schema: dict[str, Any]) -> set[date]:
+    """The dates a model wants to send, as far as they stand where a date belongs."""
+    found = set()
+    for name, text, about in _texts(values, schema):
+        if is_date(name, about):
+            for match in ISO.finditer(text):
+                try:
+                    found.add(date(int(match[1]), int(match[2]), int(match[3])))
+                except ValueError:
+                    continue
+    return found

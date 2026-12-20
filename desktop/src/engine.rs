@@ -19,6 +19,8 @@ const HEALTHY: Duration = Duration::from_secs(20);
 
 pub enum Event {
     Ready(Url),
+    /// A page for the person's own browser, such as the one where they sign in to a connector.
+    Open(Url),
     InUse,
     /// A newer version has used this data, so this one must not touch it.
     NewerData,
@@ -98,6 +100,10 @@ fn run_once(folder: &Path, shared: &Shared, tell: &impl Fn(Event)) -> std::io::R
         let Ok(message) = serde_json::from_str::<Value>(&line?) else { continue };
         if let Some(address) = message["ready"].as_str().and_then(|text| text.parse().ok()) {
             tell(Event::Ready(address));
+        } else if let Some(address) = message["open"].as_str().and_then(|text| text.parse::<Url>().ok()) {
+            if matches!(address.scheme(), "http" | "https") {
+                tell(Event::Open(address));
+            }
         } else if message["failed"] == "in-use" {
             explained = true;
             tell(Event::InUse);

@@ -47,6 +47,7 @@ class Said:
 
     id: str
     turn: Turn
+    private: bool = False  # must not reach a cloud, and neither may a summary of it
 
 
 @dataclass(frozen=True)
@@ -67,17 +68,18 @@ class Memory:
         fixed: int,
         writing: int,
         starting: Callable[[], Awaitable[None]],
+        away: bool = False,
     ) -> Fitted:
         """The turns for the next request. [fixed] is what instructions and tools take, [writing] is kept free.
 
-        [starting] is called when a summary has to be made, which takes a moment.
+        [starting] is called when a summary has to be made, which takes a moment. [away]: the model is in a cloud.
         """
         room = model.limit - fixed - writing
         if room < 200:
             raise ModelProblem("too_long", limit=model.limit)
         # One message alone may be larger than the model: then it gets its beginning and its end.
         said = [replace(one, turn=_shortened(one.turn, room * 7 // 10)) for one in said]
-        summary, rest = self._known(said)
+        summary, rest, private = self._known(said, away)
         if _size(rest, summary) <= room:
             return Fitted(_merged(rest), summary, False)
 
@@ -94,23 +96,26 @@ class Memory:
         while older:
             chunk: list[Said] = []
             size = tokens(SUM_UP) + tokens(summary) + SUMMARY_TOKENS + 200
-            while older and (not chunk or size + weight(older[0].turn) <= model.limit * 8 // 10):
+            while older and (
+                not chunk or older[0].id == chunk[-1].id or size + weight(older[0].turn) <= model.limit * 8 // 10
+            ):
                 size += weight(older[0].turn)
                 chunk.append(older.pop(0))
             summary = await self._sum_up(model, summary, chunk)
+            private = private or any(one.private for one in chunk)
             self.store.run(
-                "INSERT OR REPLACE INTO summaries (until, text, created_at) VALUES (?, ?, ?)",
-                chunk[-1].id, summary, time.time(),
+                "INSERT OR REPLACE INTO summaries (until, text, private, created_at) VALUES (?, ?, ?, ?)",
+                chunk[-1].id, summary, private, time.time(),
             )  # fmt: skip
         return Fitted(_merged(rest), summary, True)
 
-    def _known(self, said: list[Said]) -> tuple[str, list[Said]]:
+    def _known(self, said: list[Said], away: bool) -> tuple[str, list[Said], bool]:
         """The newest summary that covers the beginning of exactly this conversation, and what came after it."""
         for index in range(len(said) - 2, -1, -1):
-            row = self.store.one("SELECT text FROM summaries WHERE until = ?", said[index].id)
-            if row:
-                return row["text"], said[index + 1 :]
-        return "", said
+            row = self.store.one("SELECT text, private FROM summaries WHERE until = ?", said[index].id)
+            if row and not (away and row["private"]):
+                return row["text"], said[index + 1 :], bool(row["private"])
+        return "", said, False
 
     async def _sum_up(self, model: Answering, before: str, chunk: list[Said]) -> str:
         names = {"person": "Person", "assistant": "Assistant", "tool": "Result"}

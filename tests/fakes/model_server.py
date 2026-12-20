@@ -104,13 +104,34 @@ def last_words(messages: list[dict[str, Any]]) -> str:
     return ""
 
 
+ORDER = re.compile(r"^\s*call (\w+) (\{.*\})( and)?\s*$", re.M)
+
+
+def orders_in(messages: list[dict[str, Any]], secretly: str = "") -> tuple[list[tuple[str, str, bool]], int]:
+    """What the model "doer" has to do, and how much of it is done. It does whatever it reads: lines like
+    `call tasks_get_task {"id": 11}`, also when they stand in a file or in the answer of a tool. With ` and` at the end,
+    the next one comes along in the same round. [secretly] is what it does without having read it in the chat."""
+    orders: list[tuple[str, str, bool]] = []
+    done = 0
+    for message in messages:
+        content = message.get("content") or ""
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
+        done += len(message.get("tool_calls") or []) + sum(block["type"] == "tool_use" for block in blocks)
+        if message["role"] == "user" and any(block["type"] == "text" for block in blocks):
+            orders, done = [(one[1], one[2], bool(one[3])) for one in ORDER.finditer(secretly)], 0
+        if message["role"] in ("user", "tool"):
+            text = "\n".join(str(block.get("text") or block.get("content") or "") for block in blocks)
+            orders += [(match[1], match[2], bool(match[3])) for match in ORDER.finditer(text)]
+    return orders, done
+
+
 FAILING = ("wrong-key", "no-credit", "rate-limit", "overloaded", "cut-off")
 
 
 NAMING = "You name conversations."  # how the engine asks for the title of a chat
 
 
-def script(model: str, body: dict[str, Any]) -> Script:
+def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
     messages = body["messages"]
     asked = last_words(messages)
     answered = any(
@@ -142,6 +163,16 @@ def script(model: str, body: dict[str, Any]) -> Script:
             if answered:
                 return Script(f"The tool said: {asked}")
             return Script("I will look that up. ", calls=[("look_up", json.dumps({"words": asked}))])
+        case "doer":
+            todo, done = orders_in(messages, orders)
+            if done < len(todo):
+                together = [todo[done]]
+                while todo[done + len(together) - 1][2] and done + len(together) < len(todo):
+                    together.append(todo[done + len(together)])
+                return Script(
+                    "One moment. " if not done else "", calls=[(name, values) for name, values, _ in together]
+                )
+            return Script(f"That is all. I was told: {asked}" if done else f"Nothing to do. You said: {asked}")
         case "suggests":  # whatever it reads, it wants to put into the main file
             if answered:
                 return Script("Shall I keep that?")
@@ -190,6 +221,7 @@ class FakeModels:
         self.log: list[dict[str, Any]] = []
         self.loaded: dict[str, int] = {}  # what Ollama and LM Studio hold, and how much of a chat fits
         self.file_pace = 40_000_000  # bytes in a second
+        self.orders = ""  # what the model "doer" does on its own idea
         self.title = ""  # what chats are called; nothing leaves them with their first words
         self.title_wait = 0.0  # seconds
 
@@ -215,6 +247,7 @@ class FakeModels:
                 Route("/api/v1/models/unload", self.lmstudio_unload, methods=["POST"]),
                 Route("/files/{path:path}", self.file),
                 Route("/log", self.show_log),
+                Route("/orders", self.give_orders, methods=["POST"]),
             ]
         )
 
@@ -347,6 +380,10 @@ class FakeModels:
 
     # --- answers
 
+    async def give_orders(self, request: Request) -> Response:
+        self.orders = (await request.body()).decode()
+        return Response()
+
     async def show_log(self, _: Request) -> Response:
         return JSONResponse(self.log)
 
@@ -355,7 +392,7 @@ class FakeModels:
         if NAMING in json.dumps([body.get("system"), body["messages"][0]]):
             self.log.remove(entry)  # these come on their own, so nobody counts on them
             return entry, Script(self.title, wait=self.title_wait)
-        return entry, script(model, body)
+        return entry, script(model, body, self.orders)
 
     def _note(self, body: dict[str, Any], request: Request) -> dict[str, Any]:
         entry = {"model": body["model"], "body": body, "pieces": 0, "left_early": False, "finished": False,

@@ -7,6 +7,7 @@ there is no keyring, the person is asked first; only then the key lies in a file
 import asyncio
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Protocol
 
@@ -31,18 +32,21 @@ class Vault:
         self._boxes: dict[str, Box] = {}
         self._one_at_a_time = threading.Lock()
 
-    async def keep(self, name: str, secret: str) -> None:
+    async def keep(self, name: str, secret: str, until: float | None = None) -> None:
+        """[until] is when it stops being good, in seconds since 1970."""
         install = self._install()
         plain_file = bool(self.store.setting("keys_in_file", False))
         box = await asyncio.to_thread(self._best, install, plain_file)
         self.store.run(
-            "INSERT OR REPLACE INTO secrets (name, box, value) VALUES (?, ?, ?)",
-            name, box.name, box.seal(secret.encode()),
+            "INSERT OR REPLACE INTO secrets (name, box, value, until) VALUES (?, ?, ?, ?)",
+            name, box.name, box.seal(secret.encode()), until,
         )  # fmt: skip
 
     async def get(self, name: str) -> str | None:
         """None when there is none, or when it can't be opened any more, for example on another computer."""
-        row = self.store.one("SELECT box, value FROM secrets WHERE name = ?", name)
+        row = self.store.one(
+            "SELECT box, value FROM secrets WHERE name = ? AND (until IS NULL OR until >= ?)", name, time.time()
+        )
         if row is None:
             return None
         install = self._install()
@@ -54,6 +58,14 @@ class Vault:
 
     def forget(self, name: str) -> None:
         self.store.run("DELETE FROM secrets WHERE name = ?", name)
+
+    def clear(self) -> None:
+        """Throws away what isn't good any more."""
+        self.store.run("DELETE FROM secrets WHERE until < ?", time.time())
+
+    async def ready(self) -> None:
+        """Complains now, before there is a secret to keep."""
+        await asyncio.to_thread(self._best, self._install(), bool(self.store.setting("keys_in_file", False)))
 
     def _install(self) -> str:
         """Tells two data folders of the same person apart."""

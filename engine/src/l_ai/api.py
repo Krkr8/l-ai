@@ -11,6 +11,7 @@ from starlette.routing import Route
 
 from . import __version__
 from .chats import Chats, NotFound
+from .connectors import CantConnect, Connectors
 from .files import CantRead
 from .hub import Hub
 from .mainfile import MainFile
@@ -98,6 +99,7 @@ class Api:
         sources: Sources,
         main: MainFile,
         projects: Projects,
+        connectors: Connectors,
     ) -> None:
         self.hub = hub
         self.settings = settings
@@ -106,6 +108,7 @@ class Api:
         self.sources = sources
         self.main = main
         self.projects = projects
+        self.connectors = connectors
 
     def routes(self) -> list[Route]:
         return [
@@ -133,6 +136,7 @@ class Api:
                 "projects": self.projects.all(),
                 "main": self.main.as_data(),
                 "sources": self.sources.as_data(),
+                "connectors": self.connectors.all(),
                 "places": places(),
                 "local": self.sources.server.as_data(),
                 "downloads": [one.as_data() for one in self.sources.downloads.all.values()],
@@ -195,6 +199,7 @@ class Api:
         chat = request.path_params["chat"]
         self.chats.row(chat)
         await self.replies.stop(chat)
+        self.replies.actions.drop(chat)
         self.chats.delete(chat)
         return JSONResponse({})
 
@@ -244,6 +249,8 @@ def _answers(handler: Handler) -> Handler:
             return JSONResponse({"problem": "model_gone" if error.args else "no_model_chosen"}, 409)
         except CantAdd as error:
             return JSONResponse({"problem": error.code}, 400)
+        except CantConnect as error:
+            return JSONResponse({"problem": error.code, "facts": {"detail": error.detail}}, 400)
         except CantRead as error:
             return JSONResponse({"problem": error.code}, 415)
         except NoKeyring:

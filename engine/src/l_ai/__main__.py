@@ -84,7 +84,14 @@ class Server(uvicorn.Server):
 
 
 async def run(options: argparse.Namespace, folder: Path) -> None:
-    engine = Engine(folder, json.loads(os.environ.get("L_AI_PROVIDERS", "{}")))  # for tests
+
+    def open_page(address: str) -> None:
+        if options.shell:
+            tell(open=address)
+        else:
+            webbrowser.open(address)
+
+    engine = Engine(folder, json.loads(os.environ.get("L_AI_PROVIDERS", "{}")), open_page)  # the middle one for tests
     sock = listen(options.port)
     port = sock.getsockname()[1]
     address = f"http://127.0.0.1:{port}"
