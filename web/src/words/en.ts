@@ -114,6 +114,7 @@ export const en = {
   "suggest.question": "Add this to your main file?",
   "suggest.added": "Added to your main file",
   "suggest.declined": "Not added to your main file",
+  "suggest.from": "This comes from {from}, not from you.",
   "suggest.yes": "Add",
   "suggest.no": "No",
 
@@ -192,6 +193,9 @@ export const en = {
   "action.answer": "What {where} answered",
   "action.again": "The same was already done on {when}.",
   "action.why_not_asked": "You didn't ask for a search, so nothing is sent before you say yes.",
+  "action.why_elsewhere": "The marked words come from {from}, not from you.",
+  "action.why_unknown": "L-Ai hasn't seen this entry, so it can't tell you what it is.",
+  "action.a_file": "a file",
   "action.why_words": "The marked words didn't come from you. They would be sent to {where}.",
 
   "connector.sign_in": "Sign in",
@@ -276,7 +280,7 @@ export const en = {
   "connect.asking": "Asking…",
   "connect.it": "This server",
   "connect.no_keyring":
-    "This computer has no keyring to protect the sign-in. L-Ai can keep it in a file that only your account can open.",
+    "L-Ai can't use the keyring of this computer to protect the sign-in. It can keep it in a file that only your account can open.",
   "connect.sign_in_why": "{name} wants to know who you are. You sign in on its own page, in your browser.",
   "connect.waiting": "Sign in to {name} in your browser",
   "connect.waiting_why": "This goes on by itself when you are done there.",
@@ -464,7 +468,7 @@ export const en = {
   "add.which_why": "{name} has {count}. You can change this later in Settings.",
   "add.chosen": "Show {count}",
   "add.no_keyring":
-    "This computer has no keyring to protect the key. L-Ai can keep it in a file that only your account can open.",
+    "L-Ai can't use the keyring of this computer to protect the key. It can keep it in a file that only your account can open.",
   "add.use_file": "Keep it in a file",
   "add.done": "{name} is added",
 

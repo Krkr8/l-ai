@@ -69,6 +69,22 @@ class Origins:
                 found.append(word)
         return found + (small if len(small) > 3 else [])
 
+    def elsewhere(self, value: Any, own: str = "") -> tuple[list[str], str | None, bool]:
+        """Words that stand in what another connector or a file said, and that the person never wrote.
+
+        Also where most of them are from, "" for a file, and whether they are most of what is said here."""
+        explained: set[str] = set()
+        for text in (*self.person, *self.notes, *self.results.get(own, [])):
+            explained.update(words_of(text))
+            explained.update(stems(text))
+        words = [one for one in dict.fromkeys(words_of(value)) if len(one) > 2 and one not in SMALL]
+        odd = [one for one in words if not ({one, *stems(one)} & explained or _is_date_part(one))]
+        others = {where: texts for where, texts in self.results.items() if where != own} | {"": self.files}
+        hits = {where: {w for text in texts for w in words_of(text)} & set(odd) for where, texts in others.items()}
+        where = max(hits, key=lambda one: len(hits[one]))
+        found = [one for one in odd if any(one in some for some in hits.values())]
+        return found, where if found else None, 2 * len(found) > len(words)
+
 
 def _is_date_part(word: str) -> bool:
     return word.isdecimal() and (len(word) <= 2 or re.fullmatch(r"20[2-4]\d", word) is not None)

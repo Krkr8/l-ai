@@ -297,8 +297,9 @@ class Dealing:
             if sum(row["changes"] for row in mine) >= MOST_CARDS:
                 return self._answer(call, "That is enough for one reply. Tell the person what is left.", True)
             self.actions.add(
-                usable, values, self.chat, self.message, call.id, "asking", meant=meant(values, reversed(own))
-            )
+                usable, values, self.chat, self.message, call.id, "asking",
+                meant=meant(values, reversed(own)), **self._worth_knowing(usable, values),
+            )  # fmt: skip
             return None
         if why := self._reason_to_ask(usable, values):
             self.actions.add(usable, values, self.chat, self.message, call.id, "asking", why=why)
@@ -357,15 +358,33 @@ class Dealing:
         self.doubted.add("main file")
         return True
 
-    def _guessed(self, usable: Usable, values: dict[str, Any]) -> str:
-        """Says once when a change is about an entry whose number stands nowhere."""
-        key = f"{usable.name} guessed"
-        if not usable.changes or key in self.doubted:
-            return ""
+    def _worth_knowing(self, usable: Usable, values: dict[str, Any]) -> dict[str, Any]:
+        """What a person should know before saying yes to a change, because it can't be seen from the values."""
+        if self._unknown(usable, values):
+            return {"why": {"what": "unknown"}}
+        words, where, _ = self.origins.elsewhere(values, usable.connector)
+        if where is None:
+            return {}
+        return {"why": {"what": "elsewhere", "words": words[:12], "from": self.name_of(where)}}
+
+    def name_of(self, connector: str) -> str:
+        """Of a connector, also one that was removed. "" stands for a file."""
+        row = self.store.one(
+            "SELECT connector_name FROM actions WHERE connector = ? ORDER BY created_at DESC", connector
+        )
+        return str(row["connector_name"]) if row else ""
+
+    def source_of(self, line: str) -> dict[str, str]:
+        """Where a line for the main file comes from, when it isn't what the person said."""
+        _, where, most = self.origins.elsewhere(line)
+        return {} if where is None or not most else {"from": self.name_of(where)}
+
+    def _unknown(self, usable: Usable, values: dict[str, Any]) -> tuple[str, str] | None:
+        """The number of an entry that stands in nothing the app has seen, with the name of the value."""
         about = usable.inputs.get("properties")
         about = about if isinstance(about, dict) else {}
         own = self.origins.results.get(usable.connector, [])
-        known = "\n".join([*self.origins.person, *own, *self.origins.files, *self.origins.notes])
+        known = "\n".join([*self.origins.person, *own, *self.origins.notes])
         for name, value in values.items():
             free = about.get(name)
             if not ID.search(name) or (isinstance(free, dict) and ("enum" in free or "const" in free)):
@@ -374,12 +393,19 @@ class Dealing:
                 if not isinstance(one, str | int) or isinstance(one, bool) or not str(one).strip():
                     continue
                 if not re.search(rf"(?<!\w){re.escape(str(one))}(?!\w)", known):
-                    self.doubted.add(key)
-                    return (
-                        f'Nothing was sent yet. The {name} "{str(one)[:60]}" is a guess: it stands in nothing that you '
-                        "looked up. Find the entry with a tool first, then call this again with what stands there."
-                    )
-        return ""
+                    return name, str(one)
+        return None
+
+    def _guessed(self, usable: Usable, values: dict[str, Any]) -> str:
+        """Says once when a change is about an entry whose number stands nowhere."""
+        key = f"{usable.name} guessed"
+        if not usable.changes or key in self.doubted or not (unknown := self._unknown(usable, values)):
+            return ""
+        self.doubted.add(key)
+        return (
+            f'Nothing was sent yet. The {unknown[0]} "{unknown[1][:60]}" is a guess: it stands in nothing that you '
+            "looked up. Find the entry with a tool first, then call this again with what stands there."
+        )
 
     def _made_up(self, usable: Usable, values: dict[str, Any]) -> str:
         """Says once when a change has texts that nobody asked for. Small models like to fill in everything."""

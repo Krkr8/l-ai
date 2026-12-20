@@ -14,7 +14,12 @@ export const freshThink = shared<boolean | null>(null);
 /** The way in which a model is being added, while that window is open. */
 export const adding = shared<string | null>(null);
 /** A connector that is being added or signed in to, while that window is open. Without an id it isn't known yet. */
-export const connecting = shared<{ id: string | null; address?: string; name?: string } | null>(null);
+export const connecting = shared<{
+  id: string | null;
+  address?: string;
+  name?: string;
+  at_once?: boolean; // the person clicked on "Sign in" already
+} | null>(null);
 /** What is about to be put into the main file. */
 export const noting = shared<string | null>(null);
 /** Whether a project is being made, and the chat that should go into it. */

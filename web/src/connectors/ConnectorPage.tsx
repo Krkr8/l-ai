@@ -152,7 +152,7 @@ function Todo({ connector }: { connector: Connector }) {
       await attempt(actions.lookAtConnector(id));
       setBusy(false);
     } else if (signed === "token" && state === "sign_in") setToken(true);
-    else connecting.set({ id });
+    else connecting.set({ id, at_once: true });
   };
   return (
     <div className="told" role="status">

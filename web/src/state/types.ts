@@ -11,6 +11,7 @@ export type PartData = {
   state?: "busy" | "done" | "failed" | "open" | "added" | "declined" | ActionState;
   name?: string;
   percent?: number;
+  from?: string; // where a suggested line comes from, when it isn't what the person said
   heading?: string | null;
 } & Partial<FileBrief>;
 
@@ -29,7 +30,7 @@ export type ActionData = {
   input: Record<string, unknown>;
   state: ActionState;
   /** Why a lookup doesn't just happen. */
-  why?: { what: "not_asked" | "words"; words?: string[] };
+  why?: { what: "not_asked" | "words" | "elsewhere" | "unknown"; words?: string[]; from?: string };
   /** When the same change was made the last time, if that isn't long ago. */
   again?: number;
   /** What some numbers stand for. */

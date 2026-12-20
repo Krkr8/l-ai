@@ -30,7 +30,7 @@ export function Connect() {
     <Sheet open={now !== null} close={close} title={found ? found.name : t("connect.title")}>
       {found ? (
         found.state === "sign_in" ? (
-          <SignIn key={found.id} connector={found} />
+          <SignIn key={found.id} connector={found} atOnce={shown?.at_once} />
         ) : found.state === "unseen" ? (
           <Agree key={found.id} connector={found} close={close} />
         ) : (
@@ -247,7 +247,7 @@ const BackTo = () => (
 
 // --- 2. signing in
 
-function SignIn({ connector }: { connector: Connector }) {
+function SignIn({ connector, atOnce }: { connector: Connector; atOnce: boolean | undefined }) {
   const { id, name } = connector;
   const [address, setAddress] = useState("");
   const [trouble, setTrouble] = useState("");
@@ -271,6 +271,12 @@ function SignIn({ connector }: { connector: Connector }) {
     }
     setBusy(false);
   };
+  const begun = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only once, at the beginning
+  useEffect(() => {
+    if (atOnce && !begun.current) void begin();
+    begun.current = true;
+  }, []);
   if (trouble === "no_keyring") return <NoKeyring again={begin} />;
   if (address)
     return (

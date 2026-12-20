@@ -5,6 +5,7 @@ person at the computer. It needs mutter (part of GNOME), PyGObject and GStreamer
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,7 @@ class Session:
             "GDK_BACKEND": "wayland",
         }
         self.env.pop("DISPLAY", None)
+        self.keyring = self._keyring()
         self.log = open(self.home / "mutter.log", "w")  # noqa: SIM115
         self.mutter = subprocess.Popen(
             ["mutter", "--headless", "--wayland", "--no-x11", "--wayland-display", "l-ai-test", "--virtual-monitor", size],
@@ -68,6 +70,30 @@ class Session:
         GLib.timeout_add_seconds(10, loop.quit)
         loop.run()
         Gst.init(None)
+
+    def _keyring(self) -> subprocess.Popen | None:
+        """An empty one that is open already. Otherwise the bus starts one that finds the real keyring."""
+        if not (program := shutil.which("gnome-keyring-daemon")):
+            return None
+        place = self.home / "keyring"
+        place.mkdir(mode=0o700)
+        keyring = subprocess.Popen(
+            [program, "--foreground", "--unlock", "--components=secrets", f"--control-directory={place}"],
+            env=self.env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )  # fmt: skip
+        assert keyring.stdin
+        keyring.stdin.write(b"only for this test")
+        keyring.stdin.close()
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        for _ in range(100):
+            owned = bus.call_sync(
+                "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
+                GLib.Variant("(s)", ("org.freedesktop.secrets",)), None, 0, 5000,
+            ).unpack()[0]  # fmt: skip
+            if owned:
+                return keyring
+            time.sleep(0.05)
+        raise RuntimeError("the keyring for the test didn't start")
 
     def _call(self, api: str, path: str, part: str, method: str, values: GLib.Variant | None = None) -> tuple:
         name = f"org.gnome.Mutter.{api}"
@@ -119,8 +145,10 @@ class Session:
             raise RuntimeError(f"no screenshot: {message and message.parse_error()}")
 
     def end(self) -> None:
-        self.mutter.terminate()
-        self.mutter.wait(10)
+        for one in (self.mutter, self.keyring):
+            if one:
+                one.terminate()
+                one.wait(10)
 
 
 if __name__ == "__main__":

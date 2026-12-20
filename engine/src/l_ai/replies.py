@@ -582,7 +582,9 @@ class Replies:
         if len(cards) >= MOST_SUGGESTIONS or any(part["text"] == line for part in cards):
             return "That was offered already. Go on without it.", True
         heading = self.main.heading(only_visible(str(values.get("heading") or "")))
-        self.chats.new_part(chat, message, "suggestion", line, {"heading": heading, "state": "open"})
+        self.chats.new_part(
+            chat, message, "suggestion", line, {"heading": heading, "state": "open", **dealing.source_of(line)}
+        )
         return (
             "Not saved yet. The person now sees a card with this line and a button that adds it. Answer what they "
             "said, and tell them in a few words that they can add it with the button. Never say that you saved, "

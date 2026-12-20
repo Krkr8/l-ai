@@ -1,5 +1,5 @@
 import { Check, ChevronDown, CircleAlert, CircleHelp, PencilLine, Search, X } from "lucide-react";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { type MouseEvent, type ReactNode, useId, useMemo, useState } from "react";
 import * as actions from "../state/actions";
 import { attempt } from "../state/page";
 import { go } from "../state/route";
@@ -65,7 +65,9 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
   const [open, setOpen] = useState(false);
   const { state, where, changes, why } = data;
   const asking = state === "asking";
-  const decide = async (yes: boolean) => {
+  const decide = async (yes: boolean, event: MouseEvent) => {
+    // The second click of a double click belongs to the card that stood here before this one moved up.
+    if (event.detail > 1) return;
     setBusy(true);
     await attempt(actions.answerAction(data.action, yes));
     setBusy(false);
@@ -75,6 +77,11 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
       className="suggestion action"
       data-state={state}
       aria-label={t("action.label", { where, title: titleOfTool(data) })}
+      onMouseDown={(event) => {
+        // It would select whatever lies there now.
+        if (event.detail > 1 && !(event.target as Element).closest(".text, .answer, time"))
+          event.preventDefault();
+      }}
     >
       <p className="question" role={asking ? undefined : "status"}>
         {ICONS[state] ?? (changes ? <PencilLine size={16} /> : <Search size={16} />)}
@@ -82,16 +89,25 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
       </p>
       <h3 dir="auto">{titleOfTool(data)}</h3>
       <Values input={data.input} meant={data.meant} strange={why?.words} />
-      {asking && why && <p className="soft">{t(`action.why_${why.what}`, { where })}</p>}
+      {asking && why && (
+        <p className={why.what === "unknown" ? "careful" : "soft"}>
+          {t(`action.why_${why.what}`, { where, from: source(why.from) })}
+        </p>
+      )}
       {asking && data.again && (
         <p className="careful">{t("action.again", { when: when(data.again, true) })}</p>
       )}
       {asking && (
         <div className="buttons">
-          <button type="button" className="button main" disabled={busy} onClick={() => decide(true)}>
+          <button
+            type="button"
+            className="button main"
+            disabled={busy}
+            onClick={(event) => decide(true, event)}
+          >
             {t(changes ? "action.yes" : "action.yes_look")}
           </button>
-          <button type="button" className="button" disabled={busy} onClick={() => decide(false)}>
+          <button type="button" className="button" disabled={busy} onClick={(event) => decide(false, event)}>
             {t("action.no")}
           </button>
         </div>
@@ -109,6 +125,9 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
     </section>
   );
 }
+
+/** The name of a connector, or "a file". */
+export const source = (name: string | undefined) => name || t("action.a_file");
 
 /** How it stands, in words. */
 function outcome({ state, where, changes, problem }: ActionData): string {
