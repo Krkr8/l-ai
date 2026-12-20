@@ -22,6 +22,18 @@ let known: Known = {
   loaded: false,
   connected: true,
   version: "",
+  here: true,
+  remote: {
+    state: "unknown",
+    busy: "",
+    page: "",
+    name: "",
+    owner: "",
+    devices: [],
+    address: "",
+    problem: null,
+  },
+  window: { to: null, version: "" },
   chats: [],
   projects: [],
   main: { text: "", base: "", path: "", problem: null, tokens: 0 },
@@ -88,11 +100,17 @@ export function useKnown<T>(pick: (known: Known) => T): T {
   return useSyncExternalStore(subscribe, () => pick(known));
 }
 
+/** Whether this page is at the computer that L-Ai runs on. Keys, connectors and folders are changed only there. */
+export const useHere = () => useKnown((known) => known.here);
+/** Whether this page belongs to the desktop app on this computer, and not to a phone or a browser. */
+export const useDesktop = () =>
+  useKnown((known) => known.desktop.here && (known.here || known.window.to !== null));
+
 const numberOf = (now: string) => Number(now.slice(now.indexOf("-") + 1));
 
 export async function start(): Promise<void> {
   try {
-    const { now, ...state } = await ask<State>("GET", "/state");
+    const { now, ...state } = await ask<State>("GET", "/state", undefined, { patience: 4 * PATIENCE });
     last = now;
     recent = [];
     set({ ...state, loaded: true, connected: true, talks: {} });
@@ -106,10 +124,24 @@ export async function start(): Promise<void> {
   }
 }
 
-function listen() {
+/** How long a computer may take to answer before the page says that it doesn't, and asks again. */
+const PATIENCE = 5000;
+let waiting: ReturnType<typeof setTimeout> | undefined;
+
+function listen(patience = PATIENCE) {
   stream?.close();
   stream = new EventSource(`/api/events?after=${encodeURIComponent(last)}`);
+  // A sleeping computer doesn't refuse, it only never answers. That holds for what the browser tries by itself too.
+  const wait = () => {
+    clearTimeout(waiting);
+    waiting = setTimeout(() => {
+      set({ connected: false });
+      listen(Math.min(patience * 1.5, 4 * PATIENCE));
+    }, patience);
+  };
+  wait();
   stream.onopen = () => {
+    clearTimeout(waiting);
     if (!known.connected) set({ connected: true });
   };
   stream.onmessage = (message) => {
@@ -122,8 +154,12 @@ function listen() {
   };
   stream.onerror = () => {
     set({ connected: false });
+    wait();
     // The browser tries again by itself, unless the engine answered with a refusal.
-    if (stream?.readyState === EventSource.CLOSED) setTimeout(start, 1000);
+    if (stream?.readyState === EventSource.CLOSED) {
+      clearTimeout(waiting);
+      setTimeout(start, 1000);
+    }
   };
 }
 
@@ -146,6 +182,12 @@ function take(number: number, event: Event) {
       return set({ scheduled: event.scheduled });
     case "desktop":
       return set({ desktop: event.desktop });
+    case "remote":
+      return set({ remote: event.remote });
+    case "own_settings": // from this computer, while everything else comes from another one
+      return set({ settings: { ...known.settings, ...event.settings } });
+    case "reload":
+      return location.reload();
     case "local":
       return set({ local: event.local });
     case "main":

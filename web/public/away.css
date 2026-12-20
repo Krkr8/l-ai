@@ -1,0 +1,98 @@
+:root {
+  --bg: light-dark(#ffffff, #111214);
+  --text: light-dark(#17181b, #eceef1);
+  --soft: light-dark(#5d626b, #9a9fa8);
+  --tone: light-dark(#3c4048, #c6cad1);
+  --on: light-dark(#ffffff, #17181b);
+  --line: light-dark(#e2e4e8, #2c2e33);
+  --card: light-dark(#ffffff, #191b1e);
+  color-scheme: light dark;
+  font:
+    400 16px / 1.55 Estedad,
+    "Segoe UI",
+    "Noto Sans",
+    system-ui,
+    sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  overscroll-behavior: none;
+}
+main {
+  max-width: 30rem;
+  padding: 40px 28px;
+  text-align: center;
+}
+svg {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+.foot {
+  stroke: var(--tone);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+h1 {
+  margin: 26px 0 12px;
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+p {
+  margin: 0 0 8px;
+  text-wrap: pretty;
+}
+.soft {
+  color: var(--soft);
+  font-size: 14px;
+}
+div {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 28px 0;
+}
+button {
+  min-width: 11rem;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#again {
+  background: var(--tone);
+  border-color: var(--tone);
+  color: var(--on);
+}
+button:disabled {
+  opacity: 0.55;
+}
+button:focus-visible {
+  outline: 2px solid var(--tone);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .foot {
+    animation: none;
+  }
+}

@@ -72,7 +72,7 @@
   inset-block-start: max(12vh, env(safe-area-inset-top));
   inset-inline: 0;
   width: min(38rem, calc(100vw - 24px));
-  max-height: min(30rem, 70dvh);
+  max-height: min(30rem, calc(var(--seen) * 0.7));
   margin-inline: auto;
   display: flex;
   flex-direction: column;
@@ -83,6 +83,10 @@
   overflow: hidden;
   outline: none;
   animation: open 160ms var(--ease);
+}
+[data-keyboard] .palette {
+  inset-block-start: max(12px, env(safe-area-inset-top));
+  max-height: calc(var(--seen) - max(12px, env(safe-area-inset-top)) - 12px);
 }
 .palette[data-state="closed"] {
   animation: close 120ms ease-in forwards;

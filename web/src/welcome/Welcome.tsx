@@ -1,13 +1,14 @@
-import { Check } from "lucide-react";
+import { Check, MonitorSmartphone } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useComputer, Ways } from "../models/Add";
 import { OfferCard } from "../models/Offer";
 import { Mark } from "../pieces/Mark";
+import { OtherComputer } from "../settings/Devices";
 import { Look } from "../settings/SettingsPage";
 import * as actions from "../state/actions";
 import { useChosen } from "../state/models";
 import { attempt } from "../state/page";
-import { useKnown } from "../state/store";
+import { useDesktop, useKnown } from "../state/store";
 import { t } from "../words";
 
 const COUNT = 3;
@@ -15,6 +16,8 @@ const COUNT = 3;
 /** The first start: a name, a look, a model. Every step can be changed later in Settings. */
 export function Welcome() {
   const [step, setStep] = useState(0);
+  const [elsewhere, setElsewhere] = useState(false);
+  const desktop = useDesktop();
   const loaded = useKnown((known) => known.loaded);
   const heading = useRef<HTMLHeadingElement>(null);
   const was = useRef(step);
@@ -23,15 +26,39 @@ export function Welcome() {
     if (was.current !== step) heading.current?.focus();
     was.current = step;
   }, [step]);
+  const goElsewhere = (there: boolean) => {
+    setElsewhere(there);
+    requestAnimationFrame(() => heading.current?.focus());
+  };
   if (!loaded) return null;
   const next = () => setStep(step + 1);
   const back = step > 0 ? () => setStep(step - 1) : undefined;
   const finish = () => attempt(actions.changeSettings({ welcomed: true }));
+  if (elsewhere)
+    return (
+      <main className="welcome">
+        <div className="column" key="elsewhere">
+          <Mark size={44} />
+          <Step
+            heading={heading}
+            title={t("devices.other")}
+            why={t("welcome.other_why")}
+            back={() => goElsewhere(false)}
+          >
+            <div className="elsewhere">
+              <OtherComputer />
+            </div>
+          </Step>
+        </div>
+      </main>
+    );
   return (
     <main className="welcome">
       <div className="column" key={step}>
         <Mark size={44} />
-        {step === 0 && <NameStep heading={heading} next={next} />}
+        {step === 0 && (
+          <NameStep heading={heading} next={next} other={desktop ? () => goElsewhere(true) : undefined} />
+        )}
         {step === 1 && (
           <Step heading={heading} title={t("welcome.look")} back={back}>
             <div className="looks">
@@ -88,7 +115,9 @@ const Step = ({ heading, title, why, back, later, children }: StepProps) => (
   </>
 );
 
-function NameStep({ heading, next }: Heading & { next: () => void }) {
+type NameProps = Heading & { next: () => void; other: (() => void) | undefined };
+
+function NameStep({ heading, next, other }: NameProps) {
   const name = useKnown((known) => known.settings.name);
   const [text, setText] = useState(name);
   const save = async () => {
@@ -120,6 +149,12 @@ function NameStep({ heading, next }: Heading & { next: () => void }) {
           {t("welcome.next")}
         </button>
       </form>
+      {other && (
+        <button type="button" className="quiet other" onClick={other}>
+          <MonitorSmartphone size={17} />
+          {t("devices.other")}
+        </button>
+      )}
     </Step>
   );
 }

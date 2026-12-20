@@ -4,7 +4,8 @@ export const en = {
   "language.code": "en",
 
   "app.reconnecting": "Connecting to L-Ai again…",
-  "app.away": "L-Ai isn't running on this computer. Open it from its icon.",
+  "app.away_there":
+    "{name} can't be reached right now. It may be off or asleep, or Tailscale isn't connected.",
   "app.skip": "Skip to the conversation",
 
   "side.label": "Chats",
@@ -380,6 +381,14 @@ export const en = {
   "problem.picture_broken": "This picture can't be read. Save it as JPEG or PNG, then try again.",
   "problem.pdf_locked": "This PDF is protected with a password. Save a copy without it, then try again.",
   "problem.pdf_broken": "This PDF can't be read. It may be damaged.",
+  "problem.only_there": "This can only be changed on the computer that L-Ai runs on.",
+  "problem.window_not_an_address":
+    "This isn't an address of Tailscale. It ends with ts.net, and Settings on the other computer shows it.",
+  "problem.window_unreachable":
+    "The other computer can't be reached. Check that it is on, and that Tailscale is connected on both.",
+  "problem.window_not_let_in":
+    "The other computer doesn't let this one in. Both have to be signed in to the same Tailscale account.",
+  "problem.window_not_l_ai": "There is something else at this address, or a much older L-Ai.",
   "problem.unknown": "That didn't work. Try again.",
 
   "find.label": "Search everything",
@@ -409,6 +418,7 @@ export const en = {
   "welcome.later": "Decide later",
   "welcome.meanwhile": "Look around while it downloads",
   "welcome.ready": "{model} is ready.",
+  "welcome.other_why": "This app then shows the L-Ai that runs there, with the same chats.",
   "welcome.start": "Start",
 
   "model.choose": "Choose a model",
@@ -657,6 +667,70 @@ export const en = {
     "A small L-Ai over any window. Your desktop doesn't let programs choose keys for this. Add a shortcut in its keyboard settings and give it this command:",
   "desktop.copy_command": "Copy command",
   "desktop.quit": "Quit L-Ai",
+  "devices.title": "Other devices",
+  "devices.why":
+    "Use L-Ai on your iPhone and your laptop too, with the same chats. Tailscale joins your own devices into a private network, so nothing is open to the internet.",
+  "devices.get": "Get Tailscale for this computer",
+  "devices.get_why":
+    "It is a separate program by another company, and free for personal use. Install it, and this goes on by itself.",
+  "devices.get_it": "Go to the download",
+  "devices.sign_in": "Sign in to Tailscale",
+  "devices.sign_in_why":
+    "You sign in on its own page, in your browser. Use the same account on all your devices.",
+  "devices.signed_in": "Signed in to Tailscale as {owner}",
+  "devices.stopped": "Tailscale is switched off or isn't running on this computer.",
+  "devices.connect": "Connect",
+  "devices.not_approved": "This computer has to be approved in your Tailscale network first.",
+  "devices.no_names": "Names are switched off in your Tailscale network. Switch on MagicDNS there.",
+  "devices.tagged":
+    "This computer has a tag in Tailscale, so it belongs to nobody there and L-Ai can't tell who is coming in. Remove the tag and sign in again.",
+  "devices.tailscale_page": "Open the page of Tailscale",
+  "devices.open": "Open L-Ai to your devices",
+  "devices.open_why": "Only devices that are signed in as {owner} get in.",
+  "devices.public_name":
+    "The connection needs a certificate, and certificates are listed in public. So the name {name} can be seen there, but nothing else.",
+  "devices.turn_on": "Turn on",
+  "devices.turn_off": "Turn off",
+  "devices.done": "Done",
+  "devices.asking": "Asking Tailscale…",
+  "devices.waiting": "Tailscale wants a yes from you in your browser",
+  "devices.page_again": "If no page opened, go here:",
+  "devices.certificate": "Getting everything ready. This can take a minute.",
+  "devices.no_answer": "Tailscale doesn't answer. Open it, then try again.",
+  "devices.not_allowed": "Tailscale doesn't let your account change this on this computer.",
+  "devices.not_allowed_linux":
+    "Tailscale lets only the administrator change this. Run this command once in a terminal to allow your account too, then try again.",
+  "devices.too_long": "Nobody said yes on Tailscale's page in time. Try again.",
+  "devices.no_port":
+    "Tailscale leads every address it has for this to other programs already. Switch one of them off there, then try again.",
+  "devices.failed": "Tailscale couldn't do this. Try again.",
+  "devices.failed_with": "Tailscale couldn't do this. It says: {detail}",
+  "devices.code": "Code for the camera of your phone",
+  "devices.phone": "On your iPhone",
+  "devices.phone_join": "Get Tailscale from the App Store and sign in as {owner}.",
+  "devices.phone_scan": "Scan this code with the camera.",
+  "devices.phone_keep": "In Safari, tap Share, then Add to Home Screen.",
+  "devices.copy": "Copy address",
+  "devices.only_you": "Only {owner} gets in.",
+  "devices.list": "Your other devices: {devices}.",
+  "devices.from_afar":
+    "You are using the L-Ai on {name}. Models, keys, connectors and this access are changed on that computer itself.",
+  "devices.window":
+    "This is a window to the L-Ai on {name}. The chats are kept there, and it has to be running. Models, keys and connectors are changed on that computer itself.",
+  "devices.own_again": "Use this computer's own L-Ai",
+  "devices.other": "Use the L-Ai on my other computer",
+  "devices.other_why":
+    "This app then shows the L-Ai that runs there, with its chats. What you have here stays here, and you can come back at any time.",
+  "devices.searching": "Looking for your other computers…",
+  "devices.none_found":
+    "No L-Ai was found. On the other computer, open Settings, go to Other devices and turn it on.",
+  "devices.search_again": "Look again",
+  "devices.use_it": "Use",
+  "devices.by_address": "Or enter its address",
+  "devices.open_it": "Open",
+  "devices.models_there": "Models are added and removed on the computer itself.",
+  "devices.connectors_there": "Connectors are added on the computer itself, and you sign in to them there.",
+  "devices.there": "Do this on the computer that L-Ai runs on.",
   "quick.open": "Open in L-Ai",
   "quick.first": "Open L-Ai once to set it up. Then you can write from here.",
   "quick.no_model": "There is no model for new chats yet.",
@@ -676,6 +750,7 @@ export const en = {
   "update.done": "This is L-Ai {version} now",
   "settings.about": "About",
   "settings.version": "L-Ai {version}",
+  "settings.version_there": "L-Ai {version}. On the other computer: {there}",
   "settings.keys": "Keyboard",
   "settings.key_send": "Send",
   "settings.key_line": "New line",

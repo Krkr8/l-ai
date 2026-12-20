@@ -6,7 +6,7 @@ import * as actions from "../state/actions";
 import { Problem } from "../state/api";
 import { attempt, connecting, say } from "../state/page";
 import { go } from "../state/route";
-import { useKnown } from "../state/store";
+import { useHere, useKnown } from "../state/store";
 import type { Connector } from "../state/types";
 import { Top } from "../Top";
 import { moment, t } from "../words";
@@ -140,6 +140,7 @@ function Todo({ connector }: { connector: Connector }) {
   const { id, name, state, problem, signed } = connector;
   const [busy, setBusy] = useState(false);
   const [token, setToken] = useState(false);
+  const here = useHere();
   const words =
     state === "sign_in" && signed === "token"
       ? t("connect.wrong_token", { name })
@@ -157,15 +158,19 @@ function Todo({ connector }: { connector: Connector }) {
   return (
     <div className="told" role="status">
       <p>{words}</p>
-      <div className="buttons">
-        <button type="button" className="button main" onClick={act} disabled={busy}>
-          {state === "problem"
-            ? t("add.again")
-            : state === "unseen"
-              ? t("connector.look_at_tools")
-              : t(signed === "token" ? "connector.new_token" : "connector.sign_in")}
-        </button>
-      </div>
+      {here || state === "problem" ? (
+        <div className="buttons">
+          <button type="button" className="button main" onClick={act} disabled={busy}>
+            {state === "problem"
+              ? t("add.again")
+              : state === "unseen"
+                ? t("connector.look_at_tools")
+                : t(signed === "token" ? "connector.new_token" : "connector.sign_in")}
+          </button>
+        </div>
+      ) : (
+        <p>{t("devices.there")}</p>
+      )}
       <NewToken connector={connector} open={token} close={() => setToken(false)} />
     </div>
   );
@@ -204,6 +209,7 @@ function Switches({ connector }: { connector: Connector }) {
 }
 
 function ToolList({ connector }: { connector: Connector }) {
+  const here = useHere();
   const { id, count, changing, unseen } = connector;
   const [found, setFound] = useState<actions.FullConnector>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: the numbers say that something about the tools changed
@@ -217,24 +223,31 @@ function ToolList({ connector }: { connector: Connector }) {
       <h2>{t("connector.tools")}</h2>
       <Tools
         tools={tools}
-        change={async (tool, to) => {
-          // It moves at once. If the engine says no, the next look puts it back.
-          setFound(
-            (now) =>
-              now && {
-                ...now,
-                tools: now.tools.map((one) => (one.name === tool.name ? { ...one, ...to } : one)),
-              },
-          );
-          const next = await attempt(actions.agreeToTools(id, { [tool.name]: { print: tool.print, ...to } }));
-          if (!next) void actions.connector(id).then(setFound, () => {});
-        }}
+        change={
+          !here
+            ? undefined
+            : async (tool, to) => {
+                // It moves at once. If the engine says no, the next look puts it back.
+                setFound(
+                  (now) =>
+                    now && {
+                      ...now,
+                      tools: now.tools.map((one) => (one.name === tool.name ? { ...one, ...to } : one)),
+                    },
+                );
+                const next = await attempt(
+                  actions.agreeToTools(id, { [tool.name]: { print: tool.print, ...to } }),
+                );
+                if (!next) void actions.connector(id).then(setFound, () => {});
+              }
+        }
       />
     </section>
   );
 }
 
 function Ways({ connector }: { connector: Connector }) {
+  const here = useHere();
   const { id, name, signed, state } = connector;
   const [token, setToken] = useState(false);
   const [sure, setSure] = useState(false);
@@ -272,7 +285,7 @@ function Ways({ connector }: { connector: Connector }) {
             {t("connector.sign_out")}
           </button>
         )}
-        {signed === "token" && (
+        {here && signed === "token" && (
           <button type="button" className="button" onClick={() => setToken(true)}>
             <KeyRound size={16} />
             {t("connector.new_token")}

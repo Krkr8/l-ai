@@ -24,6 +24,7 @@ import { DropdownMenu } from "radix-ui";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FetchingEntry } from "../models/Fetching";
 import { Mark } from "../pieces/Mark";
+import { pushAway } from "../pieces/phone";
 import * as actions from "../state/actions";
 import { attempt, drawer, finding, founding, renaming, say } from "../state/page";
 import { go, route } from "../state/route";
@@ -46,12 +47,14 @@ export function Sidebar() {
   const open = drawer.use();
   const current = here.at === "chat" ? here.chat : null;
   const projects = useKnown((known) => known.projects);
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => (nav.current ? pushAway(nav.current, () => drawer.set(false)) : undefined), []);
   const { pinned, others, inside } = useMemo(() => sorted(chats, projects), [chats, projects]);
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: Escape and the button inside do the same */}
       <div className="veil" data-on={open || undefined} onClick={() => drawer.set(false)} />
-      <nav className="side" aria-label={t("side.label")} data-open={open || undefined}>
+      <nav ref={nav} className="side" aria-label={t("side.label")} data-open={open || undefined}>
         <header>
           <Mark size={24} />
           <button

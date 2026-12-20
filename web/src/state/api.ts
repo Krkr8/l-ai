@@ -11,8 +11,15 @@ export class Problem extends Error {
   }
 }
 
-/** A file goes as it is, everything else as JSON. [last] is for what is sent while the page is closing. */
-export async function ask<T>(method: string, path: string, body?: unknown, last = false): Promise<T> {
+type How = {
+  /** It is sent while the page is closing. */
+  last?: boolean;
+  /** How many milliseconds it may take. */
+  patience?: number;
+};
+
+/** A file goes as it is, everything else as JSON. */
+export async function ask<T>(method: string, path: string, body?: unknown, how: How = {}): Promise<T> {
   const content =
     body === undefined
       ? {}
@@ -23,7 +30,8 @@ export async function ask<T>(method: string, path: string, body?: unknown, last 
   try {
     answer = await fetch(`/api${path}`, {
       method,
-      keepalive: last,
+      keepalive: how.last ?? false,
+      ...(how.patience ? { signal: AbortSignal.timeout(how.patience) } : {}),
       ...content,
     });
   } catch {

@@ -4,7 +4,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  height: 100dvh;
+  height: var(--seen);
 }
 
 .top {
@@ -44,6 +44,8 @@
 
 .start {
   flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -333,7 +335,7 @@
   width: 100%;
   max-width: calc(var(--column) + 48px);
   margin-inline: auto;
-  padding: 0 24px max(18px, env(safe-area-inset-bottom));
+  padding: 0 24px max(18px, var(--under));
 }
 .field {
   display: flex;
@@ -435,7 +437,7 @@
   }
   .bottom {
     padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
-    padding-block-end: max(10px, env(safe-area-inset-bottom));
+    padding-block-end: max(10px, var(--under));
   }
   /* Smaller letters make an iPhone zoom in when typing starts. */
   .grow {

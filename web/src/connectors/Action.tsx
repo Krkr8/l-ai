@@ -3,7 +3,7 @@ import { Fragment, type MouseEvent, type ReactNode, useId, useMemo, useState } f
 import * as actions from "../state/actions";
 import { attempt, connecting } from "../state/page";
 import { go } from "../state/route";
-import { useKnown } from "../state/store";
+import { useHere, useKnown } from "../state/store";
 import type { ActionData, ActionState, Part } from "../state/types";
 import { t, type Word, when } from "../words";
 import { day, inOneLine, label, labels, pieces, plain, seen } from "./values";
@@ -170,11 +170,13 @@ export function whyNot(code: string, where: string): string {
 const SIGN_IN = ["sign_in", "sign_in_ended", "more_access"];
 
 function SignInAgain({ data }: { data: ActionData }) {
+  const here = useHere();
   const there = useKnown((known) => known.connectors.find((one) => one.id === data.connector));
   const word = SIGN_IN.includes(data.problem ?? "")
     ? there?.state === "sign_in" && "connector.sign_in"
     : data.problem === "tool_changed" && there?.state === "unseen" && "connector.look_at_tools";
   if (!word) return null;
+  if (!here) return <p>{t("devices.there")}</p>;
   const act = () =>
     word === "connector.sign_in" && there?.signed !== "token"
       ? connecting.set({ id: data.connector, at_once: true })

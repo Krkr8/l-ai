@@ -45,13 +45,14 @@ export const looker = (page, size, style, mode) => async (name) => {
 export const change = (page, what) =>
   page.evaluate((value) => fetch("/api/settings", { method: "PATCH", body: JSON.stringify(value) }), what);
 
-/** The whole test for every style, light and dark, at a desk and on a phone. */
+/** [plan] can also be a function that makes it for one test. The whole test for every style, light and dark, at a desk and on a phone. */
 export function everyLook(what, plan, walk) {
   for (const [size, options] of Object.entries({ desk: {}, phone }))
     describe(`${what}, ${size}`, { concurrency: process.env.CI ? 2 : 6 }, () => {
       for (const style of styles)
         it(style, { timeout: 120_000 }, async (t) => {
-          const w = await world(t, { ...plan, settings: { style }, page: options });
+          const { settings, ...more } = typeof plan === "function" ? await plan(t) : plan;
+          const w = await world(t, { ...more, settings: { ...settings, style }, page: options });
           for (const mode of ["light", "dark"]) {
             await change(w.page, { mode });
             await w.page.locator(`html[data-mode=${mode}]`).waitFor();

@@ -5,7 +5,7 @@ import { Toggle } from "../models/Picker";
 import { CopyText } from "../pieces/Copy";
 import * as actions from "../state/actions";
 import { attempt } from "../state/page";
-import { useKnown } from "../state/store";
+import { useDesktop, useKnown } from "../state/store";
 import { t } from "../words";
 import { pressed, shown } from "./keys";
 
@@ -14,7 +14,7 @@ export function OnThisDesktop() {
   const desktop = useKnown((known) => known.desktop);
   const settings = useKnown((known) => known.settings);
   const base = useId();
-  if (!desktop.here) return null;
+  if (!useDesktop()) return null;
   return (
     <section id="desktop">
       <h2>{t("desktop.title")}</h2>
@@ -123,8 +123,10 @@ const RELEASES = "https://github.com/Krkr8/l-ai/releases/latest";
 
 /** The version, and a newer one when there is one. */
 export function About() {
-  const version = useKnown((known) => known.version);
-  const { here, update } = useKnown((known) => known.desktop);
+  const there = useKnown((known) => known.version);
+  const { to, version } = useKnown((known) => known.window);
+  const { update } = useKnown((known) => known.desktop);
+  const here = useDesktop();
   const look = useKnown((known) => known.settings.look_for_updates);
   const id = useId();
   const busy = ["looking", "fetching", "installing"].includes(update.state);
@@ -132,7 +134,9 @@ export function About() {
   return (
     <section id="about">
       <h2>{t("settings.about")}</h2>
-      <p className="soft">{t("settings.version", { version })}</p>
+      <p className="soft">
+        {to ? t("settings.version_there", { version, there }) : t("settings.version", { version: there })}
+      </p>
       {here && newer && (
         <div className="newer">
           <h3>{t("update.found", { version: newer })}</h3>

@@ -1,0 +1,208 @@
+/* Other devices: the way there step by step, and the code for the phone. */
+
+.way {
+  display: grid;
+  margin-block-start: 20px;
+  list-style: none;
+}
+.way > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 14px;
+  padding-block-end: 22px;
+}
+/* The line from one step to the next. */
+.way > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-block: 34px 6px;
+  inset-inline-start: 13.5px;
+  width: 1px;
+  background: var(--line);
+}
+.way > li > i {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--soft);
+  font-size: 13.5px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.way > li[data-now] > i {
+  border-color: var(--tone);
+  background: var(--tone);
+  color: var(--on);
+}
+.way > li[data-done] > i {
+  color: var(--tone);
+}
+.way h3,
+.welcome .way h3,
+.sheet .way h3 {
+  padding: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+.way > li:not([data-now]) h3 {
+  color: var(--soft);
+}
+.way .more {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding-block: 4px 6px;
+  animation: arrive 200ms ease-out;
+}
+.way .more > * {
+  max-width: 100%;
+}
+.way p {
+  text-wrap: pretty;
+}
+.way .refused {
+  padding: 0;
+}
+.way .button,
+.others .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.way a:not(.button) {
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-block: 8px;
+  padding-inline: 16px 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+}
+.command code {
+  font: 13px / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.command .button {
+  flex: none;
+  margin-inline-start: auto;
+}
+.refused .command {
+  margin-block-start: 10px;
+}
+
+.reach {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 28px;
+  margin-block: 22px 18px;
+}
+.reach .code {
+  width: 176px;
+  height: 176px;
+  padding: 6px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+}
+.reach .code svg {
+  display: block;
+  width: 100%;
+  fill: #101114;
+  animation: arrive 200ms ease-out;
+}
+.reach h3 {
+  margin-block-end: 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.reach ol {
+  display: grid;
+  gap: 7px;
+  padding-inline-start: 1.3em;
+}
+.reach li::marker {
+  color: var(--soft);
+}
+#devices .command + .soft {
+  margin-block: 14px 18px;
+}
+#devices .soft + .buttons {
+  margin-block-start: 16px;
+}
+#devices .instead {
+  margin-block-start: 20px;
+}
+
+.others {
+  display: grid;
+  gap: 16px;
+}
+.others .again {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  font-size: 14px;
+  color: var(--soft);
+}
+.others .refused {
+  padding: 0;
+}
+.welcome form.by-address,
+.by-address {
+  display: flex;
+  align-items: end;
+  justify-content: start;
+  gap: 10px;
+  width: 100%;
+  padding-block-start: 4px;
+}
+.by-address .line {
+  flex: 1;
+  max-width: none;
+  margin: 0;
+}
+.by-address .input,
+.welcome form.by-address .input {
+  width: 100%;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 15px;
+  text-align: start;
+}
+.by-address .button {
+  height: 42px;
+}
+
+@media (max-width: 820px) {
+  .reach {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .by-address .input,
+  .welcome form.by-address .input {
+    font-size: 16px;
+  }
+}
+/* Shortcuts are nothing to somebody who holds a phone. */
+@media (hover: none) and (pointer: coarse) {
+  .for-keys {
+    display: none;
+  }
+}

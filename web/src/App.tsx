@@ -8,14 +8,16 @@ import { AddToMain } from "./notes/AddToMain";
 import { MainPage } from "./notes/MainPage";
 import { Palette } from "./palette/Palette";
 import { Mark } from "./pieces/Mark";
+import { tellColours } from "./pieces/phone";
 import { Founding } from "./projects/Founding";
 import { ProjectPage } from "./projects/ProjectPage";
+import { shortName } from "./settings/Devices";
 import { SettingsPage } from "./settings/SettingsPage";
 import { ChatMenu, ChatName, goTo, Sidebar, titleOf } from "./side/Sidebar";
 import * as actions from "./state/actions";
 import { drawer, finding, notice, renaming, say } from "./state/page";
 import { go, route } from "./state/route";
-import { get, useKnown } from "./state/store";
+import { get, useDesktop, useKnown } from "./state/store";
 import { Top } from "./Top";
 import { Box } from "./talk/Box";
 import { Conversation, type Handle } from "./talk/Conversation";
@@ -33,17 +35,24 @@ export function useLook() {
     if (!loaded) return; // the engine has sent the page in the right colours already
     dataset.style = settings.style;
     dataset.mode = settings.mode;
-  }, [settings, loaded]);
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    // The colours change slowly. What counts is where they end.
+    const tell = () => void setTimeout(tellColours, 400);
+    tell();
+    system.addEventListener("change", tell);
+    return () => system.removeEventListener("change", tell);
+  }, [settings.style, settings.mode, loaded]);
 }
 
 /** After an update the app says so, once. */
 function useNewVersion() {
   const updated = useKnown((known) => known.loaded && known.desktop.updated);
+  const mine = useDesktop();
   useEffect(() => {
-    if (!updated) return;
-    say(t("update.done", { version: get().version }));
+    if (!updated || !mine) return;
+    say(t("update.done", { version: get().window.version }));
     void actions.desktop({ do: "seen" }).catch(() => {});
-  }, [updated]);
+  }, [updated, mine]);
 }
 
 export function App() {
@@ -259,15 +268,22 @@ function useTravel(start: boolean) {
 
 function Connection() {
   const connected = useKnown((known) => known.connected);
-  const [late, setLate] = useState(false);
+  const there = useKnown((known) => (known.here ? "" : shortName(known.window.to ?? known.remote.name)));
+  const [late, setLate] = useState<"" | "late" | "away">("");
   useEffect(() => {
-    if (connected) return setLate(false);
-    const timer = setTimeout(() => setLate(true), 1500);
-    return () => clearTimeout(timer);
-  }, [connected]);
+    if (connected) return setLate("");
+    const timers = [
+      setTimeout(() => setLate("late"), 1500),
+      // At the computer itself, L-Ai is about to come back. Another one may be off.
+      there && setTimeout(() => setLate("away"), 8000),
+    ];
+    return () => {
+      for (const timer of timers) if (timer) clearTimeout(timer);
+    };
+  }, [connected, there]);
   return (
     <div className="connection" role="status">
-      {late && <p>{t("app.reconnecting")}</p>}
+      {late && <p>{late === "away" ? t("app.away_there", { name: there }) : t("app.reconnecting")}</p>}
     </div>
   );
 }

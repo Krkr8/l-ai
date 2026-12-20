@@ -257,6 +257,30 @@ export type Desktop = {
   updated: boolean;
 };
 
+/** The way in for the person's other devices, through their Tailscale network. */
+export type Remote = {
+  state:
+    | "unknown"
+    | "missing"
+    | "stopped"
+    | "signed_out"
+    | "not_approved"
+    | "tagged"
+    | "no_names"
+    | "off"
+    | "on";
+  busy: "" | "sign_in" | "connect" | "on" | "certificate";
+  /** Of Tailscale, while it waits for a yes there. */
+  page: string;
+  name: string;
+  owner: string;
+  devices: string[];
+  address: string;
+  problem: { code: string; detail: string } | null;
+};
+/** Whether this L-Ai shows the one on another computer, and the version of the program on this one. */
+export type AWindow = { to: string | null; version: string };
+
 export type Model = {
   name: string;
   label: string;
@@ -320,6 +344,10 @@ export type Computer = {
 
 export type State = {
   version: string;
+  /** Whether this page is on the computer that L-Ai runs on. */
+  here: boolean;
+  remote: Remote;
+  window: AWindow;
   chats: Chat[];
   projects: Project[];
   main: MainFile;
@@ -348,6 +376,9 @@ export type Event =
   | { kind: "connectors"; connectors: Connector[] }
   | { kind: "scheduled"; scheduled: Schedule[] }
   | { kind: "desktop"; desktop: Desktop }
+  | { kind: "remote"; remote: Remote }
+  | { kind: "own_settings"; settings: Partial<Settings> }
+  | { kind: "reload" }
   | { kind: "local"; local: Local }
   | { kind: "download"; download: Download }
   | { kind: "path"; chat: string; messages: Message[] }

@@ -109,7 +109,7 @@
   max-width: calc(var(--column) + 48px);
   min-height: 62px;
   margin-inline: auto;
-  padding: 10px 24px max(14px, env(safe-area-inset-bottom));
+  padding: 10px 24px max(14px, var(--under));
   border-block-start: 1px solid var(--line);
   font-size: 13.5px;
   color: var(--soft);
@@ -499,7 +499,7 @@
 }
 .large-close img {
   max-width: 100%;
-  max-height: calc(100dvh - 48px);
+  max-height: calc(var(--seen) - 48px);
   border-radius: 12px;
 }
 

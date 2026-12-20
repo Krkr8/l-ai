@@ -6,7 +6,8 @@ import { t } from "../words";
 import { label, seen } from "./values";
 
 export type Choice = { changes: boolean; on: boolean };
-type Props = { tools: ConnectorTool[]; change: (tool: ConnectorTool, to: Choice) => void };
+/** Without [change] they can only be looked at. */
+type Props = { tools: ConnectorTool[]; change?: ((tool: ConnectorTool, to: Choice) => void) | undefined };
 
 /** The tools of a connector in two groups. The person has the last word about which is which. */
 export function Tools({ tools, change }: Props) {
@@ -43,9 +44,13 @@ function Tool({ tool, change }: { tool: ConnectorTool; change: Props["change"] }
   return (
     <li data-off={!tool.on || undefined}>
       <div className="two">
-        <label htmlFor={id} dir="auto">
-          {name}
-        </label>
+        {change ? (
+          <label htmlFor={id} dir="auto">
+            {name}
+          </label>
+        ) : (
+          <span dir="auto">{name}</span>
+        )}
         {tool.description && (
           <button
             type="button"
@@ -66,16 +71,22 @@ function Tool({ tool, change }: { tool: ConnectorTool; change: Props["change"] }
         )}
         {tool.state === "changed" && <small>{t("connector.tool_changed")}</small>}
       </div>
-      <button
-        type="button"
-        className="icon"
-        aria-label={move}
-        title={move}
-        onClick={() => change(tool, { changes: !tool.changes, on: tool.on })}
-      >
-        {tool.changes ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
-      </button>
-      <Toggle id={id} on={tool.on} change={(on) => change(tool, { changes: tool.changes, on })} />
+      {change ? (
+        <>
+          <button
+            type="button"
+            className="icon"
+            aria-label={move}
+            title={move}
+            onClick={() => change(tool, { changes: !tool.changes, on: tool.on })}
+          >
+            {tool.changes ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
+          </button>
+          <Toggle id={id} on={tool.on} change={(on) => change(tool, { changes: tool.changes, on })} />
+        </>
+      ) : (
+        !tool.on && <span className="there">{t("connector.off")}</span>
+      )}
     </li>
   );
 }

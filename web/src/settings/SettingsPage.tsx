@@ -7,13 +7,16 @@ import { type Mode, STYLES, type Style } from "../state/types";
 import { Schedules } from "../today/ScheduleList";
 import { t, type Word } from "../words";
 import { About, OnThisDesktop } from "./Desktop";
+import { OtherDevices } from "./Devices";
 import { Models } from "./Models";
 
 export function SettingsPage({ part }: { part: string | undefined }) {
   const page = useRef<HTMLDivElement>(null);
+  const loaded = useKnown((known) => known.loaded);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: everything above gets its height only when it is loaded
   useLayoutEffect(() => {
     if (part) page.current?.querySelector(`#${CSS.escape(part)}`)?.scrollIntoView();
-  }, [part]);
+  }, [part, loaded]);
   return (
     <div className="settings" ref={page}>
       <div className="column">
@@ -26,8 +29,9 @@ export function SettingsPage({ part }: { part: string | undefined }) {
         <Models />
         <ConnectorList />
         <Schedules />
+        <OtherDevices />
         <OnThisDesktop />
-        <section>
+        <section className="for-keys">
           <h2>{t("settings.keys")}</h2>
           <dl className="keys">
             <Keys name={t("side.search")} keys={["Ctrl", "K"]} />

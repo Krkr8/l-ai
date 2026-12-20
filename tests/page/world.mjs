@@ -9,7 +9,7 @@ import { chromium, webkit } from "playwright";
 
 export const root = fileURLToPath(new URL("../..", import.meta.url));
 const windows = process.platform === "win32";
-const python = join(root, "engine/.venv", windows ? "Scripts/python.exe" : "bin/python");
+export const python = join(root, "engine/.venv", windows ? "Scripts/python.exe" : "bin/python");
 export const shots = join(root, "test-results");
 mkdirSync(shots, { recursive: true });
 
@@ -31,7 +31,7 @@ async function until(check, what, seconds = 20) {
 
 export { until };
 
-const freePort = async () => {
+export const freePort = async () => {
   const { createServer } = await import("node:net");
   return new Promise((done) => {
     const server = createServer().listen(0, "127.0.0.1", () => {
@@ -55,8 +55,9 @@ const places = (address) => ({
 
 /** An engine that can be started, killed and started again on the same data. */
 export class Engine {
-  constructor(data, port, models) {
+  constructor(data, port, models, env = {}) {
     this.data = data;
+    this.env = env;
     this.models = models;
     this.port = port;
     this.waiting = [];
@@ -72,7 +73,9 @@ export class Engine {
         L_AI_DATA: this.data,
         L_AI_PAGE: join(root, "web/dist"),
         DBUS_SESSION_BUS_ADDRESS: "unix:path=/nowhere/at/all", // never the keyring of whoever runs this
+        L_AI_TAILSCALE: "/nowhere/at/all", // never the one of whoever runs this
         ...(this.models && { L_AI_PROVIDERS: JSON.stringify(places(this.models)) }),
+        ...this.env,
       },
       "pipe",
     );
@@ -154,7 +157,7 @@ async function connect(engine, address, name) {
 
 /**
  * Ends by itself with the test. `fresh` shows the first start. plan: { fresh, model, settings, chats: [number of messages, …], browser: "chromium" | "webkit", page: options,
- * connectors: { name: kind } } - those are added and all their tools are agreed to. An empty object only starts their server.
+ * env: more for the engine, connectors: { name: kind } } - those are added and all their tools are agreed to. An empty object only starts their server.
  */
 export async function world(test, plan = {}) {
   const folder = mkdtempSync(join(tmpdir(), "l-ai-test-"));
@@ -171,7 +174,7 @@ export async function world(test, plan = {}) {
   const seeding = start([join(root, "tests/page/seed.py"), data, models, JSON.stringify(plan)]);
   const seeded = await new Promise((done) => seeding.once("exit", done));
   if (seeded !== 0) throw new Error("the test data wasn't made");
-  const engine = new Engine(data, await freePort(), models);
+  const engine = new Engine(data, await freePort(), models, plan.env);
   const login = await engine.start();
   ending.push(() => engine.end());
   const added = {};
@@ -205,6 +208,8 @@ export async function world(test, plan = {}) {
     context,
     page,
     problems,
+    models,
+    watch,
     endModels: fake.end,
     connectors: others && {
       address: others.address,

@@ -225,26 +225,6 @@
   align-items: stretch;
   gap: 10px;
 }
-.quick-by-hand .command {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding-block: 8px;
-  padding-inline: 16px 8px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--card);
-}
-.quick-by-hand code {
-  font: 13px / 1.5 var(--mono);
-  overflow-wrap: anywhere;
-}
-.quick-by-hand .button {
-  flex: none;
-  margin-inline-start: auto;
-}
 .newer {
   margin-block: 14px 20px;
   padding: 18px 20px;

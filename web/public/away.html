@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>L-Ai</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="stylesheet" href="/away.css" />
+    <script src="/away.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 64 72" height="44" aria-hidden="true">
+        <path d="M10 10V62" />
+        <path class="foot" d="M32 62H54" />
+      </svg>
+      <h1>Your computer can't be reached</h1>
+      <p>L-Ai runs on your other computer. It may be off or asleep, or L-Ai isn't running there.</p>
+      <p>Check too that Tailscale is connected on both.</p>
+      <div>
+        <button type="button" id="again">Try again</button>
+        <button type="button" id="own" hidden>Use this computer's own L-Ai</button>
+      </div>
+      <p class="soft" role="status" id="told">It opens by itself as soon as the computer is back.</p>
+    </main>
+  </body>
+</html>

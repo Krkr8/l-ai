@@ -6,6 +6,7 @@ import {
   History,
   MessageSquare,
   MessageSquareText,
+  MonitorSmartphone,
   Moon,
   NotebookText,
   Palette as Paint,
@@ -26,7 +27,7 @@ import { goTo, hasLocal, titleOf } from "../side/Sidebar";
 import * as actions from "../state/actions";
 import { adding, attempt, connecting, finding, founding, seeking, seekingLine } from "../state/page";
 import { go } from "../state/route";
-import { useKnown } from "../state/store";
+import { useHere, useKnown } from "../state/store";
 import { type Found as Answer, type Mode, type Pieces, STYLES } from "../state/types";
 import { t, type Word, when } from "../words";
 
@@ -77,6 +78,7 @@ function Find() {
   const paused = useKnown((known) => known.local.paused);
   const local = useKnown(hasLocal);
   const connectors = useKnown((known) => known.connectors);
+  const here = useHere();
   const list = useRef<HTMLDivElement>(null);
 
   const all = useMemo<Found[]>(
@@ -123,19 +125,30 @@ function Find() {
         icon: <CalendarClock size={17} />,
         run: () => go({ at: "settings", part: "scheduled" }),
       },
+      ...(here
+        ? [
+            {
+              key: "add-model",
+              group: "actions" as const,
+              name: t("add.title"),
+              icon: <Plus size={17} />,
+              run: () => adding.set("choose"),
+            },
+            {
+              key: "add-connector",
+              group: "actions" as const,
+              name: t("connect.title"),
+              icon: <Plus size={17} />,
+              run: () => connecting.set({ id: null }),
+            },
+          ]
+        : []),
       {
-        key: "add-model",
+        key: "devices",
         group: "actions",
-        name: t("add.title"),
-        icon: <Plus size={17} />,
-        run: () => adding.set("choose"),
-      },
-      {
-        key: "add-connector",
-        group: "actions",
-        name: t("connect.title"),
-        icon: <Plus size={17} />,
-        run: () => connecting.set({ id: null }),
+        name: t("devices.title"),
+        icon: <MonitorSmartphone size={17} />,
+        run: () => go({ at: "settings", part: "devices" }),
       },
       ...connectors.map(
         (one): Found => ({
@@ -183,7 +196,7 @@ function Find() {
         }),
       ),
     ],
-    [local, paused, connectors],
+    [local, paused, connectors, here],
   );
   const { answer, asked } = useAnswer(text);
   const found = useMemo(() => {

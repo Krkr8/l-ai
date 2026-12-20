@@ -1,13 +1,14 @@
 import { ChevronRight, CircleAlert, Cpu, History, Plug, Plus } from "lucide-react";
 import { connecting } from "../state/page";
 import { go } from "../state/route";
-import { useKnown } from "../state/store";
+import { useHere, useKnown } from "../state/store";
 import { t } from "../words";
 import { stateOf } from "./ConnectorPage";
 
 /** The connectors in Settings. */
 export function ConnectorList() {
   const connectors = useKnown((known) => known.connectors);
+  const here = useHere();
   return (
     <section id="connectors">
       <h2>{t("settings.connectors")}</h2>
@@ -41,11 +42,14 @@ export function ConnectorList() {
           );
         })}
       </ul>
+      {!here && <p className="soft">{t("devices.connectors_there")}</p>}
       <div className="buttons">
-        <button type="button" className="button" onClick={() => connecting.set({ id: null })}>
-          <Plus size={16} />
-          {t("connect.title")}
-        </button>
+        {here && (
+          <button type="button" className="button" onClick={() => connecting.set({ id: null })}>
+            <Plus size={16} />
+            {t("connect.title")}
+          </button>
+        )}
         <button type="button" className="button" onClick={() => go({ at: "activity" })}>
           <History size={16} />
           {t("activity.title")}

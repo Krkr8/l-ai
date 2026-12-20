@@ -3,7 +3,7 @@
     python fake_tailscale.py <state.json> status --json
 
 The state can be changed by writing the file: `state` as BackendState, `user`, `tags`, `allowed` (whether Serve is
-switched on for the network), `denied` (as on Linux without `--operator`), `serve` (the configuration).
+switched on for the network), `peers` (the person's other computers), `denied` (as on Linux without `--operator`), `serve` (the configuration).
 """
 
 import json
@@ -16,7 +16,7 @@ NET = "tail0000.ts.net"
 PEOPLE = {"7": {"LoginName": "kim@example.com"}, "8": {"LoginName": "robin@example.com"}}
 FRESH: dict[str, Any] = {
     "state": "Running", "user": 7, "tags": [], "name": "kim-pc", "allowed": True, "denied": False, "serve": {},
-    "wait": 0.3,
+    "wait": 0.3, "peers": ["iphone", "old-laptop"],
 }  # fmt: skip
 
 
@@ -40,7 +40,8 @@ def read(state: Path) -> dict[str, Any]:
 def status(now: dict[str, Any]) -> dict[str, Any]:
     if now["state"] != "Running":
         return {"BackendState": now["state"], "Self": {"DNSName": ""}, "User": None, "Peer": None}
-    peers = [("iphone", 7, []), ("old-laptop", 7, []), ("printer", 7, ["tag:things"]), ("robins-pc", 8, [])]
+    mine: list[tuple[str, int, list[str]]] = [(name, 7, []) for name in now["peers"]]
+    peers = [*mine, ("printer", 7, ["tag:things"]), ("robins-pc", 8, [])]
     return {
         "BackendState": "Running",
         "Self": {"DNSName": f"{now['name']}.{NET}.", "UserID": now["user"], "Tags": now["tags"] or None, "Online": True},
@@ -61,7 +62,10 @@ def main(state: Path, ask: list[str]) -> int:
         print(json.dumps(now["serve"]))
         return 0
     if now["denied"]:
-        print("Access denied: serve config denied\n\nUse 'sudo tailscale serve'.\nTo not require root, use", file=sys.stderr)
+        print(
+            "Access denied: serve config denied\n\nUse 'sudo tailscale serve'.\nTo not require root, use",
+            file=sys.stderr,
+        )
         print("'sudo tailscale set --operator=$USER' once.", file=sys.stderr)
         return 1
     if ask == ["login"]:

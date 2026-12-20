@@ -7,6 +7,10 @@
   --danger: light-dark(#a32020, #ffa39a);
   --float: 0 1px 2px rgb(0 0 0 / 0.08), 0 12px 32px -8px rgb(0 0 0 / 0.28);
   --column: 46rem;
+  /* How much of the page can be seen. On a phone, the keyboard lies over the rest. */
+  --seen: 100dvh;
+  --covered: 0px;
+  --under: env(safe-area-inset-bottom);
   font: 400 15px / 1.5 var(--letters);
   background: var(--bg);
   color: var(--text);
@@ -15,15 +19,24 @@
   text-size-adjust: 100%;
 }
 
+[data-keyboard] {
+  --under: 0px;
+}
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
 }
 
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 body {
   margin: 0;
-  overflow: hidden;
+  touch-action: manipulation;
 }
 
 h1,
@@ -189,7 +202,7 @@ kbd {
 .app {
   display: grid;
   grid-template-columns: 268px minmax(0, 1fr);
-  height: 100dvh;
+  height: var(--seen);
 }
 
 .side {
@@ -198,7 +211,7 @@ kbd {
   min-height: 0;
   gap: 2px;
   padding: 10px;
-  padding-block-end: max(10px, env(safe-area-inset-bottom));
+  padding-block-end: max(10px, var(--under));
   background: var(--side);
   font-size: 14px;
 }
@@ -347,6 +360,7 @@ kbd {
     inset-inline-start: 0;
     z-index: 20;
     width: min(320px, 84vw);
+    touch-action: pan-y;
     padding-block-start: max(10px, env(safe-area-inset-top));
     padding-inline-start: max(10px, env(safe-area-inset-left));
     visibility: hidden;

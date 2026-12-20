@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { awayPage, fitAboveKeyboard } from "./pieces/phone";
 import { Quick } from "./quick/Quick";
 import { start, wake } from "./state/store";
 import "./styles/fonts.css";
@@ -13,10 +14,14 @@ import "./styles/models.css";
 import "./styles/notes.css";
 import "./styles/connectors.css";
 import "./styles/today.css";
+import "./styles/devices.css";
 import "./styles/quick.css";
 
 void start();
 document.addEventListener("visibilitychange", wake);
+addEventListener("online", wake);
+fitAboveKeyboard();
+awayPage();
 const root = document.getElementById("root");
 const [, first, second] = location.hash.split("/");
 if (root) createRoot(root).render(first === "quick" ? <Quick clear={second === "clear"} /> : <App />);

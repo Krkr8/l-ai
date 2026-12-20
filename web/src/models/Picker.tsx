@@ -5,7 +5,7 @@ import * as actions from "../state/actions";
 import { type Choice, sourceName, useChoices, useChosen } from "../state/models";
 import { adding, attempt, freshThink } from "../state/page";
 import { go } from "../state/route";
-import { useKnown } from "../state/store";
+import { useHere, useKnown } from "../state/store";
 import { t } from "../words";
 
 const simple = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -23,6 +23,7 @@ export function Picker({
   const [open, setOpen] = useState(false);
   const { id, choice } = useChosen(chat, project);
   const any = useKnown((known) => known.sources.some((source) => source.models.length > 0));
+  const here = useHere();
   const name = choice?.model.label ?? t(id ? "model.gone" : "model.choose");
   const inside = (
     <>
@@ -33,7 +34,11 @@ export function Picker({
   );
   if (!any)
     return (
-      <button type="button" className="picker-button" onClick={() => adding.set("choose")}>
+      <button
+        type="button"
+        className="picker-button"
+        onClick={() => (here ? adding.set("choose") : go({ at: "settings", part: "models" }))}
+      >
         {inside}
       </button>
     );

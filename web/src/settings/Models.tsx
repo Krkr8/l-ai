@@ -10,7 +10,7 @@ import { hasLocal } from "../side/Sidebar";
 import * as actions from "../state/actions";
 import { Problem } from "../state/api";
 import { adding, attempt, say } from "../state/page";
-import { useKnown } from "../state/store";
+import { useHere, useKnown } from "../state/store";
 import type { Local, Model, Settings, Source } from "../state/types";
 import { problem, size, t, type Word } from "../words";
 
@@ -18,6 +18,7 @@ export function Models() {
   const sources = useKnown((known) => known.sources);
   const local = useKnown(hasLocal);
   const downloads = useDownloads();
+  const here = useHere();
   return (
     <>
       <section id="models">
@@ -41,10 +42,14 @@ export function Models() {
             ),
           )}
         </ul>
-        <button type="button" className="button" onClick={() => adding.set("choose")}>
-          <Plus size={16} />
-          {t("settings.models_add")}
-        </button>
+        {here ? (
+          <button type="button" className="button" onClick={() => adding.set("choose")}>
+            <Plus size={16} />
+            {t("settings.models_add")}
+          </button>
+        ) : (
+          <p className="soft">{t("devices.models_there")}</p>
+        )}
       </section>
       {(local || downloads.length > 0) && <ThisComputer />}
     </>
@@ -53,6 +58,7 @@ export function Models() {
 
 // --- what there is
 
+/** Without anything to do, there is no menu. */
 type EntryProps = { icon: ReactNode; name: string; about: ReactNode; children: ReactNode };
 const Entry = ({ icon, name, about, children }: EntryProps) => (
   <li>
@@ -61,22 +67,25 @@ const Entry = ({ icon, name, about, children }: EntryProps) => (
       <bdi className="one">{name}</bdi>
       <small>{about}</small>
     </div>
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger asChild>
-        <button type="button" className="icon" aria-label={t("settings.more", { name })}>
-          <Ellipsis size={18} />
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu" align="end" sideOffset={4} collisionPadding={8}>
-          {children}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    {children && (
+      <DropdownMenu.Root modal={false}>
+        <DropdownMenu.Trigger asChild>
+          <button type="button" className="icon" aria-label={t("settings.more", { name })}>
+            <Ellipsis size={18} />
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content className="menu" align="end" sideOffset={4} collisionPadding={8}>
+            {children}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    )}
   </li>
 );
 
 function FileEntry({ model }: { model: Model }) {
+  const here = useHere();
   const remove = async (file: boolean) => {
     if (await attempt(actions.removeFile(model.name, file)))
       say(t("settings.removed", { name: model.label }));
@@ -91,21 +100,26 @@ function FileEntry({ model }: { model: Model }) {
         </>
       }
     >
-      <DropdownMenu.Item onSelect={() => remove(false)}>
-        <Trash2 size={16} />
-        {t("settings.remove")}
-      </DropdownMenu.Item>
-      {model.fetched && !model.missing && (
-        <DropdownMenu.Item className="danger" onSelect={() => remove(true)}>
-          <Trash2 size={16} />
-          {t("settings.remove_file")}
-        </DropdownMenu.Item>
+      {here && (
+        <>
+          <DropdownMenu.Item onSelect={() => remove(false)}>
+            <Trash2 size={16} />
+            {t("settings.remove")}
+          </DropdownMenu.Item>
+          {model.fetched && !model.missing && (
+            <DropdownMenu.Item className="danger" onSelect={() => remove(true)}>
+              <Trash2 size={16} />
+              {t("settings.remove_file")}
+            </DropdownMenu.Item>
+          )}
+        </>
       )}
     </Entry>
   );
 }
 
 function SourceEntry({ source }: { source: Source }) {
+  const here = useHere();
   const [window, setWindow] = useState<"models" | "key" | null>(null);
   const [models, setModels] = useState<Model[]>([]);
   const away = source.models.every((one) => one.away);
@@ -132,7 +146,7 @@ function SourceEntry({ source }: { source: Source }) {
           <ListChecks size={16} />
           {t("settings.choose_models")}
         </DropdownMenu.Item>
-        {(source.has_key || source.kind === "address") && (
+        {here && (source.has_key || source.kind === "address") && (
           <DropdownMenu.Item onSelect={() => setWindow("key")}>
             <KeyRound size={16} />
             {t("settings.change_key")}
@@ -232,6 +246,7 @@ function inMemory(local: Local, name: string): string {
 }
 
 function ThisComputer() {
+  const here = useHere();
   const local = useKnown((known) => known.local);
   const settings = useKnown((known) => known.settings);
   const files = useKnown((known) => known.sources.find((one) => one.id === "here")?.models);
@@ -294,17 +309,19 @@ function ThisComputer() {
             ))}
         </select>
       </div>
-      <div className="setting">
-        <span>
-          {t("settings.folder")}
-          <small>
-            <bdi>{computer?.folder}</bdi>
-          </small>
-        </span>
-        <button type="button" className="button" onClick={() => setChoosing(true)}>
-          {t("settings.folder_change")}
-        </button>
-      </div>
+      {here && (
+        <div className="setting">
+          <span>
+            {t("settings.folder")}
+            <small>
+              <bdi>{computer?.folder}</bdi>
+            </small>
+          </span>
+          <button type="button" className="button" onClick={() => setChoosing(true)}>
+            {t("settings.folder_change")}
+          </button>
+        </div>
+      )}
       <Sheet open={choosing} close={() => setChoosing(false)} title={t("settings.folder")}>
         <Files
           want="folder"

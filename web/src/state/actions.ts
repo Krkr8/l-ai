@@ -57,9 +57,17 @@ export const desktop = (
 
 type Change = { base: string; before?: number | null };
 
+/** The way in for the person's other devices. */
+export const remote = (what: "look" | "sign_in" | "connect" | "on" | "off") =>
+  ask("POST", "/remote", { do: what });
+/** Makes this L-Ai a window to the one at an address, or one of its own again. */
+export const lookInto = (to: string | null) => ask("POST", "/window", { to });
+export type Reachable = { name: string; address: string };
+export const otherComputers = () => ask<{ found: Reachable[] }>("POST", "/window/search");
+
 export const readMain = () => ask<MainFile>("GET", "/main");
 export const saveMain = (text: string, base: string, last = false) =>
-  ask<Change>("PUT", "/main", { text, base }, last);
+  ask<Change>("PUT", "/main", { text, base }, { last });
 export const addToMain = (text: string, heading: string | null) =>
   ask<Change>("POST", "/main/add", { text, heading });
 export const mainVersions = () => ask<{ versions: MainVersion[] }>("GET", "/main/versions");
