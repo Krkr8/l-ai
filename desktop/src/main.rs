@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod engine;
+mod outside;
 
 use engine::{Engine, Event};
 use std::sync::{
@@ -69,7 +70,7 @@ fn on_engine(app: &AppHandle, home: &Home, event: Event) {
             WebviewUrl::External(address)
         }
         Event::Open(address) => {
-            let _ = tauri_plugin_opener::open_url(address.as_str(), None::<&str>);
+            outside::open(address.as_str());
             return;
         }
         Event::InUse => WebviewUrl::App("in-use.html".into()),
@@ -99,7 +100,7 @@ fn show(app: &AppHandle, home: &Home, target: WebviewUrl) {
         .on_navigation(move |url| is_ours(url, home.lock().unwrap().as_ref()))
         .on_new_window(|url, _| {
             if matches!(url.scheme(), "http" | "https" | "mailto") {
-                let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+                outside::open(url.as_str());
             }
             NewWindowResponse::Deny
         })
