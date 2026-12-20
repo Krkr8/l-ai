@@ -80,11 +80,11 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
       ["wrong", "Anthropic didn't accept this key"],
       ["empty", "there is no credit on this account"],
     ]) {
-      await dialog.getByLabel("Key").fill(key);
+      await dialog.getByLabel("Key", { exact: true }).fill(key);
       await dialog.getByRole("button", { name: "Connect" }).click();
       await dialog.getByRole("alert").filter({ hasText: said }).waitFor();
     }
-    await dialog.getByLabel("Key").fill("good");
+    await dialog.getByLabel("Key", { exact: true }).fill("good");
     await dialog.getByRole("button", { name: "Connect" }).click();
     await closed(w);
     assert.equal((await settings(w)).model, "test/echo", "nothing goes to a cloud without being chosen");
@@ -122,7 +122,7 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
       await add(w, name);
       if (needsKey) {
         const connect = async (key) => {
-          await dialog.getByLabel("Key").fill(key);
+          await dialog.getByLabel("Key", { exact: true }).fill(key);
           await dialog.getByRole("button", { name: "Connect" }).click();
         };
         await connect("wrong");
@@ -171,7 +171,7 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     const { page } = w;
     await add(w, "OpenRouter");
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Key").fill("good");
+    await dialog.getByLabel("Key", { exact: true }).fill("good");
     await dialog.getByRole("button", { name: "Connect" }).click();
     await dialog.getByLabel("Search models").fill("maker 3 model 31");
     await dialog.getByRole("checkbox").check();

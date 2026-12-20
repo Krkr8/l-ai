@@ -1,5 +1,6 @@
 //! Looks for a newer version, and puts it in the place of this one when the person says so. What was fetched has to be
-//! signed with the key that belongs to L-Ai, wherever it came from.
+//! signed with the key that belongs to L-Ai, wherever it came from. The version is signed too (`requireSignedVersion`),
+//! so an old one, with its old mistakes, can't be handed out as new.
 
 use crate::{RESTART, engine::Engine};
 use serde_json::json;
@@ -87,12 +88,7 @@ pub fn install(app: &AppHandle) {
             )
             .await;
         // On Windows this ends the app, and the installer opens the new one.
-        let done = fetched.and_then(|content| {
-            if !is_for(&update.signature, &update.version) {
-                return Err(Error::SignatureUtf8("it belongs to another version".into()));
-            }
-            update.install(content)
-        });
+        let done = fetched.and_then(|content| update.install(content));
         match done {
             Ok(()) => {
                 RESTART.store(true, Ordering::SeqCst);
@@ -101,7 +97,11 @@ pub fn install(app: &AppHandle) {
             Err(error) => {
                 eprintln!("the newer version wasn't installed: {error}");
                 let why = match error {
-                    Error::Minisign(_) | Error::Base64(_) | Error::SignatureUtf8(_) => "not_signed",
+                    Error::Minisign(_)
+                    | Error::Base64(_)
+                    | Error::SignatureUtf8(_)
+                    | Error::SignedVersionMismatch { .. }
+                    | Error::MissingSignedVersion => "not_signed",
                     Error::Reqwest(_) | Error::Network(_) => "unreachable",
                     _ => "failed",
                 };
@@ -109,31 +109,4 @@ pub fn install(app: &AppHandle) {
             }
         }
     });
-}
-
-/// Whether the file was signed as this version. Otherwise an old one, with its old mistakes, could be handed out as new.
-/// The note with its name is signed too, and that was checked with the file.
-fn is_for(signature: &str, version: &str) -> bool {
-    use base64::{Engine, prelude::BASE64_STANDARD};
-    let text = BASE64_STANDARD.decode(signature).ok().and_then(|text| String::from_utf8(text).ok());
-    text.unwrap_or_default()
-        .lines()
-        .filter_map(|line| line.strip_prefix("trusted comment:"))
-        .any(|note| note.contains(&format!("file:L-Ai_{version}_")))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_for;
-    use base64::{Engine, prelude::BASE64_STANDARD};
-
-    #[test]
-    fn an_old_version_is_not_a_new_one() {
-        let signed = BASE64_STANDARD.encode(
-            "untrusted comment: signature from tauri secret key\nRUS\ntrusted comment: timestamp:1\tfile:L-Ai_1.2.0_x64-setup.exe\nabc",
-        );
-        assert!(is_for(&signed, "1.2.0"));
-        assert!(!is_for(&signed, "1.3.0"));
-        assert!(!is_for("what?", "1.2.0"));
-    }
 }

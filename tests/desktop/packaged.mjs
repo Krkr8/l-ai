@@ -7,7 +7,7 @@
 //
 // Updating from within the app needs the .sig files beside the newer installer, as the build makes them.
 import assert from "node:assert/strict";
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -25,12 +25,6 @@ const config = mkdtempSync(join(tmpdir(), "l-ai-config-")); // of the person, wh
 const env = { ...process.env, L_AI_DATA: data, ...(windows ? {} : { XDG_CONFIG_HOME: config }) };
 const run = (program, ...rest) =>
   execFileSync(program, rest, { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }).trim();
-const later = (program, ...rest) =>
-  new Promise((done, fail) =>
-    execFile(program, rest, { encoding: "utf8", env }, (error, out) =>
-      error ? fail(error) : done(out.trim()),
-    ),
-  );
 const powershell = (script) => run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script);
 
 async function until(what, check, seconds = 20) {
@@ -82,13 +76,12 @@ async function measured() {
   // Ctrl, Alt, Space
   if (windows)
     return Number(powershell(`${WINDOWS}; [W.N]::Measure([byte[]](0x11, 0x12, 0x20), "L-Ai quick box")`));
-  // Both begin together, and xdotool waits by itself until the window is there.
-  const waiting = later("xdotool", "search", "--sync", "--onlyvisible", "--name", "^L-Ai quick box$");
-  await sleep(300);
-  const started = Date.now();
-  run("xdotool", "key", "ctrl+alt+space");
-  await waiting;
-  return Date.now() - started;
+  // Looks again and again without a pause. (`xdotool search --sync` looks only twice a second.)
+  const script = `s=$(date +%s%N); xdotool key ctrl+alt+space
+    until xdotool search --onlyvisible --name '^L-Ai quick box$' > /dev/null 2>&1; do
+      [ $(( $(date +%s%N) - s )) -gt 5000000000 ] && break; done
+    echo $(( ($(date +%s%N) - s) / 1000000 ))`;
+  return Number(run("bash", "-c", script));
 }
 
 const press = (key) =>
@@ -447,7 +440,9 @@ const checks = {
   },
   "killing it by force leaves nothing behind": async () => {
     const app = await open();
-    app.kill("SIGKILL");
+    if (first.endsWith(".AppImage"))
+      run("pkill", "-KILL", "-x", "l-ai"); // what was started is only its wrapper
+    else app.kill("SIGKILL");
     await app.ended;
     await gone();
   },

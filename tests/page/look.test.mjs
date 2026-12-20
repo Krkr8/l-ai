@@ -32,12 +32,12 @@ everyLook("the look", { model: "rich", chats: [6, 4, 2, 8] }, async (w, { small,
   await page.evaluate(() => (location.hash = "#/settings/models"));
   await page.getByRole("button", { name: "Add a model" }).click();
   await page.getByRole("button", { name: /^Anthropic/ }).click();
-  await page.getByLabel("Key").fill("wrong");
+  await page.getByLabel("Key", { exact: true }).fill("wrong");
   await page.getByRole("button", { name: "Connect" }).click();
   await page.getByRole("alert").waitFor();
   await look("add-wrong");
   if (mode === "light") {
-    await page.getByLabel("Key").fill("good");
+    await page.getByLabel("Key", { exact: true }).fill("good");
     await page.getByRole("button", { name: "Connect" }).click();
   } else await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });

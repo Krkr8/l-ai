@@ -116,17 +116,27 @@ export function Quick({ clear }: { clear: boolean }) {
 /** Tells the window how much room the card needs: that of the message box, or enough for a conversation. */
 function useSize(talking: boolean) {
   const card = useRef<HTMLElement>(null);
-  const told = useRef(0);
+  const size = useRef({ wanted: 0, told: 0, busy: false });
   useLayoutEffect(() => {
-    const tell = (height: number) => {
-      if (height === told.current) return;
-      told.current = height;
-      void actions.desktop({ do: "size", height }).catch(() => {});
+    // One after the other, so that an older wish never arrives last.
+    const tell = async (height: number) => {
+      const now = size.current;
+      now.wanted = height;
+      if (now.busy) return;
+      now.busy = true;
+      while (now.told !== now.wanted) {
+        now.told = now.wanted;
+        await actions.desktop({ do: "size", height: now.told }).catch(() => {});
+      }
+      now.busy = false;
     };
-    if (talking) return tell(TALKING);
+    if (talking) {
+      void tell(TALKING);
+      return;
+    }
     const watcher = new ResizeObserver(([one]) => {
       const height = Math.ceil(one?.borderBoxSize[0]?.blockSize ?? 0);
-      if (height) tell(height);
+      if (height) void tell(height);
     });
     if (card.current) watcher.observe(card.current);
     return () => watcher.disconnect();
