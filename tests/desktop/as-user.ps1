@@ -14,7 +14,15 @@ $script = Join-Path $folder "try.cmd"
 @"
 @echo off
 cd /d "$here"
-set GITHUB_ACTIONS=true
+rem Windows hands down the surroundings of the administrator.
+set USERNAME=kim
+set USERPROFILE=%SystemDrive%\Users\kim
+set HOMEPATH=\Users\kim
+set APPDATA=%USERPROFILE%\AppData\Roaming
+set LOCALAPPDATA=%USERPROFILE%\AppData\Local
+set TEMP=%LOCALAPPDATA%\Temp
+set TMP=%TEMP%
+if not exist "%TEMP%" mkdir "%TEMP%"
 set L_AI_HANDS=$hands
 whoami /groups | findstr /i "S-1-16 S-1-5-32" > "$log"
 "$((Get-Command node).Source)" tests\desktop\packaged.mjs "$Older" "$Newer" >> "$log" 2>&1
