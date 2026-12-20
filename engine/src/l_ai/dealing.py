@@ -68,6 +68,9 @@ REMEMBER = re.compile(
 )
 
 
+ID = re.compile(r"(?:^|[_-])(?:ids?|key|uuid)$|I[dD]s?$")
+
+
 def asks_to_remember(text: str) -> bool:
     return bool(REMEMBER.search(plain(text)))
 
@@ -284,7 +287,7 @@ class Dealing:
         values, wrong = toolbox.checked(values, usable.inputs)
         if wrong:
             return self._answer(call, f"Nothing was sent, because the values don't fit: {wrong}", True)
-        if doubt := self._odd_date(usable, values) or self._made_up(usable, values):
+        if doubt := self._guessed(usable, values) or self._odd_date(usable, values) or self._made_up(usable, values):
             return self._answer(call, doubt, True)
         mine = [row for row in self.actions.of(self.message) if row["connector"] == usable.connector]
         if any(row["tool"] == usable.name and json.loads(row["input"]) == values for row in mine):
@@ -353,6 +356,30 @@ class Dealing:
             return False
         self.doubted.add("main file")
         return True
+
+    def _guessed(self, usable: Usable, values: dict[str, Any]) -> str:
+        """Says once when a change is about an entry whose number stands nowhere."""
+        key = f"{usable.name} guessed"
+        if not usable.changes or key in self.doubted:
+            return ""
+        about = usable.inputs.get("properties")
+        about = about if isinstance(about, dict) else {}
+        own = self.origins.results.get(usable.connector, [])
+        known = "\n".join([*self.origins.person, *own, *self.origins.files, *self.origins.notes])
+        for name, value in values.items():
+            free = about.get(name)
+            if not ID.search(name) or (isinstance(free, dict) and ("enum" in free or "const" in free)):
+                continue
+            for one in value if isinstance(value, list) else [value]:
+                if not isinstance(one, str | int) or isinstance(one, bool) or not str(one).strip():
+                    continue
+                if not re.search(rf"(?<!\w){re.escape(str(one))}(?!\w)", known):
+                    self.doubted.add(key)
+                    return (
+                        f'Nothing was sent yet. The {name} "{str(one)[:60]}" is a guess: it stands in nothing that you '
+                        "looked up. Find the entry with a tool first, then call this again with what stands there."
+                    )
+        return ""
 
     def _made_up(self, usable: Usable, values: dict[str, Any]) -> str:
         """Says once when a change has texts that nobody asked for. Small models like to fill in everything."""
