@@ -71,14 +71,19 @@ jobs:
         env: &key
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Collect
+        run: &collect |
+          mkdir -p out
+          find desktop/target/release/bundle -maxdepth 2 -type f -name "L-Ai_*" -exec cp {} out/ \;
+          ls -l out
       - name: Build a newer version for the update test
         run: |
           node scripts/version.mjs "$NEWER"
           node scripts/bundle-engine.mjs
           npx tauri build --bundles ${{ matrix.bundles }} --config "$SIGNED"
         env: *key
-      - name: Collect
-        run: mkdir out && find desktop/target/release/bundle -maxdepth 2 -type f -name "L-Ai_*" -exec cp {} out/ \; && ls -l out
+      - name: Collect the newer version too
+        run: *collect
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.name }}
