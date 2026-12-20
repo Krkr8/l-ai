@@ -3,7 +3,6 @@
 import asyncio
 import contextlib
 import logging
-import os
 import re
 import secrets
 import shutil
@@ -21,6 +20,7 @@ from typing import Any
 import httpx2
 
 from . import catalog, computer
+from .children import dependent, environment
 from .downloads import Download, Downloads, Problem
 from .hub import Hub
 from .models import ModelProblem, Piece, Request
@@ -41,6 +41,7 @@ class ModelFile:
     path: Path
     eyes: Path | None
     limit: int  # what it was made for
+    tools: bool = False  # whether it knows how to ask for tools
 
 
 class LocalServer:
@@ -240,13 +241,14 @@ class LocalServer:
             str(program), "--model", str(file.path), *(["--mmproj", str(file.eyes)] if file.eyes else []),
             "--host", "127.0.0.1", "--port", str(self.port), "--ctx-size", str(room), "--parallel", "1",
             "--cache-ram", "1024", "--no-ui", "--offline", "--jinja",
+            "--verbosity", "4",  # says where the model was put; never what is written to it
         ]  # fmt: skip
         with self.log_path.open("wb") as out:
             self.process = await asyncio.create_subprocess_exec(
                 *parts,
                 stdin=subprocess.DEVNULL, stdout=out, stderr=out, cwd=program.parent,
                 env={**_plain_environment(), "LLAMA_API_KEY": self.key},  # others on this computer can't use it
-                **_dependent(),
+                **dependent(),
             )  # fmt: skip
         if sys.platform == "win32":
             from .windows import end_with_us
@@ -297,6 +299,8 @@ class LocalModel:
         self.server = server
         self.file = file
         self.name = file.id
+        self.sees = file.eyes is not None
+        self.tools = file.tools
         self.limit = server.limit if server.file == file and server.limit else min(file.limit, 8192)
 
     async def prepare(self, step: Step) -> None:
@@ -337,7 +341,9 @@ def unpack(archives: list[Path], folder: Path) -> None:
 
 def _on_card(path: Path) -> str:
     found = re.findall(r"offloaded (\d+)/(\d+) layers", path.read_text("utf-8", "replace"))
-    if not found or found[-1][0] == "0":
+    if not found:
+        return ""  # it doesn't say
+    if found[-1][0] == "0":
         return "none"
     return "all" if found[-1][0] == found[-1][1] else "part"
 
@@ -351,14 +357,4 @@ def _free_port() -> int:
 
 def _plain_environment() -> dict[str, str]:
     """Settings for llama.cpp that the person made for another program don't apply here."""
-    return {name: value for name, value in os.environ.items() if not name.startswith(("LLAMA_", "GGML_"))}
-
-
-def _dependent() -> dict[str, Any]:
-    """The model ends with the engine, also when the engine is killed."""
-    if sys.platform == "win32":
-        return {"creationflags": subprocess.CREATE_NO_WINDOW}
-    else:
-        from .linux import end_with_parent
-
-        return {"preexec_fn": end_with_parent}
+    return {name: value for name, value in environment().items() if not name.startswith(("LLAMA_", "GGML_"))}

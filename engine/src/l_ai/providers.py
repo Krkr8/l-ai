@@ -160,7 +160,10 @@ async def _openrouter(address: str, key: str) -> list[dict[str, Any]]:
         if "text" not in (about.get("output_modalities") or ["text"]):
             continue
         sees = "image" in (about.get("input_modalities") or [])
-        models.append(model(one["id"], one.get("name", ""), one.get("context_length") or UNKNOWN_LIMIT, sees))
+        tools = "tools" in (one.get("supported_parameters") or ["tools"])
+        models.append(
+            model(one["id"], one.get("name", ""), one.get("context_length") or UNKNOWN_LIMIT, sees, tools=tools)
+        )
     return models
 
 
@@ -182,7 +185,7 @@ async def _ollama(address: str, key: str) -> list[dict[str, Any]]:
         models.append(
             model(
                 name, name.removesuffix(":latest"), limit if away else min(limit, ROOM), "vision" in can,
-                thinks="thinking" in can, **({"away": True} if away else {}),
+                thinks="thinking" in can, tools="tools" in can, **({"away": True} if away else {}),
             )
         )  # fmt: skip
     return models
@@ -204,6 +207,7 @@ async def _lmstudio(address: str, key: str) -> list[dict[str, Any]]:
         model(
             one["key"], one.get("display_name", ""), min(one.get("max_context_length") or 4096, ROOM),
             (one.get("capabilities") or {}).get("vision", False),
+            tools=(one.get("capabilities") or {}).get("trained_for_tool_use", True),
         )
         for one in found.get("models") or []
         if one.get("type") == "llm"

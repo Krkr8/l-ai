@@ -228,7 +228,7 @@ function rest(minutes: Settings["rest_after"]): string {
 function inMemory(local: Local, name: string): string {
   if (local.state === "off") return t("settings.memory_free");
   if (local.state === "starting") return t("settings.memory_starting", { name });
-  return t(`settings.memory_${local.on_card || "none"}` as Word, { name });
+  return t(`settings.memory_${local.on_card || "ready"}` as Word, { name });
 }
 
 function ThisComputer() {

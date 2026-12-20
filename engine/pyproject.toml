@@ -10,6 +10,7 @@ dependencies = [
   "uvicorn==0.58.0",
   "secretstorage==3.5.0 ; sys_platform == 'linux'",
   "cryptography==51.0.1 ; sys_platform == 'linux'",
+  "pypdfium2==5.15.2",
 ]
 
 [dependency-groups]

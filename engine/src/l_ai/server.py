@@ -2,7 +2,8 @@
 
 import socket
 import sys
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from starlette.applications import Starlette
@@ -42,7 +43,19 @@ def listen(port: int) -> socket.socket:
     raise AssertionError("unreachable")
 
 
-def build(keys: Keys, port: int, page: Path, look: Callable[[], dict[str, str]], routes: list[Route]) -> ASGIApp:
+def build(
+    keys: Keys,
+    port: int,
+    page: Path,
+    look: Callable[[], dict[str, str]],
+    routes: list[Route],
+    begin: Callable[[], Awaitable[None]],
+) -> ASGIApp:
+    @asynccontextmanager
+    async def life(_: Starlette) -> AsyncIterator[None]:
+        await begin()
+        yield
+
     async def start(_: Request) -> Response:
         """The page, already in the chosen style, so that no other colour flashes up first."""
         html = (page / "index.html").read_text("utf-8")
@@ -60,6 +73,7 @@ def build(keys: Keys, port: int, page: Path, look: Callable[[], dict[str, str]],
         return JSONResponse({"version": __version__, "port": port, "default_port": DEFAULT_PORT})
 
     return Starlette(
+        lifespan=life,
         routes=[
             Route("/login", login),
             Route("/api/about", about),

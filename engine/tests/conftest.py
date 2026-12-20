@@ -149,7 +149,7 @@ class World:
 
 
 MODELS = ["echo", "slow", "fast", "bursts", "thinking", "waits", "tools", "bad-tools", "broken-json", "cut-off",
-          "error-inside", "too-short", "empty", "wrong-key", "no-credit", "rate-limit", "overloaded"]  # fmt: skip
+          "error-inside", "too-short", "empty", "suggests", "quiet", "wrong-key", "no-credit", "rate-limit", "overloaded"]  # fmt: skip
 
 
 def sources(address: str) -> list[dict[str, Any]]:
@@ -164,7 +164,7 @@ def sources(address: str) -> list[dict[str, Any]]:
                 for name in [*MODELS, "small"]
             ],
         }
-        for kind in ("openai", "anthropic")
+        for kind in ("openai", "anthropic", "address")
     ]
 
 

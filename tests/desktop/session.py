@@ -53,6 +53,7 @@ class Session:
             "ScreenCast", cast, ".Session", "RecordMonitor",
             GLib.Variant("(sa{sv})", ("", {"cursor-mode": GLib.Variant("u", 0)})),
         )[0]  # fmt: skip
+        self.stream = stream
         self.node = 0
         loop = GLib.MainLoop()
 
@@ -96,6 +97,16 @@ class Session:
     def type(self, text: str) -> None:
         for letter in text:
             self.keys(letter)
+
+    def click(self, x: float, y: float) -> None:
+        """Moves the mouse there and clicks, in pixels of the screenshot."""
+        where = GLib.Variant("(sdd)", (self.stream, float(x), float(y)))
+        self._call("RemoteDesktop", self.remote, ".Session", "NotifyPointerMotionAbsolute", where)
+        time.sleep(0.1)
+        for down in (True, False):
+            button = GLib.Variant("(ib)", (0x110, down))
+            self._call("RemoteDesktop", self.remote, ".Session", "NotifyPointerButton", button)
+            time.sleep(0.05)
 
     def screenshot(self, path: str) -> None:
         pipe = Gst.parse_launch(

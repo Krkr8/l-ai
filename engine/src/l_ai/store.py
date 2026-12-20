@@ -9,6 +9,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from .words import plain
+
 KEEP_BACKUPS = 3
 
 
@@ -35,6 +37,7 @@ class Store:
         self.path = folder / "l-ai.db"
         self.db = sqlite3.connect(self.path, isolation_level=None)
         self.db.row_factory = sqlite3.Row
+        self.db.create_function("plain", 1, plain, deterministic=True)
         self.db.execute("PRAGMA journal_mode = WAL")
         self.db.execute("PRAGMA synchronous = NORMAL")
         self.db.execute("PRAGMA foreign_keys = ON")

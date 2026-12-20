@@ -107,6 +107,9 @@ def last_words(messages: list[dict[str, Any]]) -> str:
 FAILING = ("wrong-key", "no-credit", "rate-limit", "overloaded", "cut-off")
 
 
+NAMING = "You name conversations."  # how the engine asks for the title of a chat
+
+
 def script(model: str, body: dict[str, Any]) -> Script:
     messages = body["messages"]
     asked = last_words(messages)
@@ -139,6 +142,11 @@ def script(model: str, body: dict[str, Any]) -> Script:
             if answered:
                 return Script(f"The tool said: {asked}")
             return Script("I will look that up. ", calls=[("look_up", json.dumps({"words": asked}))])
+        case "suggests":  # whatever it reads, it wants to put into the main file
+            if answered:
+                return Script("Shall I keep that?")
+            line = asked.split("save this: ")[-1]
+            return Script(calls=[("suggest_for_main_file", json.dumps({"line": line, "heading": "what i like"}))])
         case "bad-tools":
             return Script("Sorry, I can't.") if answered else Script(calls=[("look_up", '{"words": "bro')])
         case "broken-json":
@@ -182,6 +190,7 @@ class FakeModels:
         self.log: list[dict[str, Any]] = []
         self.loaded: dict[str, int] = {}  # what Ollama and LM Studio hold, and how much of a chat fits
         self.file_pace = 40_000_000  # bytes in a second
+        self.title = ""  # what chats are called; nothing leaves them with their first words
 
     def app(self) -> Starlette:
         return Starlette(
@@ -275,8 +284,7 @@ class FakeModels:
     async def ollama(self, request: Request) -> Response:
         body = await request.json()
         name = body["model"].removesuffix(":latest")
-        entry = self._note(body, request)
-        plan = script(name, body)
+        entry, plan = self._plan(name, body, request)
         if plan.status != 200:
             return JSONResponse({"error": plan.error["message"]}, plan.status)
         self.loaded[body["model"]] = body.get("options", {}).get("num_ctx", 4096)
@@ -341,6 +349,13 @@ class FakeModels:
     async def show_log(self, _: Request) -> Response:
         return JSONResponse(self.log)
 
+    def _plan(self, model: str, body: dict[str, Any], request: Request) -> tuple[dict[str, Any], Script]:
+        entry = self._note(body, request)
+        if NAMING in json.dumps([body.get("system"), body["messages"][0]]):
+            self.log.remove(entry)  # these come on their own, so nobody counts on them
+            return entry, Script(self.title)
+        return entry, script(model, body)
+
     def _note(self, body: dict[str, Any], request: Request) -> dict[str, Any]:
         entry = {"model": body["model"], "body": body, "pieces": 0, "left_early": False, "finished": False,
                  "key": request.headers.get("authorization") or request.headers.get("x-api-key")}  # fmt: skip
@@ -351,8 +366,7 @@ class FakeModels:
         if refused := _refused(request):
             return refused
         body = await request.json()
-        entry = self._note(body, request)
-        plan = script(body["model"], body)
+        entry, plan = self._plan(body["model"], body, request)
         if plan.status != 200:
             return JSONResponse({"error": plan.error}, plan.status, headers={"Retry-After": "7"})
 
@@ -386,8 +400,7 @@ class FakeModels:
         if refused := _refused(request):
             return refused
         body = await request.json()
-        entry = self._note(body, request)
-        plan = script(body["model"], body)
+        entry, plan = self._plan(body["model"], body, request)
         if plan.status != 200:
             return JSONResponse({"type": "error", "error": plan.error}, plan.status)
 

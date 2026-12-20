@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from .hub import Hub
 from .store import Store, new_id
+from .words import plain
 
 Row = sqlite3.Row
 State = Literal["writing", "done", "stopped", "failed", "interrupted"]
@@ -36,6 +37,8 @@ class Chats:
 
     def recover(self) -> None:
         """After a crash: nothing is being written any more, whatever the database says."""
+        for row in self.store.all("SELECT id FROM messages WHERE state = 'writing'"):
+            self.index(row["id"])
         self.store.run(
             "UPDATE messages SET state = 'interrupted', finished_at = ? WHERE state = 'writing'", time.time()
         )
@@ -173,7 +176,21 @@ class Chats:
             for position, (kind, text, data) in enumerate(parts or []):
                 self._insert_part(message, position, kind, text, data)
             self.store.run("UPDATE chats SET updated_at = ? WHERE id = ?", now, chat)
+            self.index(message)
         return message
+
+    def index(self, message: str) -> None:
+        """Makes the words of a message findable."""
+        rows = self.store.all(
+            "SELECT text FROM parts WHERE message = ? AND kind IN ('text', 'file') ORDER BY position", message
+        )
+        words = plain("\n".join(row["text"] for row in rows))
+        if words.strip():
+            self.store.run(
+                "INSERT INTO said (message, plain) VALUES (?, ?) "
+                "ON CONFLICT (message) DO UPDATE SET plain = excluded.plain",
+                message, words,
+            )  # fmt: skip
 
     def _insert_part(self, message: str, position: int, kind: str, text: str, data: Any) -> int:
         row = self.store.run(
@@ -190,6 +207,25 @@ class Chats:
             self.store.run("UPDATE messages SET shown = 0 WHERE chat = ? AND parent IS ?", row["chat"], row["parent"])
             self.store.run("UPDATE messages SET shown = 1 WHERE id = ?", message)
         self.tell_path(row["chat"])
+
+    def reveal(self, message: str) -> str:
+        """Makes sure that a message can be seen: it may belong to a version that isn't shown. Says in which chat."""
+        row = self.message_row(message)
+        chat, changed = str(row["chat"]), False
+        with self.store.together():
+            while True:
+                if not row["shown"]:
+                    self.store.run(
+                        "UPDATE messages SET shown = 0 WHERE chat = ? AND parent IS ?", row["chat"], row["parent"]
+                    )
+                    self.store.run("UPDATE messages SET shown = 1 WHERE id = ?", row["id"])
+                    changed = True
+                if row["parent"] is None:
+                    break
+                row = self.message_row(row["parent"])
+        if changed:
+            self.tell_path(chat)
+        return chat
 
     def tell_path(self, chat: str) -> None:
         """For changes of more than one message: the page gets the whole conversation again."""
@@ -225,6 +261,7 @@ class Chats:
                 state, None if problem is None else json.dumps(problem), now, message,
             )  # fmt: skip
             self.store.run("UPDATE chats SET updated_at = ? WHERE id = ?", now, chat)
+            self.index(message)
         self.tell_message(message)
         self.tell_chat(chat)
 

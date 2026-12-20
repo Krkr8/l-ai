@@ -23,7 +23,7 @@ CUT = "\n\n[… a part in the middle was left out because it is too long …]\n\
 
 def tokens(text: str) -> int:
     """A careful guess, rather too high than too low. Other scripts take more tokens per letter than Latin."""
-    plain = sum(1 for letter in text if letter < "\x80")
+    plain = len(text.encode("ascii", "ignore"))
     return int(plain / 3.4 + (len(text) - plain) / 1.6) + 1
 
 

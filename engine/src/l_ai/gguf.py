@@ -19,6 +19,7 @@ class About:
     limit: int  # tokens it was made for
     eyes: bool  # whether this is only the part that lets another model see
     thinks: bool  # whether it can be told to think first, or not to
+    tools: bool  # whether it learned to ask for tools
 
 
 def read(path: Path) -> About:
@@ -39,8 +40,9 @@ def read(path: Path) -> About:
     kind = str(found.get("general.architecture", ""))
     eyes = kind == "clip" or found.get("general.type") == "mmproj"
     name = str(found.get("general.name") or path.stem)
-    thinks = "enable_thinking" in str(found.get("tokenizer.chat_template", ""))
-    return About(name, int(found.get(f"{kind}.context_length") or 4096), eyes, thinks)
+    template = str(found.get("tokenizer.chat_template", ""))
+    thinks, tools = "enable_thinking" in template, "tools" in template
+    return About(name, int(found.get(f"{kind}.context_length") or 4096), eyes, thinks, tools)
 
 
 def eyes_for(path: Path) -> Path | None:

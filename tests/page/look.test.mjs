@@ -160,7 +160,7 @@ it("a deleted chat comes back with undo, and a pinned one goes to the top", asyn
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
   await page.getByRole("heading", { name: "Pinned" }).waitFor();
-  assert.match(await page.locator(".side .chat").first().innerText(), /shady balcony/);
+  assert.match(await page.locator(".side .chat").first().textContent(), /shady balcony/);
   await page.locator(".side .chat").first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByText("Chat deleted").waitFor();

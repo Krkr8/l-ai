@@ -11,12 +11,16 @@ from l_ai.server import build
 HERE = "http://127.0.0.1:8750"
 
 
+async def nothing() -> None:
+    pass
+
+
 class Visitor:
     """Sends requests straight into the app, the way a browser or a hostile program would."""
 
     def __init__(self, page: Path) -> None:
         self.keys = Keys("the-secret")
-        self.app = build(self.keys, 8750, page, dict, [])
+        self.app = build(self.keys, 8750, page, dict, [], nothing)
 
     def ask(self, path: str, method: str = "GET", **headers: str) -> httpx2.Response:
         async def go() -> httpx2.Response:

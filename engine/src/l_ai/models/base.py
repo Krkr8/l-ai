@@ -124,6 +124,8 @@ class Answering(Protocol):
 class Model(Protocol):
     name: str
     limit: int  # tokens that fit, for reading and writing together
+    sees: bool  # whether it can look at pictures
+    tools: bool  # whether it can ask for tools
 
     async def prepare(self, step: Callable[[str], Awaitable[None]]) -> None:
         """Gets ready: starts it, or fetches its key. [step] is told about anything that takes a while."""

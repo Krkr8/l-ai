@@ -116,6 +116,8 @@ def test_an_unused_model_rests(live: Live, tmp_path: Path) -> None:
         await world.send(page, "Hello")
         await page.finished()
         server = world.engine.server
+        while world.engine.replies.titles:  # it still looks for a title
+            await asyncio.sleep(0.01)
         assert server._sleep
         assert 890 < server._sleep.when() - asyncio.get_running_loop().time() < 901
         await world.http.patch("/api/settings", json={"rest_after": 0})

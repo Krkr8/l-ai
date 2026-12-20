@@ -1,0 +1,247 @@
+"""Files a person adds to a chat: kept by their content, and read once."""
+
+import asyncio
+import contextlib
+import hashlib
+import json
+import logging
+import os
+import struct
+import sys
+import tempfile
+import time
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+from .chats import NotFound
+from .children import dependent
+from .store import Store, new_id
+
+log = logging.getLogger(__name__)
+
+LARGEST = 100_000_000  # bytes
+LARGEST_PICTURE = 12_000_000
+LARGEST_TEXT = 20_000_000
+PDF_SECONDS = 60
+UNUSED = 24 * 60 * 60  # seconds that a file may lie around without being sent
+
+
+class CantRead(Exception):
+    """This file is of no use in a chat. The page has the words for [code]."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class Files:
+    def __init__(self, store: Store, folder: Path) -> None:
+        self.store = store
+        self.folder = folder / "files"
+
+    async def add(self, name: str, content: AsyncIterator[bytes]) -> dict[str, Any]:
+        """Takes the file in, and finds out what is in it."""
+        self.folder.mkdir(exist_ok=True)
+        number, unfinished = tempfile.mkstemp(suffix=".part", dir=self.folder)
+        path = Path(unfinished)
+        try:
+            size, hash = 0, hashlib.sha256()
+            with os.fdopen(number, "wb") as file:
+                async for part in content:
+                    size += len(part)
+                    if size > LARGEST:
+                        raise CantRead("file_too_big")
+                    hash.update(part)
+                    file.write(part)
+            if not size:
+                raise CantRead("file_empty")
+            kind, type, text, about = await self._look(path, size)
+            return self._remember(path, name, type, size, hash.hexdigest(), text, {"kind": kind, **about})
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(path)
+
+    def _remember(
+        self, path: Path, name: str, type: str, size: int, hash: str, text: str, about: dict[str, Any]
+    ) -> dict[str, Any]:
+        id = new_id()
+        path.replace(self.folder / hash)
+        self.store.run(
+            "INSERT INTO files (id, name, type, size, hash, text, about, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            id, name, type, size, hash, text, json.dumps(about), time.time(),
+        )  # fmt: skip
+        return self.brief(id)
+
+    async def _look(self, path: Path, size: int) -> tuple[str, str, str, dict[str, Any]]:
+        with path.open("rb") as file:
+            start = file.read(64 * 1024)
+        if type := picture_type(start):
+            if size > LARGEST_PICTURE:
+                raise CantRead("file_too_big")
+            width, height = picture_size(await asyncio.to_thread(path.read_bytes))
+            return "image", type, "", {"width": width, "height": height}
+        if b"%PDF-" in start[:1024]:
+            text, about = await self._pdf(path)
+            return "pdf", "application/pdf", text, about
+        if size > LARGEST_TEXT:
+            raise CantRead("file_unknown" if b"\0" in start else "file_too_big")
+        found = await asyncio.to_thread(lambda: as_text(path.read_bytes()))
+        if found is None:
+            raise CantRead("file_unknown")
+        if not found.strip():
+            raise CantRead("file_empty")
+        return "text", "text/plain", found, {}
+
+    async def _pdf(self, path: Path) -> tuple[str, dict[str, Any]]:
+        with tempfile.TemporaryDirectory(prefix="l-ai-pdf-") as folder:
+            process = await asyncio.create_subprocess_exec(
+                sys.executable, "-I", "-m", "l_ai.pdf", str(path), folder,
+                stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                limit=32_000_000, **dependent(),
+            )  # fmt: skip
+            assert process.stdout
+            pages: list[str] = []
+            pictures: list[str] = []
+            count, cut = 0, False
+            try:
+                async with asyncio.timeout(PDF_SECONDS):
+                    while line := await process.stdout.readline():
+                        said = json.loads(line)
+                        if problem := said.get("problem"):
+                            raise CantRead(f"pdf_{problem}")
+                        if "pages" in said:
+                            count = said["pages"]
+                            continue
+                        pages.append(said["text"])
+                        if picture := said.get("picture"):
+                            pictures.append(self._keep((Path(folder) / picture).read_bytes()))
+            except TimeoutError:
+                cut = True
+            except ValueError:  # a page without an end
+                cut = True
+            finally:
+                with contextlib.suppress(ProcessLookupError):
+                    process.kill()
+                await process.wait()
+        if not pages:
+            raise CantRead("pdf_broken")
+        numbered = [f"[Page {number}]\n{text.strip()}" for number, text in enumerate(pages, 1) if text.strip()]
+        text = "\n\n".join(numbered) if len(pages) > 1 else pages[0].strip()
+        about: dict[str, Any] = {"pages": count, "pictures": pictures}
+        if cut or len(pages) < count:
+            about["read"] = len(pages)
+        if not text and not pictures:
+            raise CantRead("file_empty")
+        return text, about
+
+    def _keep(self, content: bytes) -> str:
+        hash = hashlib.sha256(content).hexdigest()
+        path = self.folder / hash
+        if not path.exists():
+            unfinished = path.with_suffix(".part")
+            unfinished.write_bytes(content)
+            unfinished.replace(path)
+        return hash
+
+    # --- what is there
+
+    def row(self, id: str) -> Any:
+        row = self.store.one("SELECT * FROM files WHERE id = ?", id)
+        if row is None:
+            raise NotFound(id)
+        return row
+
+    def brief(self, id: str) -> dict[str, Any]:
+        """What goes along with a message."""
+        row = self.row(id)
+        about = json.loads(row["about"])
+        scans = len(about.pop("pictures", []))
+        more = {"scans": scans} if scans else {}
+        return {"id": row["id"], "name": row["name"], "size": row["size"], "letters": len(row["text"]), **about, **more}
+
+    def content(self, id: str) -> tuple[Path, str, str]:
+        """(path, type, name)"""
+        row = self.row(id)
+        return self.folder / row["hash"], row["type"], row["name"]
+
+    def pictures(self, id: str) -> list[tuple[str, Path]]:
+        """(type, path) of what a model has to look at."""
+        row = self.row(id)
+        if row["type"].startswith("image/"):
+            return [(row["type"], self.folder / row["hash"])]
+        return [("image/png", self.folder / hash) for hash in json.loads(row["about"]).get("pictures", [])]
+
+    def clear_unused(self) -> None:
+        """Files whose chats are gone for good, and those that were never sent."""
+        self.store.run(
+            "DELETE FROM files WHERE created_at < ? AND id NOT IN "
+            "(SELECT json_extract(data, '$.id') FROM parts WHERE kind = 'file')",
+            time.time() - UNUSED,
+        )
+        if not self.folder.is_dir():
+            return
+        needed: set[str] = set()
+        for row in self.store.all("SELECT hash, about FROM files"):
+            needed |= {row["hash"], *json.loads(row["about"]).get("pictures", [])}
+        for path in self.folder.iterdir():
+            if path.name not in needed:
+                with contextlib.suppress(OSError):
+                    path.unlink()
+
+
+def picture_type(start: bytes) -> str | None:
+    if start.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if start.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    return None  # the page turns every other kind into one of these
+
+
+def picture_size(data: bytes) -> tuple[int, int]:
+    try:
+        if data.startswith(b"\x89PNG"):
+            width, height = struct.unpack(">II", data[16:24])
+            return width, height
+        at = 2
+        while at + 9 < len(data):
+            if data[at] != 0xFF:
+                at += 1
+                continue
+            kind = data[at + 1]
+            if 0xC0 <= kind <= 0xCF and kind not in (0xC4, 0xC8, 0xCC):
+                height, width = struct.unpack(">HH", data[at + 5 : at + 9])
+                return width, height
+            alone = kind == 0xFF or kind == 0x01 or 0xD0 <= kind <= 0xD8
+            at += (1 if kind == 0xFF else 2) if alone else 2 + struct.unpack(">H", data[at + 2 : at + 4])[0]
+    except struct.error:
+        pass
+    raise CantRead("picture_broken")
+
+
+def as_text(data: bytes) -> str | None:
+    """None when this isn't text."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            text = data.decode("utf-16")
+        except UnicodeDecodeError:
+            return None
+    elif b"\0" in data:
+        return None
+    else:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = _old_text(data)
+    strange = sum(text.count(chr(code)) for code in range(32) if code not in (9, 10, 12, 13, 27))
+    if strange > len(text) / 100:
+        return None
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _old_text(data: bytes) -> str:
+    """From before Unicode. With many letters above 127 in a row it is Arabic, otherwise western."""
+    high = sum(1 for byte in data[:20_000] if byte >= 0xC0)
+    letters = sum(1 for byte in data[:20_000] if chr(byte).isalpha())
+    return data.decode("cp1256" if high > letters / 2 else "cp1252", "replace")

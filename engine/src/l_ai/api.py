@@ -11,8 +11,11 @@ from starlette.routing import Route
 
 from . import __version__
 from .chats import Chats, NotFound
+from .files import CantRead
 from .hub import Hub
+from .mainfile import MainFile
 from .models import ModelProblem
+from .projects import Projects
 from .providers import places
 from .replies import Busy, NoModel, Replies
 from .settings import NotAChoice, Settings
@@ -20,6 +23,7 @@ from .sources import CantAdd, Sources
 from .vault import NoKeyring
 
 LONGEST = 1_000_000  # letters in one message
+MOST_FILES = 20
 Handler = Callable[[Request], Awaitable[Response]]
 
 
@@ -63,6 +67,16 @@ def maybe(values: dict[str, Any], name: str) -> str | None:
     return words(values, name) if values.get(name) is not None else None
 
 
+def said(values: dict[str, Any]) -> tuple[str, list[str]]:
+    """The text and the files of a new message. One of them is enough."""
+    files = values.get("files") or []
+    if not isinstance(files, list) or len(files) > MOST_FILES or not all(isinstance(one, str) for one in files):
+        raise Refused("not_understood")
+    if files and not values.get("text"):
+        return "", files
+    return words(values, "text", LONGEST), files
+
+
 def yes_no_or_nothing(values: dict[str, Any], name: str) -> bool | None:
     value = values.get(name)
     if value is not None and not isinstance(value, bool):
@@ -75,12 +89,23 @@ def route(path: str, handler: Handler, method: str = "GET") -> Route:
 
 
 class Api:
-    def __init__(self, hub: Hub, settings: Settings, chats: Chats, replies: Replies, sources: Sources) -> None:
+    def __init__(
+        self,
+        hub: Hub,
+        settings: Settings,
+        chats: Chats,
+        replies: Replies,
+        sources: Sources,
+        main: MainFile,
+        projects: Projects,
+    ) -> None:
         self.hub = hub
         self.settings = settings
         self.chats = chats
         self.replies = replies
         self.sources = sources
+        self.main = main
+        self.projects = projects
 
     def routes(self) -> list[Route]:
         return [
@@ -105,6 +130,8 @@ class Api:
                 "version": __version__,
                 "settings": self.settings.all(),
                 "chats": self.chats.briefs(),
+                "projects": self.projects.all(),
+                "main": self.main.as_data(),
                 "sources": self.sources.as_data(),
                 "places": places(),
                 "local": self.sources.server.as_data(),
@@ -131,10 +158,13 @@ class Api:
     async def new_chat(self, request: Request) -> Response:
         values = await body(request)
         model, project = maybe(values, "model"), maybe(values, "project")
-        if "text" not in values:
+        if project:
+            self.projects.get(project)
+        if "key" not in values:
             return JSONResponse(self.chats.open(self.chats.create(model, project)), 201)
-        text, key = words(values, "text", LONGEST), words(values, "key")
-        chat = self.replies.begin(model, project, text, key, yes_no_or_nothing(values, "think"))
+        text, files = said(values)
+        think = yes_no_or_nothing(values, "think")
+        chat = self.replies.begin(model, project, text, words(values, "key"), think, files)
         return JSONResponse(self.chats.open(chat), 201)
 
     async def open_chat(self, request: Request) -> Response:
@@ -148,6 +178,10 @@ class Api:
             changes |= {"title": words(values, "title"), "titled_by": "person"}
         if "model" in values:
             changes["model"] = maybe(values, "model")
+        if "project" in values:
+            changes["project"] = maybe(values, "project")
+            if changes["project"]:
+                self.projects.get(changes["project"])
         if "think" in values:
             changes["think"] = yes_no_or_nothing(values, "think")
         if "pinned" in values:
@@ -170,7 +204,8 @@ class Api:
 
     async def send(self, request: Request) -> Response:
         values = await body(request)
-        message = self.replies.send(request.path_params["chat"], words(values, "text", LONGEST), words(values, "key"))
+        text, files = said(values)
+        message = self.replies.send(request.path_params["chat"], text, words(values, "key"), files)
         return JSONResponse({"message": message}, 201)
 
     async def edit(self, request: Request) -> Response:
@@ -209,6 +244,8 @@ def _answers(handler: Handler) -> Handler:
             return JSONResponse({"problem": "model_gone" if error.args else "no_model_chosen"}, 409)
         except CantAdd as error:
             return JSONResponse({"problem": error.code}, 400)
+        except CantRead as error:
+            return JSONResponse({"problem": error.code}, 415)
         except NoKeyring:
             return JSONResponse({"problem": "no_keyring"}, 409)
         except ModelProblem as error:

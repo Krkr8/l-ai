@@ -273,6 +273,7 @@ export const en = {
   "settings.computer": "AI on this computer",
   "settings.memory_free": "Nothing is loaded right now.",
   "settings.memory_starting": "{name} is starting.",
+  "settings.memory_ready": "{name} is loaded.",
   "settings.memory_all": "{name} is loaded on the graphics card.",
   "settings.memory_part": "{name} is loaded, partly on the graphics card.",
   "settings.memory_none": "{name} is loaded and runs on the processor.",

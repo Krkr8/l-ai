@@ -215,6 +215,7 @@ class Sources:
             "limit": about.limit,
             "sees": eyes is not None,
             "thinks": about.thinks,
+            "tools": about.tools,
             "away": False,
             "path": str(path),
             "eyes": str(eyes) if eyes else None,
@@ -309,6 +310,8 @@ class Remote:
         self.away = away
         self.name = f"{source['id']}/{about['name']}"
         self.limit: int = about["limit"]
+        self.sees: bool = about.get("sees", True)
+        self.tools: bool = about.get("tools", True)
         self._inner: Answering | None = None
 
     async def prepare(self, step: Step) -> None:
@@ -368,7 +371,14 @@ async def _quietly(_: str) -> None:
 
 def _file(one: dict[str, Any]) -> ModelFile:
     eyes = one.get("eyes")
-    return ModelFile(one["name"], one["label"], Path(one["path"]), Path(eyes) if eyes else None, one["limit"])
+    return ModelFile(
+        one["name"],
+        one["label"],
+        Path(one["path"]),
+        Path(eyes) if eyes else None,
+        one["limit"],
+        one.get("tools", False),
+    )
 
 
 def _parts(path: Path) -> list[Path]:
