@@ -296,6 +296,27 @@ def test_what_is_due_today_is_not_overdue() -> None:
     assert "more than once" in wording.check("First [2]. Then [1] and [2].", material())
 
 
+def test_how_many_are_overdue() -> None:
+    entries = [facts.Entry(name, "x", date(2026, 3, day), owed=True) for name, day in
+               (("Apples", 4), ("Roses", 13), ("Hedge", 16), ("Milk", 18), ("Soil", 18))]  # fmt: skip
+    many = material(groups=facts.groups(entries, TODAY, 0), ahead=0)
+    for wrong in (
+        "You have five things. The first two are overdue: [1] and [2].",
+        "There are three tasks waiting from last week.",
+        "Zwei davon sind überfällig: [1] und [2].",
+        "Aus der letzten Woche ist [1] da.",
+    ):
+        assert wording.check(wrong, many), wrong
+    for right in (
+        "Two things are for today and three are overdue.",
+        "Three of five are overdue, first [1] and [2].",
+        "Overdue since 4 March is [1].",
+        "Heute sind es zwei Dinge, und drei sind überfällig.",
+        "Some are overdue, like [1], and two are for today.",
+    ):
+        assert wording.check(right, many) == "", right
+
+
 def test_what_a_small_model_gets_wrong_is_put_right() -> None:
     titles = ["Clean the oven", "Call Sam"]
     assert (

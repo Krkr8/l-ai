@@ -253,6 +253,7 @@ def check(text: str, material: Material) -> str:
         or _wrong_names(bare, source)
         or _told_again(bare, material)
         or _wrongly_late(text, material)
+        or _wrongly_many(bare, source, material)
         or _wrongly_free(bare, material)
         or _wrongly_done(text, material)
     )
@@ -303,9 +304,7 @@ def _wrong_numbers(bare: str, source: str, material: Material) -> str:
     for match in CLOCK.finditer(bare):
         if (int(match[1]), match[2]) not in clocks and match[0] != f"{material.now:%H:%M}":
             return f"the time {match[0]} stands nowhere in the results"
-    rest = CLOCK.sub(" ", bare)
-    for found in reversed(dates.find(rest, material.now.date())):
-        rest = rest[: found.at[0]] + " " + rest[found.at[1] :]
+    rest = _without_times(bare, material)
     for one in re.findall(r"\d+", rest):
         if int(one) not in numbers:
             return f"the number {one} stands nowhere in the results"
@@ -314,6 +313,13 @@ def _wrong_numbers(bare: str, source: str, material: Material) -> str:
         if word in COUNTS and COUNTS[word] not in numbers and word not in said:
             return f'"{word}" is a wrong count'
     return ""
+
+
+def _without_times(bare: str, material: Material) -> str:
+    rest = CLOCK.sub(" ", bare)
+    for found in reversed(dates.find(rest, material.now.date())):
+        rest = rest[: found.at[0]] + " " + rest[found.at[1] :]
+    return rest
 
 
 def _wrong_names(bare: str, source: str) -> str:
@@ -368,6 +374,21 @@ DONE = re.compile(
     r"\b(?:done|finished|completed?|taken care of|erledigt|abgeschlossen|geschafft)\b"
     r"(?! werden)|انجز|اكتمل|منجز|انتهيت|تم "
 )
+
+
+LAST_WEEK = re.compile(r"\b(?:last week|letzten? woche|vorige woche)\b|الاسبوع الماضي")
+
+
+def _wrongly_many(bare: str, source: str, material: Material) -> str:
+    """Says how many are overdue, or since when, and it isn't so."""
+    late = sum(len(group.entries) for group in material.groups if group.what == "overdue")
+    if (week := LAST_WEEK.search(plain(bare))) and not LAST_WEEK.search(plain(source)):
+        return f'"{week[0]}" stands nowhere in the results'
+    for part in re.split(r"[.!?؟;,،:\n]+|\b(?:and|but|und|aber)\b| و", plain(_without_times(bare, material))):
+        said = {COUNTS.get(word) or int(word) for word in part.split() if word in COUNTS or word.isdecimal()}
+        if late and said and late not in said and LATE.search(part):
+            return f"{late} on the list {'is' if late == 1 else 'are'} overdue"
+    return ""
 
 
 def _wrongly_done(text: str, material: Material) -> str:
