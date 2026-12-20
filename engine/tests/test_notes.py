@@ -248,6 +248,25 @@ def test_a_chat_gets_a_short_title(live: Live) -> None:
     live(check)
 
 
+def test_nobody_waits_for_a_title(live: Live) -> None:
+    """A model on this computer does one thing at a time."""
+
+    async def check(world: World) -> None:
+        replies = world.engine.replies
+        world.models.title, world.models.title_wait = "Balcony plants", 0.3
+        first, second = await world.chat("echo", "address"), await world.chat("waits", "address")
+        await ask_with(world, first, "What should I plant on my balcony this year?")
+        await second.until(lambda: first.chat in replies.titles)
+        asked = asyncio.create_task(ask_with(world, second, "Hello"))
+        await second.until(lambda: first.chat in replies.untitled)
+        await second.until(lambda: first.chat not in replies.titles)
+        await asked
+        await second.until(lambda: not replies.titles and not replies.untitled)
+        assert {one["title"] for one in world.engine.chats.briefs()} == {"Balcony plants"}
+
+    live(check)
+
+
 def test_what_can_be_a_title() -> None:
     assert clean("## Tides explained\n") == "Tides explained"
     assert clean("«المد والجزر»") == "المد والجزر"

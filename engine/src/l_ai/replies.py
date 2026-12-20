@@ -42,7 +42,8 @@ SUGGEST = Tool(
     "suggest_for_main_file",
     "Offers the person one line for their main file, which every chat gets to read. Use it only when the person asks "
     "you to remember something, or says something lasting about themselves that other chats should know. They see "
-    "the exact line and decide. This call saves nothing.",
+    "the exact line and decide. This call saves nothing. There is no other way for you to remember something for "
+    "later chats, so never promise it without this call.",
     {
         "type": "object",
         "properties": {
@@ -141,6 +142,7 @@ class Replies:
         self.files = files
         self.jobs: dict[str, Job] = {}
         self.titles: dict[str, tuple[str | None, asyncio.Task[None]]] = {}  # the model and its work for each chat
+        self.untitled: dict[str, str | None] = {}  # chats whose title waits until this computer is free again
         self.limits: dict[str, int] = {}  # what models said about their size when a chat didn't fit
         self.no_tools: set[str] = set()  # models that turned out not to know tools
 
@@ -257,6 +259,12 @@ class Replies:
             self.titles[chat][1].cancel()  # the answer is more important
         name = self.chats.row(chat)["model"] or self.settings["model"]
         self.models.find(name)
+        if not self.models.is_away(name):
+            # A model on this computer does one thing at a time, and nobody should wait for a title.
+            for other, (model, title) in self.titles.items():
+                if other != chat and not self.models.is_away(model):
+                    title.cancel()
+                    self.untitled[other] = model
         message = self.chats.add(chat, question, "assistant", "writing", model=name)
         if len(self.chats.message(message)["versions"]) > 1:
             self.chats.tell_path(chat)
@@ -293,6 +301,7 @@ class Replies:
         self.chats.finish(chat, message, state, problem)  # type: ignore[arg-type]
         if state == "done":
             self._find_title(chat, name)
+        self._find_waiting_titles()
 
     # --- titles
 
@@ -319,6 +328,15 @@ class Replies:
                     del self.titles[chat]
 
         self.titles[chat] = (name, asyncio.create_task(find()))
+
+    def _find_waiting_titles(self) -> None:
+        if any(not self.models.is_away(job.model) for job in self.jobs.values()):
+            return
+        waiting, self.untitled = self.untitled, {}
+        for chat, name in waiting.items():
+            with contextlib.suppress(NotFound):
+                if chat not in self.titles and chat not in self.jobs:
+                    self._find_title(chat, name)
 
     # --- what the model gets
 
@@ -431,8 +449,9 @@ class Replies:
         heading = self.main.heading(only_visible(str(values.get("heading") or "")))
         self.chats.new_part(chat, message, "suggestion", line, {"heading": heading, "state": "open"})
         return (
-            "The person sees the line on a card now and decides whether it is added. It is not saved yet, so don't "
-            "say that it is. Don't repeat the line."
+            "Not saved yet. The person now sees a card with this line and a button that adds it. Answer what they "
+            "said, and tell them in a few words that they can add it with the button. Never say that you saved, "
+            "added, noted or will remember it."
         ), False
 
     def _note(self, chat: str, message: str, notes: list[dict[str, Any]]) -> None:

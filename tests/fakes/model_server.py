@@ -191,6 +191,7 @@ class FakeModels:
         self.loaded: dict[str, int] = {}  # what Ollama and LM Studio hold, and how much of a chat fits
         self.file_pace = 40_000_000  # bytes in a second
         self.title = ""  # what chats are called; nothing leaves them with their first words
+        self.title_wait = 0.0  # seconds
 
     def app(self) -> Starlette:
         return Starlette(
@@ -353,7 +354,7 @@ class FakeModels:
         entry = self._note(body, request)
         if NAMING in json.dumps([body.get("system"), body["messages"][0]]):
             self.log.remove(entry)  # these come on their own, so nobody counts on them
-            return entry, Script(self.title)
+            return entry, Script(self.title, wait=self.title_wait)
         return entry, script(model, body)
 
     def _note(self, body: dict[str, Any], request: Request) -> dict[str, Any]:

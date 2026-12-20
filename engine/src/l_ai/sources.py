@@ -377,7 +377,7 @@ def _file(one: dict[str, Any]) -> ModelFile:
         Path(one["path"]),
         Path(eyes) if eyes else None,
         one["limit"],
-        one.get("tools", False),
+        one.get("tools", True),
     )
 
 
