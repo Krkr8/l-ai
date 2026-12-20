@@ -544,7 +544,8 @@ function lookAndClear(number) {
       const picture = join(shots, `failed-${number}.png`);
       console.log(
         powershell(
-          `Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'l-ai|python|msedgewebview2' } | Select-Object -First 12 | ForEach-Object { ("$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" + " " * 400).Substring(0, 400).Trim() };
+          `Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'l-ai|python|msedgewebview2|setup|updater' } | Select-Object -First 12 | ForEach-Object { ("$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" + " " * 400).Substring(0, 400).Trim() };
+          "installed: $((Get-Item '${system.program}' -ErrorAction SilentlyContinue).VersionInfo.FileVersion)";
           Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -ErrorAction SilentlyContinue | ForEach-Object { "listening: $($_.LocalPort) by $($_.OwningProcess)" };
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing;
           $b = [Windows.Forms.SystemInformation]::VirtualScreen;
