@@ -149,7 +149,10 @@ async function look(name, visit) {
       return found.value;
     });
     writeFileSync(join(shots, `${name}.png`), Buffer.from(await ask("GET", `${here}/screenshot`), "base64"));
-    await ask("DELETE", here);
+    // Closed like a person does it. Ending the driver's session alone sometimes left the window open.
+    system.close();
+    await until("the window to close", () => !system.hasWindow());
+    await ask("DELETE", here).catch(() => {});
     return result;
   } finally {
     driver.kill();
