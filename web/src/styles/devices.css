@@ -97,6 +97,9 @@
   font: 13px / 1.5 var(--mono);
   overflow-wrap: anywhere;
 }
+.command code span {
+  white-space: nowrap;
+}
 .command .button {
   flex: none;
   margin-inline-start: auto;

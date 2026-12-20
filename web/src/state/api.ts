@@ -39,6 +39,8 @@ export async function ask<T>(method: string, path: string, body?: unknown, how: 
   }
   if (answer.ok) return (await answer.json()) as T;
   const told = await answer.json().catch(() => ({}));
+  // Tailscale answers by itself when L-Ai isn't running on the other computer.
+  if (!told.problem && answer.status >= 502) throw new Problem("engine_away");
   throw new Problem(typeof told.problem === "string" ? told.problem : "unknown", told.facts);
 }
 

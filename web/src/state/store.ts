@@ -13,6 +13,8 @@ export type Known = Omit<State, "now"> & {
   loaded: boolean;
   /** Whether the engine can be reached right now. */
   connected: boolean;
+  /** Since when nothing answers. */
+  lost: number;
   talks: Record<string, Talk>;
 };
 
@@ -21,6 +23,7 @@ const KEPT = 30;
 let known: Known = {
   loaded: false,
   connected: true,
+  lost: 0,
   version: "",
   here: true,
   remote: {
@@ -106,6 +109,8 @@ export const useHere = () => useKnown((known) => known.here);
 export const useDesktop = () =>
   useKnown((known) => known.desktop.here && (known.here || known.window.to !== null));
 
+const lose = () => known.connected && set({ connected: false, lost: Date.now() });
+
 const numberOf = (now: string) => Number(now.slice(now.indexOf("-") + 1));
 
 export async function start(): Promise<void> {
@@ -119,7 +124,7 @@ export async function start(): Promise<void> {
     if (open) void load(open);
     listen();
   } catch {
-    set({ connected: false });
+    lose();
     setTimeout(start, 1000);
   }
 }
@@ -135,7 +140,7 @@ function listen(patience = PATIENCE) {
   const wait = () => {
     clearTimeout(waiting);
     waiting = setTimeout(() => {
-      set({ connected: false });
+      lose();
       listen(Math.min(patience * 1.5, 4 * PATIENCE));
     }, patience);
   };
@@ -153,7 +158,7 @@ function listen(patience = PATIENCE) {
     } else take(numberOf(last), event);
   };
   stream.onerror = () => {
-    set({ connected: false });
+    lose();
     wait();
     // The browser tries again by itself, unless the engine answered with a refusal.
     if (stream?.readyState === EventSource.CLOSED) {

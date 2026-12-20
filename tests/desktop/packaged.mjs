@@ -1,7 +1,7 @@
 // Tests the packaged app the way a person meets it: install, open, close, open again, the quick box, quit, kill,
 // update, uninstall.
 //
-//   Windows:  node tests/desktop/packaged.mjs <older-setup.exe> <newer-setup.exe>
+//   Windows:  tests/desktop/as-user.ps1 <older-setup.exe> <newer-setup.exe>               (only on GitHub)
 //   Linux:    node tests/desktop/packaged.mjs <older.deb> <newer.deb>      (as root, with a display)
 //   Linux:    node tests/desktop/packaged.mjs <older.AppImage> [<newer.AppImage>]
 //
@@ -9,7 +9,16 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -71,11 +80,19 @@ const WINDOWS = `Add-Type -Namespace W -Name N -MemberDefinition '
   public static long Measure(byte[] keys, string n) { var w = System.Diagnostics.Stopwatch.StartNew(); Press(keys);
     while (!Seen(n) && w.ElapsedMilliseconds < 5000) System.Threading.Thread.Sleep(1); return w.ElapsedMilliseconds; }'`;
 
+/** On Windows as-user.ps1 presses the keys: no program of an ordinary person may do that over any other window. */
+async function hands(script) {
+  const [part, ask, said] = ["ask.part", "ask.ps1", "said"].map((name) => join(process.env.L_AI_HANDS, name));
+  rmSync(said, { force: true });
+  writeFileSync(part, `${WINDOWS}\n${script}`);
+  renameSync(part, ask);
+  return (await until("the keys", () => existsSync(said) && `${readFileSync(said, "utf8")} `)).trim();
+}
+
 /** Presses the keys of the quick box, and measures until it can be seen. */
 async function measured() {
   // Ctrl, Alt, Space
-  if (windows)
-    return Number(powershell(`${WINDOWS}; [W.N]::Measure([byte[]](0x11, 0x12, 0x20), "L-Ai quick box")`));
+  if (windows) return Number(await hands(`[W.N]::Measure([byte[]](0x11, 0x12, 0x20), "L-Ai quick box")`));
   // Looks again and again without a pause. (`xdotool search --sync` looks only twice a second.)
   const script = `s=$(date +%s%N); xdotool key ctrl+alt+space
     until xdotool search --onlyvisible --name '^L-Ai quick box$' > /dev/null 2>&1; do
@@ -84,8 +101,7 @@ async function measured() {
   return Number(run("bash", "-c", script));
 }
 
-const press = (key) =>
-  windows ? powershell(`${WINDOWS}; [W.N]::Press([byte[]](0x1B))`) : run("xdotool", "key", key);
+const press = (key) => (windows ? hands("[W.N]::Press([byte[]](0x1B))") : run("xdotool", "key", key));
 
 /** A real signature, with another one in its middle: one by another key looks the same. */
 function forged(signature) {
@@ -429,7 +445,7 @@ const checks = {
       times.push(await measured());
       await sleep(400);
       assert.equal(seen("L-Ai quick box"), true);
-      press("Escape");
+      await press("Escape");
       await until("the box to hide", () => !seen("L-Ai quick box"));
       await sleep(200);
     }

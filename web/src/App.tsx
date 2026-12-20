@@ -268,19 +268,21 @@ function useTravel(start: boolean) {
 
 function Connection() {
   const connected = useKnown((known) => known.connected);
+  const lost = useKnown((known) => known.lost);
   const there = useKnown((known) => (known.here ? "" : shortName(known.window.to ?? known.remote.name)));
   const [late, setLate] = useState<"" | "late" | "away">("");
   useEffect(() => {
     if (connected) return setLate("");
+    const after = (time: number) => Math.max(0, lost + time - Date.now());
     const timers = [
-      setTimeout(() => setLate("late"), 1500),
+      setTimeout(() => setLate("late"), after(1500)),
       // At the computer itself, L-Ai is about to come back. Another one may be off.
-      there && setTimeout(() => setLate("away"), 8000),
+      there && setTimeout(() => setLate("away"), after(8000)),
     ];
     return () => {
       for (const timer of timers) if (timer) clearTimeout(timer);
     };
-  }, [connected, there]);
+  }, [connected, lost, there]);
   return (
     <div className="connection" role="status">
       {late && <p>{late === "away" ? t("app.away_there", { name: there }) : t("app.reconnecting")}</p>}

@@ -334,6 +334,13 @@ describe("a laptop as a window", { concurrency: process.env.CI ? 1 : 2 }, () => 
     await to(page, "#/");
     await pc.engine.end();
     await page.getByText("kim-pc can't be reached right now").waitFor({ timeout: 20_000 });
+    await button(page, "Pause AI").click();
+    await page.getByText("L-Ai isn't answering right now.").waitFor();
+    // It doesn't begin to wait anew on another page.
+    await to(page, "#/settings/devices");
+    await page.getByRole("heading", { name: "Settings" }).waitFor();
+    await to(page, "#/");
+    await page.getByText("kim-pc can't be reached right now").waitFor({ timeout: 1000 });
     await page.reload();
     await page.getByRole("heading", { name: "Your computer can't be reached" }).waitFor();
     await page.screenshot({ path: `${shots}/m8-laptop-away.png` });

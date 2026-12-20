@@ -59,7 +59,11 @@ const ByHand = ({ command }: { command: string }) => (
       <small>{t("desktop.quick_by_hand")}</small>
     </div>
     <div className="command">
-      <code dir="ltr">{command}</code>
+      {/* A long path may be broken anywhere, but not the dashes from their word. */}
+      <code dir="ltr">
+        {command.replace(/ --quick$/, " ")}
+        {command.endsWith(" --quick") && <span>--quick</span>}
+      </code>
       <CopyText text={command}>{t("desktop.copy_command")}</CopyText>
     </div>
   </div>
