@@ -28,6 +28,7 @@ from .store import Store
 from .vault import Vault
 
 FIXED = "http://127.0.0.1:8750/callback"  # what people write down when they register L-Ai somewhere by hand
+BEGUN = 60 * 60  # seconds a sign-in may take
 ME = "me"  # there is one person, in one app
 _from_here = ContextVar("_from_here", default=False)  # whether the connector itself runs on this computer
 
@@ -134,12 +135,19 @@ class Signing:
             raise SignInProblem("no_sign_in", str(error)) from error
         if not httpx2.URL(request.url).scheme == "https" and not is_this_computer(request.url):
             raise SignInProblem("no_sign_in", "not a safe address")
+        state = httpx2.URL(request.url).params.get("state", "")
         if is_this_computer(about.address):
-            self._local.add(httpx2.URL(request.url).params.get("state", ""))
+            self._local.add(state)
+        await self.vault.keep(f"signing:{state}", connector, until=time.time() + BEGUN)
         return request.url
 
     async def finish(self, address: str) -> str:
         """Takes the answer the browser brought back. Says which connector it was for."""
+        begun = f"signing:{httpx2.URL(address).params.get('state', '')}"
+        connector = await self.vault.get(begun)
+        self.vault.forget(begun)
+        if connector and self.where(connector) is None:
+            raise SignInProblem("too_late")  # it was removed, so nobody needs the access any more
         # The browser comes back in a request of its own, which doesn't know yet where the connector is.
         _from_here.set(httpx2.URL(address).params.get("state") in self._local)
         try:

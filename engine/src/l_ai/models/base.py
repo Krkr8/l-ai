@@ -2,6 +2,7 @@
 
 import ipaddress
 import json
+import math
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
@@ -56,6 +57,21 @@ class Tool:
     inputs: dict[str, Any]
 
 
+def strict_json(text: str) -> Any:
+    """Like `json.loads`, but without NaN and endless numbers, which are no JSON and which no page can read."""
+
+    def number(text: str) -> float:
+        found = float(text)
+        if not math.isfinite(found):
+            raise ValueError("a number without an end")
+        return found
+
+    def refuse(name: str) -> float:
+        raise ValueError(f"{name} is no JSON")
+
+    return json.loads(text, parse_float=number, parse_constant=refuse)
+
+
 @dataclass(frozen=True)
 class ToolCall:
     id: str
@@ -65,8 +81,8 @@ class ToolCall:
     def values(self) -> dict[str, Any] | None:
         """None when the model wrote something that can't be read."""
         try:
-            found = json.loads(self.raw or "{}")
-        except json.JSONDecodeError:
+            found = strict_json(self.raw or "{}")
+        except (ValueError, RecursionError):
             return None
         return found if isinstance(found, dict) else None
 

@@ -25,7 +25,7 @@ if TYPE_CHECKING:  # loading these takes a moment, so it happens when a connecto
 
 log = logging.getLogger(__name__)
 
-FRESH = 10 * 60  # seconds a list of tools is believed
+FRESH = 60  # seconds a list of tools is believed
 LOOKUP, CHANGE = 60.0, 120.0  # seconds to wait for an answer
 DESCRIPTION = ""  # the public page about L-Ai as a client (docs/client.json). It exists once the repository is public
 SIGN_IN_PROBLEMS = ("sign_in", "sign_in_ended", "more_access")
@@ -148,17 +148,32 @@ class Connectors:
         if not new:
             raise CantConnect("not_understood")
         self._set(id, **new)
+        if new.get("local_only"):
+            self._keep_here(id)
         if new.get("enabled") and not row["enabled"]:
             self.look_soon([id])
         self.tell()
 
     async def remove(self, id: str) -> None:
         row = self.row(id)
+        if row["local_only"]:
+            self._keep_here(id)
         if row["signed"]:
             with contextlib.suppress(Exception):
                 await (await self._sign()).forget(id)
         self._delete(id)
         self.tell()
+
+    def _keep_here(self, id: str) -> None:
+        """Nothing it ever said may reach a cloud from now on, whatever becomes of the connector."""
+        with self.store.together():
+            self.store.run(
+                "DELETE FROM summaries WHERE until IN (SELECT id FROM messages WHERE chat IN "
+                "(SELECT chat FROM messages WHERE id IN (SELECT message FROM turns WHERE connector = ? "
+                "UNION SELECT message FROM actions WHERE connector = ?)))", id, id,
+            )  # fmt: skip
+            self.store.run("UPDATE turns SET private = 1 WHERE connector = ?", id)
+            self.store.run("UPDATE actions SET private = 1 WHERE connector = ?", id)
 
     def _delete(self, id: str) -> None:
         self.vault.forget(f"connector:{id}:token")
@@ -242,6 +257,8 @@ class Connectors:
             self.store.run("UPDATE connectors SET confirmed_at = ifnull(confirmed_at, ?) WHERE id = ?", time.time(), id)
             if local_only is not None:
                 self._set(id, local_only=local_only)
+                if local_only:
+                    self._keep_here(id)
         self.tell()
 
     def usable(self, allowed: list[str] | None, away: bool) -> list[Usable]:
@@ -318,11 +335,11 @@ class Connectors:
 
         try:
             id = await (await self._sign()).finish(address)
-            row = self.row(id)
         except SignInProblem as problem:
             raise CantConnect(problem.code, problem.detail) from problem
-        except NotFound as error:
-            raise CantConnect("too_late") from error
+        row = self.store.one("SELECT * FROM connectors WHERE id = ?", id)
+        if row is None:  # removed in the meantime
+            raise CantConnect("too_late")
         self._challenges.pop(id, None)
         self._set(id, signed=1, problem=None)
         await self.look(id)
@@ -338,12 +355,15 @@ class Connectors:
 
     async def call(self, usable: Usable, values: dict[str, Any]) -> "Outcome":
         """Sends exactly these values, once."""
-        from .link import call
+        from .link import LinkProblem, Outcome, call
 
         row = self.row(usable.connector)
         server = json.loads(row["server"])
         patience = CHANGE if usable.changes else LOOKUP
         outcome = await call(row["address"], await self._auth(row), server, usable.name, values, patience)
+        if usable.changes and outcome.state == "refused" and outcome.problem is None:
+            # It says that something went wrong, but it can have gone wrong after the change.
+            outcome = Outcome("unsure", outcome.text, LinkProblem("said_error"))
         if outcome.problem and outcome.problem.code in (*SIGN_IN_PROBLEMS, "unreachable"):
             self.failed(usable.connector, outcome.problem)
         else:

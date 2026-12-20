@@ -96,6 +96,14 @@ class Store:
     def run(self, sql: str, *values: Any) -> sqlite3.Cursor:
         return self.db.execute(sql, values)
 
+    def run_surely(self, sql: str, *values: Any) -> sqlite3.Cursor:
+        """Also survives a power cut right after it. That takes a moment longer."""
+        self.db.execute("PRAGMA synchronous = FULL")
+        try:
+            return self.run(sql, *values)
+        finally:
+            self.db.execute("PRAGMA synchronous = NORMAL")
+
     def one(self, sql: str, *values: Any) -> sqlite3.Row | None:
         row: sqlite3.Row | None = self.db.execute(sql, values).fetchone()
         return row

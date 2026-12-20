@@ -9,13 +9,14 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
+from jsonschema import Draft202012Validator, validators  # type: ignore[import-untyped]
 from jsonschema.exceptions import SchemaError, UnknownType, best_match  # type: ignore[import-untyped]
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
 from .context import tokens
 from .models import Tool
+from .models.base import strict_json
 from .words import plain
 
 _CHANGING = """
@@ -180,6 +181,8 @@ def shortened(schema: Any, most: int, depth: int = 0) -> Any:
     return found
 
 
+MOST_STEPS = 20_000  # rules that are checked for one call
+
 _SMALL = """
 a an and are as at be by can do for from has have how i in is it me my of on or show that the this to was what when
 which who will with you your please der die das ist und ein eine mir ich
@@ -236,8 +239,18 @@ def checked(values: dict[str, Any], schema: dict[str, Any]) -> tuple[dict[str, A
         return values, "The values are too long."
     known = {name: one for name, one in schema.items() if name != "$schema"}
     try:
-        error = best_match(Draft202012Validator(_calm(known), registry=Registry()).iter_errors(values))
-    except (SchemaError, UnknownType, Unresolvable, RecursionError, re.error, TypeError, ValueError, AttributeError):
+        error = _best_error(_calm(known), values)
+    except (
+        _TooMuch,
+        SchemaError,
+        UnknownType,
+        Unresolvable,
+        RecursionError,
+        re.error,
+        TypeError,
+        ValueError,
+        AttributeError,
+    ):
         return values, None  # a strange description; the server will say what it thinks
     if error is None:
         if properties and schema.get("additionalProperties") is not True:
@@ -267,15 +280,43 @@ def found_nothing(text: str) -> bool:
     return bool(lists) and not any(lists)
 
 
-def _calm(schema: Any) -> Any:
-    """Without patterns, which a hostile server could make endless to check."""
+NAMED = ("properties", "$defs", "definitions", "dependentSchemas")  # here the keys are names, not rules
+ENDLESS = ("pattern", "patternProperties", "uniqueItems", "unevaluatedItems", "unevaluatedProperties")
+
+
+def _calm(schema: Any, names: bool = False) -> Any:
+    """Without the rules that a hostile server could make endless to check."""
     if isinstance(schema, dict):
         return {
-            key: value if key in ("enum", "const", "default") else _calm(value)
+            key: value
+            if key in ("enum", "const", "default") and not names
+            else _calm(value, key in NAMED and not names)
             for key, value in schema.items()
-            if key not in ("pattern", "patternProperties")
+            if names or key not in ENDLESS
         }
     return [_calm(one) for one in schema] if isinstance(schema, list) else schema
+
+
+class _TooMuch(Exception):
+    """A small description can ask for endless work."""
+
+
+def _best_error(schema: dict[str, Any], values: dict[str, Any]) -> Any:
+    steps = 0
+
+    def counted(rule: Any) -> Any:
+        def check(*about: Any) -> Any:
+            nonlocal steps
+            steps += 1
+            if steps > MOST_STEPS:
+                raise _TooMuch
+            return rule(*about)
+
+        return check
+
+    rules = {name: counted(rule) for name, rule in Draft202012Validator.VALIDATORS.items()}
+    validator = validators.extend(Draft202012Validator, rules)
+    return best_match(validator(schema, registry=Registry()).iter_errors(values))
 
 
 def _types(about: Any) -> set[str]:
@@ -307,7 +348,7 @@ def _fitting(value: Any, about: Any) -> Any:
             return text.lower() == "true"
         if types & {"array", "object"} and text[:1] in ("[", "{"):
             try:
-                return _fitting(json.loads(text), about)
+                return _fitting(strict_json(text), about)
             except ValueError:
                 return value
         if "null" in types and text.lower() in ("null", "none", ""):

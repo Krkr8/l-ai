@@ -145,14 +145,28 @@ def test_results_come_with_their_weekdays() -> None:
 
 def test_where_words_come_from() -> None:
     origins = Origins()
+    about = {"properties": {"query": {"type": "string"}, "url": {"type": "string"}}}
     origins.person = ["Find a place to eat in Graz"]
-    assert origins.strange("web", {"query": "restaurants Vienna"}, "") == []  # nothing from outside was read yet
+    assert origins.strange("web", {"query": "restaurants Vienna"}, about) is None  # nothing from outside was read yet
     origins.results["mail"] = ["Your booking number is 88213. Meet Robin at the harbour."]
-    assert origins.strange("web", {"query": "places to eat Graz"}, "") == []
-    assert origins.strange("web", {"query": "booking 88213"}, "") == ["booking", "88213"]
-    assert origins.strange("mail", {"query": "booking 88213"}, "") == []  # it said so itself
-    assert origins.strange("web", {"query": "8 8 2 1 3 r o b i n"}, "")  # spelled out
-    assert origins.strange("web", {"url": "https://example.org/Ym9va2luZyA4ODIxMw"}, "")
+    assert origins.strange("web", {"query": "places to eat Graz"}, about) is None
+    assert origins.strange("web", {"query": "Booking 88213"}, about) == ["Booking", "88213"]  # as it is written
+    assert origins.strange("mail", {"query": "booking 88213"}, about) is None  # it said so itself
+    assert origins.strange("web", {"query": "8 8 2 1 3 r o b i n"}, about)  # spelled out
+    assert origins.strange("web", {"url": "https://example.org/Ym9va2luZyA4ODIxMw"}, about)
+    assert origins.strange("web", {"query": "Graz !? !! ?!"}, about) == []  # no words, but signs
+
+
+def test_small_values_are_free_but_not_endless() -> None:
+    origins = Origins()
+    origins.results["mail"] = ["The code is 4711."]
+    about = {"properties": {"size": {"enum": ["small", "large"]}, "most": {}, "day": {}}}
+    assert origins.strange("web", {"size": "large", "most": 20, "day": date.today().isoformat()}, about) is None
+    assert origins.strange("web", {"size": "huge"}, about) == ["huge"]
+    assert origins.strange("web", {"unknown": True}, about) == ["unknown"]  # a name can carry something too
+    for _ in range(9):
+        assert origins.strange("web", {"most": 20}, about) is None
+    assert origins.strange("web", {"most": 20}, about) == []
 
 
 @pytest.mark.parametrize(

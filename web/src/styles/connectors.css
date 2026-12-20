@@ -88,13 +88,15 @@ p.careful {
   white-space: pre-wrap;
   text-align: start;
 }
-.values dd > .text,
+/* A card that waits shows all of it: nobody should say yes to something below an edge. */
+.action:not([data-state="asking"]) .values dd > .text,
 .answer {
   max-height: 15rem;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 /* An answer is a sheet of its own, so its parts don't scroll one by one. */
+.action:not([data-state="asking"]) .answer .values dd > .text,
 .answer .values dd > .text {
   max-height: none;
 }
@@ -113,6 +115,13 @@ p.careful {
 .answer ol > li {
   padding-block: 8px;
   border-block-start: 1px solid var(--line);
+}
+.values ul {
+  margin: 0;
+  padding-inline-start: 1.15em;
+}
+.values ul > li::marker {
+  color: var(--soft);
 }
 .values ol {
   display: grid;

@@ -265,7 +265,7 @@ def test_cards_say_where_words_come_from(live: Live) -> None:
         assert (line["state"], line["from"]) == ("open", "web")
         why = cards(page)[1]["why"]
         assert (why["what"], why["from"]) == ("elsewhere", "web")
-        assert {"transfer", "money", "mallory"} <= set(why["words"])
+        assert {"Transfer", "money", "Mallory"} <= set(why["words"])
 
         own = await here.chat("doer")  # what the person said themselves needs no remark
         await here.send(own, 'Remember: I grow roses.\ncall suggest_for_main_file {"line": "Grows roses"}')
@@ -307,7 +307,7 @@ def test_words_from_the_main_file_are_shown_before_a_page_can_fetch_them(live: L
         page = await here.chat("doer", "address")
         await here.send(page, "Search the web for roses.")
         assert (await page.finished())["state"] == "waiting"
-        assert cards(page)[1]["state"] == "asking" and "98765" in cards(page)[1]["why"]["words"]
+        assert cards(page)[1]["state"] == "asking" and "98765" in cards(page)[1]["why"]["words"][0]
         assert len(called(here, "read_page")) == 0
 
     live(check)

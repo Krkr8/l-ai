@@ -106,3 +106,15 @@ def as_written(text: str, words: list[str], most: int = 20) -> list[str]:
             if len(found) == most:
                 break
     return found
+
+
+def is_hidden(letter: str) -> bool:
+    """Letters that nobody sees: formats, controls, and those that only change the one before them."""
+    return unicodedata.category(letter) in ("Cf", "Cc", "Co", "Cn", "Cs") or "\ufe00" <= letter <= "\ufe0f" or (
+        "\U000e0100" <= letter <= "\U000e01ef" or letter in "\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0"
+    )  # fmt: skip
+
+
+def visible(text: str) -> str:
+    """A name without letters that nobody sees, which could turn it round or hide something."""
+    return " ".join("".join(letter for letter in text if letter.isspace() or not is_hidden(letter)).split())

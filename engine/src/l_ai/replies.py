@@ -373,8 +373,9 @@ class Replies:
         path = self.chats.path(chat)
         if self.chats.row(chat)["titled_by"] != "nobody" or len(path) > 4:
             return
+        hidden = self._hidden(chat) if self.models.is_away(name) else set()
         question, answer = (
-            next((_text(message) for message in path if message["role"] == role), "")
+            next((_text(one) for one in path if one["role"] == role and one["id"] not in hidden), "")
             for role in ("person", "assistant")
         )
 
@@ -440,7 +441,7 @@ class Replies:
                         with contextlib.suppress(NotFound):
                             dealing.origins.files.append(self.files.row(part["data"]["id"])["text"])
             elif one["id"] not in hidden:
-                dealing.take(self.turns.of(one["id"]))
+                dealing.take(one["id"])
             if one["id"] == message:
                 break
         return dealing
@@ -454,7 +455,9 @@ class Replies:
             if one["role"] == "person":
                 continue
             away = self.models.is_surely_away(one["model"])
-            if any(kept.private or kept.connector in private for kept in self.turns.of(one["id"])):
+            read = [(kept.connector, kept.private) for kept in self.turns.of(one["id"])]
+            read += [(row["connector"], row["private"]) for row in self.actions.of(one["id"])]
+            if any(stays or connector in private for connector, stays in read):
                 found.add(one["id"])
                 here = True
                 clouds = clouds or away  # the person made it private only after that

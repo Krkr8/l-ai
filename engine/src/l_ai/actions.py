@@ -6,6 +6,7 @@ read from the database, where nobody can exchange them any more.
 
 import contextlib
 import json
+import re
 import time
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
 
 SHOWN = 30_000  # letters of a result that are kept
 OPEN = ("asking", "running")
+IDS = re.compile(r"(?:^|[_-])id$|I[dD]$")
 AGAIN = 24 * 60 * 60  # seconds in which the same change once more is worth a warning
 
 
@@ -54,23 +56,23 @@ class Actions:
         id, now, text = new_id(), time.time(), _json(values)
         if usable.changes:
             earlier = self.store.all(
-                "SELECT input, finished_at FROM actions WHERE connector = ? AND tool = ? "
-                "AND state IN ('done', 'unsure') AND finished_at > ? ORDER BY finished_at DESC",
+                "SELECT input, ifnull(finished_at, decided_at) AS at FROM actions WHERE connector = ? AND tool = ? "
+                "AND state IN ('done', 'unsure', 'running') AND at > ? ORDER BY at DESC",
                 usable.connector, usable.name, now - AGAIN,
             )  # fmt: skip
             if same := next((row for row in earlier if json.loads(row["input"]) == values), None):
-                more["again"] = same["finished_at"]
+                more["again"] = same["at"]
         data = {
             "action": id, "connector": usable.connector, "where": usable.connector_name, "tool": usable.name,
-            "title": usable.title, "changes": usable.changes, "input": values, "state": state, **more,
+            "title": usable.title, "changes": usable.changes, "input": exact(values), "state": state, **more,
         }  # fmt: skip
         with self.store.together():
             part = self.chats.new_part(chat, message, "action", "", data)
             self.store.run(
                 "INSERT INTO actions (id, connector, connector_name, tool, title, print, changes, input, chat, "
-                "message, part, call, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "message, part, call, state, created_at, private) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 id, usable.connector, usable.connector_name, usable.name, usable.title, usable.print, usable.changes,
-                text, chat, message, part, call, state, now,
+                text, chat, message, part, call, state, now, usable.private,
             )  # fmt: skip
         return id
 
@@ -103,7 +105,7 @@ class Actions:
 
     def claim(self, id: str, yes: bool) -> bool:
         """True for exactly one answer, however many devices send one at the same time."""
-        changed = self.store.run(
+        changed = self.store.run_surely(
             "UPDATE actions SET state = ?, decided_at = ? WHERE id = ? AND state = 'asking'",
             "running" if yes else "no", time.time(), id,
         ).rowcount  # fmt: skip
@@ -118,8 +120,9 @@ class Actions:
 
         row = self.row(id)
         try:
-            if self.connectors.old({row["connector"]}):
-                await self.connectors.look(row["connector"])
+            if problem := await self.connectors.look(row["connector"]):  # it may have become another tool
+                self.save(id, "not_sent", problem=problem.code)
+                return
             usable = self.connectors.find_usable(row["connector"], row["tool"])
             if usable is None or usable.print != row["print"]:
                 self.save(id, "not_sent", problem="tool_changed")
@@ -154,7 +157,7 @@ class Actions:
         return [
             {
                 "id": row["id"], "where": row["connector_name"], "tool": row["tool"], "title": row["title"],
-                "changes": bool(row["changes"]), "input": json.loads(row["input"]), "state": row["state"],
+                "changes": bool(row["changes"]), "input": exact(json.loads(row["input"])), "state": row["state"],
                 "created": row["created_at"], "message": row["message"],
                 "chat": None if row["deleted_at"] else row["chat"], "chat_title": row["chat_title"],
             }
@@ -163,22 +166,32 @@ class Actions:
 
 
 def _json(values: Any) -> str:
-    return json.dumps(values, ensure_ascii=False)
+    return json.dumps(values, ensure_ascii=False, allow_nan=False)
+
+
+def exact(value: Any) -> Any:
+    """For the page, which can't count as far as the engine: long numbers as text, or their last digits change."""
+    if isinstance(value, dict):
+        return {name: exact(one) for name, one in value.items()}
+    if isinstance(value, list):
+        return [exact(one) for one in value]
+    return str(value) if isinstance(value, int) and abs(value) > 2**53 else value
 
 
 def meant(values: dict[str, Any], results: Iterable[str]) -> dict[str, str]:
     """What the numbers in some values stand for: `{"id": 13}` says nothing, "Call the plumber" does.
 
-    The names come from what the same connector said before, the newest first.
+    The names come from what the same connector said before. When it used a number for two things, such as a task and a
+    category, nobody can say which one is meant, and the number has to speak for itself.
     """
     wanted = {
         name: value
         for name, value in values.items()
-        if isinstance(value, int | str) and not isinstance(value, bool) and name.lower().endswith("id")
+        if isinstance(value, int | str) and not isinstance(value, bool) and IDS.search(name)
     }
-    found: dict[str, str] = {}
+    found: dict[str, set[str]] = {name: set() for name in wanted}
     if not wanted:
-        return found
+        return {}
 
     def look(thing: Any, depth: int = 0) -> None:
         if depth > 8:
@@ -191,11 +204,11 @@ def meant(values: dict[str, Any], results: Iterable[str]) -> dict[str, str]:
             if isinstance(called, str):
                 for name, value in wanted.items():
                     if any(str(thing.get(key, "")) == str(value) for key in ("id", name)):
-                        found.setdefault(name, called[:120])
+                        found[name].add(called[:120])
             for one in thing.values():
                 look(one, depth + 1)
 
     for text in results:
         with contextlib.suppress(ValueError):
             look(json.loads(text))
-    return found
+    return {name: next(iter(names)) for name, names in found.items() if len(names) == 1}

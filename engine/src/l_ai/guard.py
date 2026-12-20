@@ -103,6 +103,8 @@ class Guard:
         if (origin is not None or changes) and origin != f"http://{self.host}":
             return "Only L-Ai's own page can do this."
         path = scope["path"]
+        if ".." in path:
+            return "There is no such place."
         if any(path == one or (one.endswith("/") and path.startswith(one)) for one in self.open_paths):
             return None
         if headers.get("sec-fetch-site") not in (None, "same-origin", "none"):

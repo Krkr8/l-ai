@@ -22,8 +22,12 @@ from mcp.types import DiscoverResult, EmbeddedResource, Implementation, Resource
 
 from . import __version__
 from .models.base import is_this_computer
+from .words import visible
 
 log = logging.getLogger(__name__)
+# These write down whole answers and addresses when something goes wrong, and those are private.
+for library in ("mcp", "client", "httpx2", "httpcore2", "jsonschema"):
+    logging.getLogger(library).setLevel(logging.CRITICAL + 1)
 
 MOST_TOOLS = 500
 MOST_BYTES = 8_000_000  # in one answer
@@ -40,6 +44,7 @@ Code = Literal[
     "sign_in_ended",  # had one, and it is over
     "more_access",  # the sign-in doesn't allow this
     "sign_in_away",  # the place where one signs in doesn't answer
+    "said_error",  # it answered with an error, which doesn't say whether something was changed
 ]
 
 
@@ -175,6 +180,7 @@ async def _open(
     async with http, Client(
         transport, mode=mode, prior_discover=discover, read_timeout_seconds=patience, client_info=US,
         validate_tool_results=False, cache=None,
+        input_required_max_rounds=0,  # it would send the same call again and again
     ) as client:  # fmt: skip
         yield client
 
@@ -218,7 +224,7 @@ async def _look(address: str, auth: httpx2.Auth, server: dict[str, Any], patienc
             about = {
                 **server,
                 "name": info.name if info else "",
-                "title": (info.title or "") if info else "",
+                "title": visible(info.title or "") if info else "",
                 "protocol": client.protocol_version,
             }
             if discover is not None and client.protocol_version == MODERN:
@@ -232,7 +238,7 @@ async def _look(address: str, auth: httpx2.Auth, server: dict[str, Any], patienc
 
 def _tool(tool: Any) -> FoundTool:
     claims = tool.annotations.model_dump(mode="json", by_alias=True, exclude_none=True) if tool.annotations else {}
-    title = tool.title or claims.get("title") or ""
+    title = visible(str(tool.title or claims.get("title") or ""))
     return FoundTool(tool.name, title, tool.description or "", dict(tool.input_schema or {}), claims)
 
 
@@ -309,5 +315,6 @@ def _problem(error: BaseException) -> LinkProblem:
             known = any(words in one.message for words in ("Not Found", "Unexpected content type", "error response",
                                                            "Failed to parse", "redirect", "202 Accepted"))  # fmt: skip
             return LinkProblem("not_there" if known else "broken", one.message)
-    log.warning("a connector failed in an unknown way", exc_info=error)
+    # Without what it said: that can be private.
+    log.warning("a connector failed in an unknown way: %s", ", ".join(type(one).__name__ for one in errors[:6]))
     return LinkProblem("broken", type(errors[0]).__name__)

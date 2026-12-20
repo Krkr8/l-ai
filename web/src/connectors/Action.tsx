@@ -1,12 +1,12 @@
 import { Check, ChevronDown, CircleAlert, CircleHelp, PencilLine, Search, X } from "lucide-react";
-import { type MouseEvent, type ReactNode, useId, useMemo, useState } from "react";
+import { Fragment, type MouseEvent, type ReactNode, useId, useMemo, useState } from "react";
 import * as actions from "../state/actions";
 import { attempt } from "../state/page";
 import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import type { ActionData, ActionState, Part } from "../state/types";
 import { t, type Word, when } from "../words";
-import { day, inOneLine, plain, pretty, seen } from "./values";
+import { day, inOneLine, label, pieces, plain, seen } from "./values";
 
 /** What was looked up or changed at a connector, or what waits for a yes. */
 export function Action({ part }: { part: Part }) {
@@ -18,7 +18,7 @@ export function Action({ part }: { part: Part }) {
   );
 }
 
-export const titleOfTool = (one: { title: string; tool: string }) => one.title || pretty(one.tool);
+export const titleOfTool = (one: { title: string; tool: string }) => seen(one.title) || label(one.tool);
 
 // --- looking something up: one line, with exactly what was sent
 
@@ -62,8 +62,10 @@ const ICONS: Partial<Record<ActionState, ReactNode>> = {
 
 function Card({ data, answer }: { data: ActionData; answer: string }) {
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [chosen, setOpen] = useState<boolean>();
   const { state, where, changes, why } = data;
+  // What it said about an error is the only hint whether something was changed.
+  const open = chosen ?? data.problem === "said_error";
   const asking = state === "asking";
   const decide = async (yes: boolean, event: MouseEvent) => {
     // The second click of a double click belongs to the card that stood here before this one moved up.
@@ -90,7 +92,7 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
       <h3 dir="auto">{titleOfTool(data)}</h3>
       <Values input={data.input} meant={data.meant} strange={why?.words} />
       {asking && why && (
-        <p className={why.what === "unknown" ? "careful" : "soft"}>
+        <p className={["unknown", "signs"].includes(why.what) ? "careful" : "soft"}>
           {t(`action.why_${why.what}`, { where, from: source(why.from) })}
         </p>
       )}
@@ -160,6 +162,7 @@ export function whyNot(code: string, where: string): string {
     "tool_changed",
     "not_there",
     "broken",
+    "said_error",
   ];
   return known.includes(code) ? t(`connector.why_${code}` as Word, { name: where }) : "";
 }
@@ -202,7 +205,7 @@ export function Values({ input, meant = {}, strange }: ValuesProps) {
     <dl className="values">
       {all.map(([name, value]) => (
         <div key={name}>
-          <dt>{pretty(name)}</dt>
+          <dt>{strange?.includes(name) ? <mark>{label(name)}</mark> : label(name)}</dt>
           <dd>
             {meant[name] ? (
               <span dir="auto">
@@ -219,33 +222,40 @@ export function Values({ input, meant = {}, strange }: ValuesProps) {
 }
 
 function Value({ value, strange }: { value: unknown; strange?: string[] | undefined }) {
-  if (Array.isArray(value) && value.some((one) => typeof one === "object" && one !== null))
+  // A list never looks like one text with commas in it.
+  if (Array.isArray(value) && value.length) {
+    const List = value.some((one) => typeof one === "object" && one !== null) ? "ol" : "ul";
     return (
-      <ol>
+      <List>
         {value.map((one, index) => (
           <li key={index}>
             <Value value={one} strange={strange} />
           </li>
         ))}
-      </ol>
+      </List>
     );
+  }
   if (typeof value === "object" && value !== null && !Array.isArray(value))
     return <Values input={value as Record<string, unknown>} strange={strange} />;
-  const text = plain(value);
-  if (typeof value === "string" && day(value)) return <time dateTime={value}>{text}</time>;
+  const raw = typeof value === "string" || typeof value === "number" ? String(value) : undefined;
+  const cut = raw !== undefined && strange ? pieces(raw, strange) : [];
+  if (raw !== undefined && day(raw)) {
+    const date = <time dateTime={raw}>{plain(value)}</time>;
+    return cut.length > 1 ? <mark>{date}</mark> : date;
+  }
   return (
     <span className="text" dir="auto">
-      {strange ? <Marked text={text} words={strange} /> : text}
+      {cut.length > 1
+        ? cut.map((piece, index) =>
+            index % 2 ? (
+              <mark key={index}>{seen(piece)}</mark>
+            ) : (
+              <Fragment key={index}>{seen(piece)}</Fragment>
+            ),
+          )
+        : plain(value)}
     </span>
   );
-}
-
-function Marked({ text, words }: { text: string; words: string[] }) {
-  const pattern = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  if (!pattern) return text;
-  return text
-    .split(new RegExp(`(${pattern})`, "gi"))
-    .map((piece, index) => (index % 2 ? <mark key={index}>{piece}</mark> : piece));
 }
 
 const MUCH = 30_000; // letters. More than that is shown as it came

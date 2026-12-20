@@ -107,7 +107,8 @@ def test_every_protocol(alone: Alone, kind: str) -> None:
             assert it.fake.asked == [("tasks", "tools/call")]  # what is known isn't asked again
         assert (await it.connectors.call(it.tool(id, "complete_task"), {"id": 11})).state == "done"
         refused = await it.connectors.call(it.tool(id, "complete_task"), {"id": 99})
-        assert (refused.state, refused.text) == ("refused", "There is no task 99.")
+        assert (refused.state, refused.text) == ("unsure", "There is no task 99.")  # a change could be half done
+        assert refused.problem and refused.problem.code == "said_error"
         assert it.fake.tasks[0]["status"] == "done"
 
     alone(check)

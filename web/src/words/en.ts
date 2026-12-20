@@ -196,6 +196,8 @@ export const en = {
   "action.why_elsewhere": "The marked words come from {from}, not from you.",
   "action.why_unknown": "L-Ai hasn't seen this entry, so it can't tell you what it is.",
   "action.a_file": "a file",
+  "action.why_signs":
+    "This holds signs, hidden letters or many small values that didn't come from you. They would be sent to {where}.",
   "action.why_words": "The marked words didn't come from you. They would be sent to {where}.",
 
   "connector.sign_in": "Sign in",
@@ -208,6 +210,7 @@ export const en = {
   "connector.why_sign_in_away": "The place where you sign in to {name} can't be reached.",
   "connector.why_tool_changed": "{name} changed this tool. Look at it before it is used again.",
   "connector.why_not_there": "There is no connector at the address of {name} any more.",
+  "connector.why_said_error": "{name} answered with an error, but some of it may have happened.",
   "connector.why_broken": "{name} sent something that can't be read.",
   "connector.looks": "Looks things up",
   "connector.looks_why": "Used without asking. You always see what was sent.",

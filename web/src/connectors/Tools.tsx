@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { Toggle } from "../models/Picker";
 import type { ConnectorTool } from "../state/types";
 import { t } from "../words";
-import { pretty } from "./values";
+import { label, seen } from "./values";
 
 export type Choice = { changes: boolean; on: boolean };
 type Props = { tools: ConnectorTool[]; change: (tool: ConnectorTool, to: Choice) => void };
@@ -38,7 +38,7 @@ export function Tools({ tools, change }: Props) {
 function Tool({ tool, change }: { tool: ConnectorTool; change: Props["change"] }) {
   const id = useId();
   const [whole, setWhole] = useState(false);
-  const name = tool.title || pretty(tool.name);
+  const name = seen(tool.title) || label(tool.name);
   const move = t(tool.changes ? "connector.to_looks" : "connector.to_changes", { name });
   return (
     <li data-off={!tool.on || undefined}>
@@ -55,7 +55,7 @@ function Tool({ tool, change }: { tool: ConnectorTool; change: Props["change"] }
             aria-expanded={whole}
             dir="auto"
           >
-            {tool.description}
+            {seen(tool.description)}
           </button>
         )}
         {tool.doubtful && !tool.changes && (

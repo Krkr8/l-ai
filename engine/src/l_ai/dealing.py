@@ -167,15 +167,19 @@ class Dealing:
 
     # --- what happened so far
 
-    def take(self, kept: list[Kept]) -> None:
-        """Results of this reply or an earlier one, which the model knows."""
-        for one in kept:
-            if one.connector and one.turn.role == "tool":
-                self.origins.results.setdefault(one.connector, []).append(one.turn.text)
-                self.known_dates |= _dates_in(one.turn.text)
+    def take(self, message: str) -> None:
+        """What came back during this reply or an earlier one, at once or after a yes. The model knows it."""
+        for row in self.actions.of(message):
+            self._heard(row["connector"], self.actions.result(row))
+        for one in self.turns.of(message):
             self.sticky += [
                 name for name in (*one.found, *(call.name for call in one.turn.calls)) if name not in self.sticky
             ]
+
+    def _heard(self, connector: str, text: str) -> None:
+        if text:
+            self.origins.results.setdefault(connector, []).append(text)
+            self.known_dates |= _dates_in(text)
 
     def so_far(self, limit: int) -> list[Turn]:
         """The turns of this reply up to now, with what came out of everything that waited."""
@@ -243,6 +247,12 @@ class Dealing:
                 )
             case "not_sent":
                 return f"This was not sent. Nothing was changed.{_why(self.actions.problem(row), where)}", True
+            case "unsure" if self.actions.problem(row) == "said_error":
+                return (
+                    f"{where} answered with an error. {result}\nProbably nothing was changed, but that isn't certain. "
+                    "Tell the person what it said. Only if it clearly names a wrong value, call the tool again with "
+                    "the right one; the app asks the person again."
+                ), True
             case "unsure" | "running" if row["changes"]:
                 return (
                     f"Nobody can tell whether this went through. Never call it again by yourself. Tell the person to "
@@ -314,10 +324,9 @@ class Dealing:
             self.actions.save(id, "stopped")
             raise
         self.actions.finish(id, outcome)
-        if outcome.state == "done":
-            self.origins.results.setdefault(usable.connector, []).append(outcome.text)
-            self.known_dates |= _dates_in(outcome.text)
-        text, failed = self.told(self.actions.row(id))
+        row = self.actions.row(id)
+        self._heard(usable.connector, self.actions.result(row))  # also what it said about an error
+        text, failed = self.told(row)
         self._answer(call, text, failed, connector=usable.connector, private=usable.private)
 
     def _find(self, call: ToolCall, what: str) -> None:
@@ -336,8 +345,10 @@ class Dealing:
         """A lookup sends words away. When the person can't know which ones, they see them first."""
         if usable.only_asked and not asks_for_search(self.said):
             return {"what": "not_asked"}
-        strange = self.origins.strange(usable.connector, values, [usable.name, usable.description, usable.inputs])
-        return {"what": "words", "words": strange[:12]} if strange else None
+        strange = self.origins.strange(usable.connector, values, usable.inputs)
+        if strange is None:
+            return None
+        return {"what": "words", "words": strange[:12]} if strange else {"what": "signs"}
 
     def can_change(self) -> bool:
         return any(usable.changes for usable in self.offer.by_name.values())
