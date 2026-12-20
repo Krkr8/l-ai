@@ -49,7 +49,7 @@ export function MainPage() {
           </Told>
         )
       )}
-      <Paper fixed={problem !== null || trouble === "conflict"} />
+      <Paper fixed={problem !== null} />
       <Foot />
       <Versions open={versions} close={() => setVersions(false)} />
     </main>

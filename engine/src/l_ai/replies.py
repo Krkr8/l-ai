@@ -29,8 +29,9 @@ SYSTEM = (
     "Use Markdown where it helps. If you don't know something, say so."
 )
 MAIN = (
-    "The person keeps a file about what every chat should know. They wrote it themselves:\n"
-    "<main_file>\n{text}\n</main_file>"
+    "What the person wrote for all chats, about themselves and what they wish for:\n"
+    "<main_file>\n{text}\n</main_file>\n"
+    "Take it as known, like a friend would. Use it where it helps, and don't mention where you know it from."
 )
 PROJECT = 'This chat belongs to the project "{name}". What the person wants in all chats of this project:\n{text}'
 MATERIAL = (

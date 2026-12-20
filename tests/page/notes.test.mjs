@@ -55,11 +55,14 @@ describe("the main file", { concurrency: process.env.CI ? 2 : 4 }, () => {
     go();
     await page.getByText("This file was also changed somewhere else").waitFor();
     await page.screenshot({ path: `${shots}/m4-conflict.png` });
+    await page.keyboard.type(", and on and on");
+    assert.match(await paper(page).inputValue(), /Written here, and on and on/, "typing goes on");
     await page.getByRole("button", { name: "The other one" }).click();
     await until(async () => /Only in the other/.test(await paper(page).inputValue()), "the other text");
     await page.getByRole("button", { name: "Earlier versions" }).click();
     await page.getByText("Not used, because it was changed").click();
     await page.getByText("Lines that aren't in the file now are marked.").waitFor();
+    await page.locator(".version-text").getByText("Written here, and on and on").waitFor();
     await page.screenshot({ path: `${shots}/m4-version.png` });
     await page.getByRole("button", { name: "Go back to this version" }).click();
     await until(() => /Written here/.test(readFileSync(main(w), "utf8")), "the old version in the file");

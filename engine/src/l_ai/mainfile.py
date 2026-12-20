@@ -232,7 +232,7 @@ class MainFile:
 
     def _keep(self, text: str, by: By) -> None:
         last, now = self._last(), time.time()
-        newest = self.store.one("SELECT id FROM main_versions ORDER BY id DESC LIMIT 1")
+        newest = self.store.one("SELECT id, text, made_by FROM main_versions ORDER BY id DESC LIMIT 1")
         if by == "not_saved" or last is None or last["text"] != text:
             same_sitting = (
                 by == "page"
@@ -243,7 +243,9 @@ class MainFile:
                 and now - last["created_at"] < ONE_SITTING
                 and len(text) > len(last["text"]) * 0.8  # whoever deletes a lot may want it back
             )
-            if same_sitting:
+            if by == "not_saved" and newest and newest["made_by"] == by and text.startswith(newest["text"]):
+                self.store.run("UPDATE main_versions SET text = ? WHERE id = ?", text, newest["id"])
+            elif same_sitting:
                 self.store.run("UPDATE main_versions SET text = ? WHERE id = ?", text, last["id"])
             else:
                 self.store.run("INSERT INTO main_versions (text, made_by, created_at) VALUES (?, ?, ?)", text, by, now)

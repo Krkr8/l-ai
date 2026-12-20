@@ -25,6 +25,8 @@ const PAUSE = 500; // milliseconds without typing before it is saved
 const AGAIN = 2500;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let sending: string | null = null;
+/** What was written here when both had changed. The engine keeps it under the earlier versions. */
+let kept: string | null = null;
 
 /** What becomes of the text here when the file is found in another state. */
 export function meet(work: Work, main: MainFile, sending: string | null): Work {
@@ -55,11 +57,11 @@ export function write(text: string) {
   if (work.get().trouble !== "conflict") later(PAUSE);
 }
 
-/** [last] when the page is about to close. */
+/** [last] when the page is about to close. Then what was written since a conflict has to be kept as well. */
 export async function save(last = false): Promise<void> {
   clearTimeout(timer);
   const { text, saved, base, trouble } = work.get();
-  if (text === saved || trouble === "conflict") return;
+  if (text === saved || (trouble === "conflict" && (!last || text === kept))) return;
   if (sending !== null) return later(50);
   sending = text;
   try {
@@ -67,6 +69,7 @@ export async function save(last = false): Promise<void> {
     work.set({ ...work.get(), saved: text, base: now, trouble: null });
   } catch (error) {
     const conflict = error instanceof Problem && error.code === "main_changed";
+    if (conflict) kept = text;
     work.set({ ...work.get(), trouble: conflict ? "conflict" : "failed" });
     if (!conflict) later(AGAIN);
   }
@@ -77,6 +80,7 @@ export async function save(last = false): Promise<void> {
 
 /** The text that isn't chosen can be found under the earlier versions. */
 export async function choose(which: "mine" | "other"): Promise<void> {
+  if (which === "other") await save(true);
   const main = await actions.readMain();
   const { text } = work.get();
   if (which === "other")
