@@ -47,7 +47,7 @@ const Block = memo(function Block({ token: any, live }: BlockProps) {
       return <List token={token as Tokens.List} live={live} />;
     case "blockquote":
       return (
-        <blockquote dir="auto">
+        <blockquote dir={way(token.text)}>
           <Many tokens={token.tokens ?? []} live={live} />
         </blockquote>
       );
@@ -82,6 +82,16 @@ function Many({ tokens, live }: { tokens: Token[]; live: boolean }) {
   ));
 }
 
+/**
+ * The direction of something whose parts have directions of their own: a browser leaves those out when it looks for
+ * the first letter itself, so an Arabic table would begin at the left.
+ */
+export function way(text: string): "rtl" | "ltr" | undefined {
+  const letter = /\p{L}/u.exec(text)?.[0];
+  if (!letter) return undefined;
+  return /[\u0590-\u08ff\ufb1d-\ufefc]/.test(letter) ? "rtl" : "ltr";
+}
+
 const language = (info: string | undefined) =>
   (info ?? "")
     .trim()
@@ -92,7 +102,7 @@ function List({ token, live }: { token: Tokens.List; live: boolean }) {
   const Tag = token.ordered ? "ol" : "ul";
   const start = token.ordered && token.start !== 1 ? { start: Number(token.start) || 1 } : {};
   return (
-    <Tag dir="auto" {...start}>
+    <Tag dir={way(token.items[0]?.text ?? "")} {...start}>
       {token.items.map((item, index) => (
         <Item key={index} token={item} live={live && index >= token.items.length - 2} />
       ))}
@@ -140,7 +150,10 @@ function Table({ token, live }: { token: Tokens.Table; live: boolean }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: wide tables have to be scrollable from the keyboard
     <div className="table" tabIndex={0}>
-      <table dir="auto" style={{ minWidth: `${Math.min(all, sizes.length * 11)}ch` }}>
+      <table
+        dir={way(token.header.map((one) => one.text).join(" "))}
+        style={{ minWidth: `${Math.min(all, sizes.length * 11)}ch` }}
+      >
         <colgroup>
           {sizes.map((size, index) => (
             <col key={index} style={{ width: `${(100 * size) / all}%` }} />

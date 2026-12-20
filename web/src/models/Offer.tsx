@@ -15,7 +15,7 @@ function fits(offer: Offer, computer: Computer): string {
     maker: "",
   });
   if (offer.fits === "card") return t("offer.card", { card: card.name });
-  return t("offer.memory", { memory: `${Math.ceil(computer.memory / 2 ** 30)} GB` });
+  return t("offer.memory", { memory: size(Math.ceil(computer.memory / 2 ** 30) * 1e9, 0) });
 }
 
 /** A model that L-Ai can fetch. While it is on its way, the same card shows how far it is. */

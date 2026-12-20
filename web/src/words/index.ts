@@ -117,18 +117,20 @@ export const moment = (seconds: number) =>
   new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(seconds * 1000);
 
 /** Such as 3.4 GB, counted like the makers of disks do. */
-export function size(bytes: number): string {
+export function size(bytes: number, exact = 1): string {
   const [value, unit] =
     bytes >= 999_500_000
       ? [bytes / 1e9, "gigabyte"]
       : bytes >= 999_500 || bytes === 0
         ? [bytes / 1e6, "megabyte"]
         : [Math.max(1, bytes / 1e3), "kilobyte"];
-  const digits = unit === "gigabyte" && value < 100 ? 1 : 0;
+  const digits = unit === "gigabyte" && value < 100 ? exact : 0;
   return new Intl.NumberFormat(locale, {
     style: "unit",
     unit,
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
-  }).format(value);
+  })
+    .format(value)
+    .replace(" ", "\u00a0"); // a number and its unit stay on one line
 }

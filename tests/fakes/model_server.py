@@ -65,6 +65,17 @@ export function add(a, b) {
 
 هذه فقرة بالعربية مع كلمة English في وسطها ورقم 42.
 
+| الاسم | السعر |
+|---|---|
+| مصباح | 12 $ |
+| Lamp | 9 $ |
+
+- خبز
+- milk
+- قهوة بدون سكر
+
+> قال أحدهم هذا مرة.
+
 ---
 
 ![a picture](https://example.org/secret.png) <script>alert(1)</script> &amp; the end.

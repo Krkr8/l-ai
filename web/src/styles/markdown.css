@@ -205,11 +205,25 @@
   line-height: 1.5;
 }
 .markdown :is(th, td) {
-  padding: 9px 12px 9px 0;
-  padding-inline: 0 14px;
-  text-align: start;
+  padding: 9px 0;
   vertical-align: top;
   border-block-end: 1px solid var(--line);
+}
+/* What is written the other way round stays below the head of its column, and beside its bullet. */
+.markdown :is(th, td) {
+  padding-right: 14px;
+  text-align: left;
+}
+.markdown [dir="rtl"] :is(th, td) {
+  padding-right: 0;
+  padding-left: 14px;
+  text-align: right;
+}
+.markdown [dir="ltr"] > li > div {
+  text-align: left;
+}
+.markdown [dir="rtl"] > li > div {
+  text-align: right;
 }
 .markdown th {
   font-weight: 600;
