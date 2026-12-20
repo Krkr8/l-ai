@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { day, inOneLine, pieces, plain, pretty, seen } from "./values";
+import { day, inOneLine, labels, pieces, plain, pretty, seen } from "./values";
 
 describe("values that are sent to a connector", () => {
   it("names them like a person would", () => {
@@ -43,9 +43,22 @@ describe("values that are sent to a connector", () => {
     expect(pieces("a+b (a+b)", ["a+b"])).toEqual(["", "a+b", " (", "a+b", ")"]);
     expect(pieces("roses", [])).toEqual(["roses"]);
   });
+  it("never shows two different things the same way", () => {
+    const all = [true, "Yes", null, "Nothing", [], "", " ", "2026-12-24", day("2026-12-24")];
+    const more = ["2026-12-24T10:00:00", "2026-12-24T10:00:07", "2026-12-24T10:00:07.5"];
+    const shown = [...all, ...more].map(plain);
+    expect(new Set(shown).size).toBe(shown.length);
+    expect(labels(["to", "To", "due_date", "dueDate", "title"])).toEqual([
+      "to",
+      "To",
+      "due_date",
+      "dueDate",
+      "Title",
+    ]);
+  });
   it("puts lists and groups into words", () => {
     expect(plain(["home", "garden"])).toBe("home, garden");
-    expect(plain({ is_open: true, tags: [] })).toBe("Is open: Yes, Tags: Nothing");
+    expect(plain({ is_open: true, tags: [] })).toBe("Is open: Yes, Tags: An empty list");
     expect(inOneLine({ id: 13, title: "A\nB" }, { id: "Call the plumber" })).toBe(
       "Id: Call the plumber (13), Title: A B",
     );

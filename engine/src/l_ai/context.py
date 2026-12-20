@@ -101,13 +101,23 @@ class Memory:
             ):
                 size += weight(older[0].turn)
                 chunk.append(older.pop(0))
+            before = self._private_ones(chunk)
             summary = await self._sum_up(model, summary, chunk)
-            private = private or any(one.private for one in chunk)
+            private = private or any(one.private for one in chunk) or self._private_ones(chunk) != before
             self.store.run(
                 "INSERT OR REPLACE INTO summaries (until, text, private, created_at) VALUES (?, ?, ?, ?)",
                 chunk[-1].id, summary, private, time.time(),
             )  # fmt: skip
         return Fitted(_merged(rest), summary, True)
+
+    def _private_ones(self, chunk: list[Said]) -> int:
+        """How many results in there stay on this computer. The person can decide that while a summary is written."""
+        ids = list({one.id for one in chunk})
+        marks = ", ".join("?" * len(ids))
+        return sum(
+            len(self.store.all(f"SELECT 1 FROM {table} WHERE private AND message IN ({marks})", *ids))
+            for table in ("turns", "actions")
+        )
 
     def _known(self, said: list[Said], away: bool) -> tuple[str, list[Said], bool]:
         """The newest summary that covers the beginning of exactly this conversation, and what came after it."""

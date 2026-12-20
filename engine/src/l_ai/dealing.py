@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 STAYS = "What came back stays on the person's computer. You can't see it."
 MOST_CARDS = 10  # in one reply
+MOST_WORDS = 300  # that are marked on a card
 TOOLS = (
     "You have tools of these connectors of the person: {names}. Use them when the person asks for something they hold "
     "or wants something done there. First look up what you need, such as the number of an entry; never guess it. For a "
@@ -229,7 +230,7 @@ class Dealing:
         if row is None:
             return "Nothing came back. It was interrupted.", True
         where, said = row["connector_name"], self.actions.result(row)
-        if said and self.away and row["connector"] in self.connectors.private():
+        if said and self.away and (row["private"] or row["connector"] in self.connectors.private()):
             said = STAYS
         result = wrapped(where, row["tool"], said) if said else ""
         match row["state"]:
@@ -311,13 +312,14 @@ class Dealing:
                 meant=meant(values, reversed(own)), **self._worth_knowing(usable, values),
             )  # fmt: skip
             return None
-        if why := self._reason_to_ask(usable, values):
+        why, spent = self._reason_to_ask(usable, values)
+        if why:
             self.actions.add(usable, values, self.chat, self.message, call.id, "asking", why=why)
             return None
-        await self._look_up(call, usable, values)
+        await self._look_up(call, usable, values, spent)
 
-    async def _look_up(self, call: ToolCall, usable: Usable, values: dict[str, Any]) -> None:
-        id = self.actions.add(usable, values, self.chat, self.message, call.id, "running")
+    async def _look_up(self, call: ToolCall, usable: Usable, values: dict[str, Any], spent: float) -> None:
+        id = self.actions.add(usable, values, self.chat, self.message, call.id, "running", spent)
         try:
             outcome: Outcome = await self.connectors.call(usable, values)
         except asyncio.CancelledError:
@@ -327,7 +329,7 @@ class Dealing:
         row = self.actions.row(id)
         self._heard(usable.connector, self.actions.result(row))  # also what it said about an error
         text, failed = self.told(row)
-        self._answer(call, text, failed, connector=usable.connector, private=usable.private)
+        self._answer(call, text, failed, connector=usable.connector, private=bool(row["private"]))
 
     def _find(self, call: ToolCall, what: str) -> None:
         names = toolbox.find(self.offer.by_name, what)
@@ -341,14 +343,16 @@ class Dealing:
         self._answer(call, "You can use these now:\n" + "\n".join(lines), found=names)
         self.choose(self.room)
 
-    def _reason_to_ask(self, usable: Usable, values: dict[str, Any]) -> dict[str, Any] | None:
-        """A lookup sends words away. When the person can't know which ones, they see them first."""
+    def _reason_to_ask(self, usable: Usable, values: dict[str, Any]) -> tuple[dict[str, Any] | None, float]:
+        """A lookup sends words away. When the person can't know which ones, they see them first.
+
+        Also how much it may say that nobody sees."""
         if usable.only_asked and not asks_for_search(self.said):
-            return {"what": "not_asked"}
-        strange = self.origins.strange(usable.connector, values, usable.inputs)
-        if strange is None:
-            return None
-        return {"what": "words", "words": strange[:12]} if strange else {"what": "signs"}
+            return {"what": "not_asked"}, 0
+        doubt = self.origins.strange(usable.connector, values, usable.inputs, usable.description)
+        if doubt.words is None:
+            return None, doubt.bits
+        return ({"what": "words", "words": doubt.words[:MOST_WORDS]} if doubt.words else {"what": "signs"}), 0
 
     def can_change(self) -> bool:
         return any(usable.changes for usable in self.offer.by_name.values())
@@ -376,7 +380,7 @@ class Dealing:
         words, where, _ = self.origins.elsewhere(values, usable.connector)
         if where is None:
             return {}
-        return {"why": {"what": "elsewhere", "words": words[:12], "from": self.name_of(where)}}
+        return {"why": {"what": "elsewhere", "words": words[:MOST_WORDS], "from": self.name_of(where)}}
 
     def name_of(self, connector: str) -> str:
         """Of a connector, also one that was removed. "" stands for a file."""

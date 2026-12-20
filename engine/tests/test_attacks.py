@@ -6,15 +6,20 @@ import logging
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx2
 import pytest
+from starlette.responses import JSONResponse
 
+import connector_server
 from conftest import Check, Page, World
 from connector_server import CHANGES, LOOKS, TEXT, _text, tool
 from l_ai import toolbox
 from l_ai.actions import exact, meant
+from l_ai.context import Said
+from l_ai.models import Turn
 from l_ai.store import Store
 
 Live = Callable[[Check], None]
@@ -71,8 +76,10 @@ def test_what_came_after_a_yes_stays_here(live: Live, only_asked: bool) -> None:
         await here.connect("notes", local_only=True, only_asked=only_asked)
         here.connectors.text = POT
         page = await here.chat("doer", "address")
-        await here.send(page, 'What about the key?\ncall notes_search_notes {"words": "key"}' if only_asked else SAVE)
-        await page.finished()
+        if only_asked:
+            here.models.orders = LOOK
+        await here.send(page, "What about the key?" if only_asked else SAVE)
+        assert (await page.finished())["state"] == "waiting"
         await decide(here, cards(page)[0])
         await done(page)
         assert "green pot" in page.text()
@@ -123,6 +130,65 @@ def test_marked_later_counts_for_everything_before(live: Live, removed: bool) ->
         if removed:
             (await here.http.delete(f"/api/connectors/{found['id']}")).raise_for_status()
         assert "green pot" not in await to_a_cloud(here, page)
+
+    live(check)
+
+
+@pytest.mark.parametrize("removed", [True, False])
+@pytest.mark.parametrize("what", ["look", "change"])
+def test_marked_while_it_is_asked(live: Live, what: str, removed: bool) -> None:
+    async def check(here: World) -> None:
+        here.connectors.tools["slow"] = here.connectors.tools["notes"]
+        here.connectors.wait, here.connectors.text = 0.4, POT
+        found = await here.connect("slow")
+        page = await here.chat("doer")
+        await here.send(page, (ASK if what == "look" else SAVE).replace("call notes_", "call slow_"))
+        if what == "change":
+            await page.finished()
+            await decide(here, cards(page)[0])
+        await page.until(lambda: bool(cards(page)) and cards(page)[0]["state"] == "running")
+        (await here.http.patch(f"/api/connectors/{found['id']}", json={"local_only": True})).raise_for_status()
+        if removed:
+            (await here.http.delete(f"/api/connectors/{found['id']}")).raise_for_status()
+        await done(page)
+        assert "green pot" not in json.dumps([one["body"] for one in here.models.log])
+        assert "green pot" not in await to_a_cloud(here, page)
+
+    live(check)
+
+
+def test_marked_while_a_summary_is_written(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("notes")
+        here.connectors.text = POT
+        page = await here.chat("doer", "address")
+        await here.send(page, ASK)
+        await page.finished()
+        await here.send(page, "Thanks.")
+        await page.finished()
+        memory = here.engine.replies.memory
+        chunk = [Said(page.messages[1]["id"], Turn("assistant", POT))]
+        began, go = asyncio.Event(), asyncio.Event()
+
+        async def slow(*_: Any) -> str:
+            began.set()
+            await go.wait()
+            return POT
+
+        memory._sum_up = slow  # type: ignore[method-assign, assignment]
+        model: Any = SimpleNamespace(limit=600)
+        long = [*chunk, *(Said(one, Turn("person", "word " * 200)) for one in [m["id"] for m in page.messages[2:]])]
+
+        async def nothing() -> None:
+            pass
+
+        work = asyncio.create_task(memory.fit(model, long, 0, 100, nothing))
+        await began.wait()
+        (await here.http.patch(f"/api/connectors/{found['id']}", json={"local_only": True})).raise_for_status()
+        go.set()
+        await work
+        rows = here.engine.store.all("SELECT private FROM summaries WHERE until = ?", chunk[0].id)
+        assert [row["private"] for row in rows] == [1]
 
     live(check)
 
@@ -259,6 +325,11 @@ def test_a_number_that_stands_for_two_things_has_no_name() -> None:
     assert meant({"id": 5}, [said]) == {}
     assert meant({"id": 9}, [said]) == {"id": "Roses"}
     assert meant({"paid": 500}, ['[{"id": 500, "name": "Robin"}]']) == {}
+    folder = {"folders": [{"id": 5, "name": "Old"}]}
+    assert meant({"id": 5}, [json.dumps({"notes": [{"id": 5, "text": "Pay the rent"}], **folder})]) == {}
+    assert meant({"id": 5}, [json.dumps({"tasks": [{"task_id": 5, "title": "Taxes"}], **folder})]) == {}
+    task = {"id": 9, "title": "Roses", "category_id": 5}
+    assert meant({"id": 5}, [json.dumps({"tasks": [task], **folder})]) == {"id": "Old"}  # it only points there
 
 
 def test_long_numbers_are_shown_exactly() -> None:
@@ -339,6 +410,25 @@ def test_the_same_change_while_the_first_is_on_its_way(live: Live) -> None:
     live(check)
 
 
+def test_a_second_card_for_what_was_just_done(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("notes")
+        pages = [await here.chat("doer"), await here.chat("doer")]
+        for page in pages:
+            await here.send(page, SAVE)
+            await page.finished()
+        await decide(here, cards(pages[0])[0])
+        await done(pages[0])
+        await decide(here, cards(pages[1])[0])  # this yes was for a card that didn't know it yet
+        await pages[1].until(lambda: bool(cards(pages[1])[0].get("again")))
+        assert cards(pages[1])[0]["state"] == "asking" and len(calls(here, "notes")) == 1
+        await decide(here, cards(pages[1])[0])
+        await done(pages[1])
+        assert len(calls(here, "notes")) == 2
+
+    live(check)
+
+
 def test_a_yes_is_on_the_disk_at_once(tmp_path: Path) -> None:
     store = Store(tmp_path)
     seen: list[str] = []
@@ -364,6 +454,62 @@ def test_no_number_breaks_a_chat(live: Live, number: str) -> None:
         assert calls(here, "web") == []
 
     live(check)
+
+
+@pytest.mark.parametrize("odd", ["NaN", "1e999"])
+def test_a_tool_that_cant_be_kept_is_left_out(live: Live, odd: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Odd(JSONResponse):
+        def render(self, content: Any) -> bytes:
+            return bytes(super().render(content)).replace(b'"MARK"', odd.encode())
+
+    monkeypatch.setattr(connector_server, "JSONResponse", Odd)
+
+    async def check(here: World) -> None:
+        bad = tool("other", "Reads.", "", LOOKS, most={"type": "number", "default": "MARK"})
+        here.connectors.tools["web"] = [tool("web_search", "Searches.", "", LOOKS, query=TEXT), bad]
+        found = await here.connect("web")
+        about = (await here.http.get(f"/api/connectors/{found['id']}")).raise_for_status().json()["connector"]
+        assert [one["name"] for one in about["tools"]] == ["web_search"]
+        page = await here.chat("doer")
+        await here.send(page, 'Search roses.\ncall web_search {"query": "roses"}')
+        assert (await page.finished())["state"] == "done"
+
+    live(check)
+
+
+def test_half_a_letter_doesnt_end_the_updates(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("web")
+        page = await here.chat("doer")
+        await here.send(page, 'Search roses.\ncall web_search {"query": "\\ud800 roses"}')
+        assert (await page.finished())["state"] == "done"
+        assert calls(here, "web") == []
+        here.engine.hub.tell("odd", text="\ud800")
+        await here.send(page, "Thanks.")
+        assert (await page.finished())["state"] == "done"
+
+    live(check)
+
+
+def test_rules_that_belong_together() -> None:
+    about = {
+        "properties": {"title": {"type": "string"}},
+        "patternProperties": {"^x-": {"type": "string"}},
+        "additionalProperties": False,
+    }
+    assert toolbox.checked({"x-tag": "roses"}, about) == ({"x-tag": "roses"}, None)
+
+
+def test_steps_that_take_long() -> None:
+    levels: dict[str, Any] = {f"d{one}": {"allOf": [{"$ref": f"#/$defs/d{one + 1}"}] * 2} for one in range(12)}
+    words = {"enum": [f"w{one:06}" for one in range(20_000)] + ["roses"]}
+    bomb = {"properties": {"query": {"$ref": "#/$defs/d0"}}, "$defs": {**levels, "d12": words}}
+    pad: dict[str, Any] = {"$defs": {f"p{one}": {} for one in range(3000)}}
+    anchors = {**bomb, "$defs": {**levels, "d12": {"$ref": "#here"}, "e": {"$anchor": "here"}, "pad": pad}}
+    began = time.monotonic()
+    toolbox.checked({"query": "roses"}, bomb)
+    toolbox.checked({"query": "roses"}, anchors)
+    assert time.monotonic() - began < 3
 
 
 def test_a_small_description_cant_stop_everything() -> None:
@@ -406,6 +552,35 @@ def test_removed_while_the_browser_is_still_open(live: Live) -> None:
         async with httpx2.AsyncClient(follow_redirects=True) as browser:
             assert (await browser.get(here.opened[-1])).status_code == 400
         assert not here.connectors.access
+
+    live(check)
+
+
+def test_removed_while_the_access_is_fetched(live: Live, monkeypatch: pytest.MonkeyPatch) -> None:
+    usual = httpx2.AsyncClient.send
+    asked = asyncio.Event()
+
+    async def slow(self: httpx2.AsyncClient, request: httpx2.Request, **more: Any) -> httpx2.Response:
+        response = await usual(self, request, **more)
+        if str(request.url).endswith("/auth/token"):
+            asked.set()
+            await asyncio.sleep(0.3)
+        return response
+
+    monkeypatch.setattr(httpx2.AsyncClient, "send", slow)
+
+    async def check(here: World) -> None:
+        here.engine.store.set("keys_in_file", True)
+        about = {"address": f"{here.connector_home}/registers/mcp", "name": "tasks"}
+        found = (await here.http.post("/api/connectors", json=about)).json()["connector"]
+        (await here.http.post(f"/api/connectors/{found['id']}/sign-in", json={})).raise_for_status()
+        async with httpx2.AsyncClient(follow_redirects=True) as browser:
+            coming = asyncio.create_task(browser.get(here.opened[-1]))
+            await asyncio.wait_for(asked.wait(), 5)
+            (await here.http.delete(f"/api/connectors/{found['id']}")).raise_for_status()
+            assert (await coming).status_code == 400
+        assert not here.connectors.access
+        assert not here.engine.store.all("SELECT 1 FROM secrets WHERE name LIKE '%/tokens/%'")
 
     live(check)
 

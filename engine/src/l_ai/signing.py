@@ -104,8 +104,8 @@ class Signing:
         client = RegisteredClient(issuer=about.issuer, client_id=about.client_id, client_secret=secret)
         return ServerSettings(client=client, redirect_uri=FIXED, allow_fixed_redirect_uri=True)
 
-    def _auth(self, connector: str) -> UserAuth:
-        about = self.where(connector)
+    def _auth(self, connector: str, about: Where | None = None) -> UserAuth:
+        about = about or self.where(connector)
         assert about is not None
         _from_here.set(is_this_computer(about.address))
         return self.app.auth(about.address, user_id=ME, account=connector)
@@ -146,7 +146,8 @@ class Signing:
         begun = f"signing:{httpx2.URL(address).params.get('state', '')}"
         connector = await self.vault.get(begun)
         self.vault.forget(begun)
-        if connector and self.where(connector) is None:
+        about = self.where(connector) if connector else None
+        if connector and about is None:
             raise SignInProblem("too_late")  # it was removed, so nobody needs the access any more
         # The browser comes back in a request of its own, which doesn't know yet where the connector is.
         _from_here.set(httpx2.URL(address).params.get("state") in self._local)
@@ -159,11 +160,14 @@ class Signing:
             raise SignInProblem("sign_in_away", str(error)) from error
         except OAuthError as error:
             raise SignInProblem("no_sign_in", str(error)) from error
+        if connector and self.where(connector) is None:  # removed while the access was on its way
+            await self.forget(connector, about=about)
+            raise SignInProblem("too_late")
         return done.account or ""
 
-    async def forget(self, connector: str, tell_them: bool = True) -> None:
-        """Gives the access back, and deletes it here in any case."""
-        auth = self._auth(connector)
+    async def forget(self, connector: str, tell_them: bool = True, about: Where | None = None) -> None:
+        """Gives the access back, and deletes it here in any case. [about] is needed when the connector is gone."""
+        auth = self._auth(connector, about)
         try:
             async with asyncio.timeout(10):
                 await auth.delete_tokens(revoke=tell_them)

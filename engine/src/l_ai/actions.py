@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from .chats import Chats, NotFound
 from .connectors import Connectors
+from .origins import BUDGET, REFILL
 from .store import Store, new_id
 from .toolbox import Usable
 
@@ -50,18 +51,20 @@ class Actions:
         return self.store.all("SELECT * FROM actions WHERE message = ? ORDER BY created_at, rowid", message)
 
     def add(
-        self, usable: Usable, values: dict[str, Any], chat: str, message: str, call: str, state: str, **more: Any
+        self,
+        usable: Usable,
+        values: dict[str, Any],
+        chat: str,
+        message: str,
+        call: str,
+        state: str,
+        spent: float = 0,
+        **more: Any,
     ) -> str:
         """Writes down what is about to happen, or to be asked, and shows it."""
         id, now, text = new_id(), time.time(), _json(values)
-        if usable.changes:
-            earlier = self.store.all(
-                "SELECT input, ifnull(finished_at, decided_at) AS at FROM actions WHERE connector = ? AND tool = ? "
-                "AND state IN ('done', 'unsure', 'running') AND at > ? ORDER BY at DESC",
-                usable.connector, usable.name, now - AGAIN,
-            )  # fmt: skip
-            if same := next((row for row in earlier if json.loads(row["input"]) == values), None):
-                more["again"] = same["at"]
+        if usable.changes and (at := self._done_before(usable.connector, usable.name, values)):
+            more["again"] = at
         data = {
             "action": id, "connector": usable.connector, "where": usable.connector_name, "tool": usable.name,
             "title": usable.title, "changes": usable.changes, "input": exact(values), "state": state, **more,
@@ -70,11 +73,33 @@ class Actions:
             part = self.chats.new_part(chat, message, "action", "", data)
             self.store.run(
                 "INSERT INTO actions (id, connector, connector_name, tool, title, print, changes, input, chat, "
-                "message, part, call, state, created_at, private) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                f"message, part, call, state, created_at, private, spent) VALUES ({', '.join('?' * 16)})",
                 id, usable.connector, usable.connector_name, usable.name, usable.title, usable.print, usable.changes,
-                text, chat, message, part, call, state, now, usable.private,
+                text, chat, message, part, call, state, now, usable.private, spent,
             )  # fmt: skip
         return id
+
+    def _done_before(self, connector: str, tool: str, values: dict[str, Any]) -> float | None:
+        """When exactly this change was made, or may have been, if that is not long ago."""
+        earlier = self.store.all(
+            "SELECT input, ifnull(finished_at, decided_at) AS at FROM actions WHERE connector = ? AND tool = ? "
+            "AND state IN ('done', 'unsure', 'running') AND at > ? ORDER BY at DESC",
+            connector, tool, time.time() - AGAIN,
+        )  # fmt: skip
+        return next((float(row["at"]) for row in earlier if json.loads(row["input"]) == values), None)
+
+    def still_free(self, chat: str) -> float:
+        """How many bits models may still choose by themselves in a chat, whichever version of it is shown."""
+        events = [(row["created_at"], REFILL) for row in self.store.all(
+            "SELECT created_at FROM messages WHERE chat = ? AND role = 'person'", chat)]  # fmt: skip
+        for row in self.store.all("SELECT * FROM actions WHERE chat = ? AND NOT changes", chat):
+            # After a yes, the person has seen what is sent.
+            seen = row["decided_at"] is not None and row["state"] != "no"
+            events.append((row["decided_at"], BUDGET) if seen else (row["created_at"], -row["spent"]))
+        left = BUDGET
+        for _, bits in sorted(events):
+            left = min(BUDGET, left + bits)
+        return left
 
     def save(self, id: str, state: str, text: str | None = None, problem: str | None = None) -> None:
         row = self.row(id)
@@ -105,6 +130,15 @@ class Actions:
 
     def claim(self, id: str, yes: bool) -> bool:
         """True for exactly one answer, however many devices send one at the same time."""
+        row = self.row(id)
+        if yes and row["changes"] and row["state"] == "asking":
+            part = self.store.one("SELECT data FROM parts WHERE id = ?", row["part"])
+            data = json.loads(part["data"]) if part else {}
+            at = self._done_before(row["connector"], row["tool"], json.loads(row["input"]))
+            if at and at > (data.get("again") or 0) and row["message"]:
+                # It was done while this card waited. The person should know that before a second time.
+                self.chats.set_part(row["chat"], row["message"], row["part"], {**data, "again": at})
+                return False
         changed = self.store.run_surely(
             "UPDATE actions SET state = ?, decided_at = ? WHERE id = ? AND state = 'asking'",
             "running" if yes else "no", time.time(), id,
@@ -182,14 +216,14 @@ def meant(values: dict[str, Any], results: Iterable[str]) -> dict[str, str]:
     """What the numbers in some values stand for: `{"id": 13}` says nothing, "Call the plumber" does.
 
     The names come from what the same connector said before. When it used a number for two things, such as a task and a
-    category, nobody can say which one is meant, and the number has to speak for itself.
+    category, or for one without a name, nobody can say which one is meant, and the number has to speak for itself.
     """
     wanted = {
-        name: value
+        name: str(value)
         for name, value in values.items()
         if isinstance(value, int | str) and not isinstance(value, bool) and IDS.search(name)
     }
-    found: dict[str, set[str]] = {name: set() for name in wanted}
+    found: dict[str, set[str | None]] = {name: set() for name in wanted}
     if not wanted:
         return {}
 
@@ -201,14 +235,18 @@ def meant(values: dict[str, Any], results: Iterable[str]) -> dict[str, str]:
                 look(one, depth + 1)
         elif isinstance(thing, dict):
             called = next((thing[key] for key in ("title", "name", "subject", "summary") if thing.get(key)), None)
-            if isinstance(called, str):
-                for name, value in wanted.items():
-                    if any(str(thing.get(key, "")) == str(value) for key in ("id", name)):
-                        found[name].add(called[:120])
+            for name, value in wanted.items():
+                # "id" is the number of the thing itself. Others can be, or they point to something else.
+                keys = [key for key, one in thing.items() if str(one) == value and (key == name or IDS.search(key))]
+                if any(key in ("id", name) for key in keys):
+                    found[name].add(called[:120] if isinstance(called, str) else None)
+                elif keys and "id" not in thing:
+                    found[name].add(None)
             for one in thing.values():
                 look(one, depth + 1)
 
     for text in results:
-        with contextlib.suppress(ValueError):
+        with contextlib.suppress(ValueError, RecursionError):
             look(json.loads(text))
-    return {name: next(iter(names)) for name, names in found.items() if len(names) == 1}
+    sure = {name: next(iter(names)) for name, names in found.items() if len(names) == 1}
+    return {name: called for name, called in sure.items() if called}

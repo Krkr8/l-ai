@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import re
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -281,7 +282,11 @@ def found_nothing(text: str) -> bool:
 
 
 NAMED = ("properties", "$defs", "definitions", "dependentSchemas")  # here the keys are names, not rules
-ENDLESS = ("pattern", "patternProperties", "uniqueItems", "unevaluatedItems", "unevaluatedProperties")
+ENDLESS = (
+    "pattern", "patternProperties", "uniqueItems", "unevaluatedItems", "unevaluatedProperties",
+    "$id", "$anchor", "$dynamicAnchor", "$dynamicRef", "$recursiveRef", "$recursiveAnchor",
+)  # fmt: skip
+PATIENCE = 0.5  # seconds for checking one set of values
 
 
 def _calm(schema: Any, names: bool = False) -> Any:
@@ -292,7 +297,7 @@ def _calm(schema: Any, names: bool = False) -> Any:
             if key in ("enum", "const", "default") and not names
             else _calm(value, key in NAMED and not names)
             for key, value in schema.items()
-            if names or key not in ENDLESS
+            if names or (key not in ENDLESS and not (key == "additionalProperties" and "patternProperties" in schema))
         }
     return [_calm(one) for one in schema] if isinstance(schema, list) else schema
 
@@ -302,13 +307,13 @@ class _TooMuch(Exception):
 
 
 def _best_error(schema: dict[str, Any], values: dict[str, Any]) -> Any:
-    steps = 0
+    steps, until = 0, time.monotonic() + PATIENCE
 
     def counted(rule: Any) -> Any:
         def check(*about: Any) -> Any:
             nonlocal steps
             steps += 1
-            if steps > MOST_STEPS:
+            if steps > MOST_STEPS or time.monotonic() > until:
                 raise _TooMuch
             return rule(*about)
 

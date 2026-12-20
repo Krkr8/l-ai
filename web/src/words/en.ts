@@ -166,6 +166,7 @@ export const en = {
   "value.yes": "Yes",
   "value.no": "No",
   "value.nothing": "Nothing",
+  "value.empty": "An empty list",
   "value.none": "Nothing else is sent along.",
 
   "action.label": "{where}: {title}",
@@ -197,7 +198,7 @@ export const en = {
   "action.why_unknown": "L-Ai hasn't seen this entry, so it can't tell you what it is.",
   "action.a_file": "a file",
   "action.why_signs":
-    "This holds signs, hidden letters or many small values that didn't come from you. They would be sent to {where}.",
+    "This holds signs, hidden letters or many small choices that didn't come from you. They would be sent to {where}.",
   "action.why_words": "The marked words didn't come from you. They would be sent to {where}.",
 
   "connector.sign_in": "Sign in",

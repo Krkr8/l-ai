@@ -301,7 +301,7 @@ def at(here: World, time: str) -> None:
 
 
 async def add(here: World, values: dict[str, Any], waits: tuple[float, ...] = (0.01, 0.01)) -> str:
-    here.engine.scheduled.waits = waits
+    here.engine.scheduled.waits = waits  # type: ignore[assignment]
     id = str((await here.http.post("/api/scheduled", json=values)).raise_for_status().json()["id"])
     here.engine.store.run("UPDATE scheduled SET since = 1")  # as if it had been there for long
     return id
@@ -497,7 +497,8 @@ def test_questions_about_today(live: Live) -> None:
 def test_changing_and_removing(live: Live) -> None:
     async def check(here: World) -> None:
         id = await add(here, morning(example="morning"))
-        for wrong in ({"time": "25:00"}, {"days": []}, {"days": [7]}, {"useful": 2}, {"name": " "}, {"x": 1}, {}):
+        odd: list[dict[str, Any]] = [{"time": "25:00"}, {"days": []}, {"days": [7]}, {"useful": 2}, {"name": " "}]
+        for wrong in (*odd, {"x": 1}, {}):
             assert (await here.http.patch(f"/api/scheduled/{id}", json=wrong)).status_code == 400, wrong
         (await here.http.patch(f"/api/scheduled/{id}", json={"on": False})).raise_for_status()
         (one,) = (await here.http.get("/api/state")).json()["scheduled"]

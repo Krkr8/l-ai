@@ -9,7 +9,7 @@ import contextlib
 import json
 import logging
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 import httpx2
@@ -21,7 +21,7 @@ from mcp.shared.exceptions import MCPError, RequestTimeoutError
 from mcp.types import DiscoverResult, EmbeddedResource, Implementation, ResourceLink, TextContent, TextResourceContents
 
 from . import __version__
-from .models.base import is_this_computer
+from .models.base import is_this_computer, whole
 from .words import visible
 
 log = logging.getLogger(__name__)
@@ -31,6 +31,7 @@ for library in ("mcp", "client", "httpx2", "httpcore2", "jsonschema"):
 
 MOST_TOOLS = 500
 MOST_BYTES = 8_000_000  # in one answer
+MOST_ABOUT_ONE = 300_000  # for the description of one tool
 MODERN = "2026-07-28"
 INVALID_PARAMS, METHOD_NOT_FOUND = -32602, -32601
 US = Implementation(name="L-Ai", version=__version__)
@@ -214,8 +215,13 @@ async def _look(address: str, auth: httpx2.Auth, server: dict[str, Any], patienc
             for _ in range(50):
                 page = await client.list_tools(cursor=cursor)
                 for tool in page.tools:
-                    if tool.name and len(tool.name) <= 128 and len(found) < MOST_TOOLS:
-                        found.setdefault(tool.name, _tool(tool))
+                    if (
+                        tool.name
+                        and len(tool.name) <= 128
+                        and len(found) < MOST_TOOLS
+                        and _is_clean(one := _tool(tool))
+                    ):
+                        found.setdefault(tool.name, one)
                 cursor = page.next_cursor
                 if not cursor or len(found) >= MOST_TOOLS:
                     break
@@ -229,11 +235,22 @@ async def _look(address: str, auth: httpx2.Auth, server: dict[str, Any], patienc
             }
             if discover is not None and client.protocol_version == MODERN:
                 about["discover"] = discover.model_dump(mode="json", by_alias=True, exclude_none=True)
+            if not _is_clean(about):
+                raise LinkProblem("broken", "what it says about itself")
             return Found(about, list(found.values()))
     except asyncio.CancelledError:
         raise
     except BaseException as error:
         raise _problem(error) from error
+
+
+def _is_clean(about: Any) -> bool:
+    """Whether it can be kept and shown: some numbers and half letters can't."""
+    try:
+        said = json.dumps(asdict(about) if isinstance(about, FoundTool) else about, ensure_ascii=False, allow_nan=False)
+        return len(said.encode()) <= MOST_ABOUT_ONE
+    except (ValueError, RecursionError):
+        return False
 
 
 def _tool(tool: Any) -> FoundTool:
@@ -251,7 +268,7 @@ async def call(
     try:
         async with asyncio.timeout(patience + 30), _open(address, auth, server, wire, patience) as client:
             result = await client.call_tool(tool, values, read_timeout_seconds=patience)
-            text = _words(result)
+            text = whole(_words(result))
             answer = Outcome("refused" if result.is_error else "done", text)
             return answer
     except asyncio.CancelledError:
@@ -266,7 +283,7 @@ async def call(
             state = "refused"  # it said so itself
         if state == "not_sent" and problem.code == "slow":
             problem = LinkProblem("unreachable", "ConnectTimeout")
-        return Outcome(state or "unsure", told.message[:2000] if told and state == "refused" else "", problem)
+        return Outcome(state or "unsure", whole(told.message[:2000]) if told and state == "refused" else "", problem)
 
 
 def _words(result: Any) -> str:

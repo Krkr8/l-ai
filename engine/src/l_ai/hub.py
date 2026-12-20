@@ -32,7 +32,8 @@ class Hub:
 
     def tell(self, kind: str, **data: Any) -> None:
         self.number += 1
-        text = f"id: {self.now}\ndata: {json.dumps({'kind': kind, **data}, ensure_ascii=False)}\n\n"
+        said = json.dumps({"kind": kind, **data}, ensure_ascii=False).encode(errors="replace").decode()
+        text = f"id: {self.now}\ndata: {said}\n\n"  # one broken letter would end the updates of every page
         self._past.append((self.number, text))
         for page in list(self._pages):
             if page.qsize() >= WAITING:  # it stopped reading; it can come back later and catch up

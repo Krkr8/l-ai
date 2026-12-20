@@ -69,7 +69,14 @@ def strict_json(text: str) -> Any:
     def refuse(name: str) -> float:
         raise ValueError(f"{name} is no JSON")
 
-    return json.loads(text, parse_float=number, parse_constant=refuse)
+    found = json.loads(text, parse_float=number, parse_constant=refuse)
+    json.dumps(found, ensure_ascii=False).encode()  # complains about half letters, which can't be stored or sent
+    return found
+
+
+def whole(text: str) -> str:
+    """Without halves of letters, which JSON can hold but no file and no page."""
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
 
 
 @dataclass(frozen=True)

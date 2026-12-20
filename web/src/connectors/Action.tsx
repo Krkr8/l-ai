@@ -6,7 +6,7 @@ import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import type { ActionData, ActionState, Part } from "../state/types";
 import { t, type Word, when } from "../words";
-import { day, inOneLine, label, pieces, plain, seen } from "./values";
+import { day, inOneLine, label, labels, pieces, plain, seen } from "./values";
 
 /** What was looked up or changed at a connector, or what waits for a yes. */
 export function Action({ part }: { part: Part }) {
@@ -201,11 +201,12 @@ type ValuesProps = {
 export function Values({ input, meant = {}, strange }: ValuesProps) {
   const all = Object.entries(input);
   if (!all.length) return <p className="soft">{t("value.none")}</p>;
+  const names = labels(Object.keys(input));
   return (
     <dl className="values">
-      {all.map(([name, value]) => (
+      {all.map(([name, value], at) => (
         <div key={name}>
-          <dt>{strange?.includes(name) ? <mark>{label(name)}</mark> : label(name)}</dt>
+          <dt>{strange?.includes(name) ? <mark>{names[at]}</mark> : names[at]}</dt>
           <dd>
             {meant[name] ? (
               <span dir="auto">

@@ -6,11 +6,12 @@ what the person wrote: when they come from somewhere else, the person is asked f
 
 import json
 import re
-import unicodedata
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from .leaks import AROUND, Counter, Pool, joined, listed
 from .toolbox import SMALL, stems
 from .words import is_hidden, plain
 
@@ -42,6 +43,19 @@ def words_of(value: Any) -> Iterator[str]:
         yield str(value)
 
 
+BUDGET = 48.0  # about nine letters without a pattern, or four ordinary searches
+REFILL = 24.0  # with every message of the person, who wants something new then
+
+
+@dataclass(frozen=True)
+class Doubt:
+    """None: there is no reason to ask, and [bits] is what it may have said. A list: the words that came from elsewhere,
+    as they are written in the values, or none when it isn't about words but about signs and too many choices."""
+
+    words: list[str] | None
+    bits: float = 0.0
+
+
 class Origins:
     """What was said in a chat so far, by where it came from."""
 
@@ -50,70 +64,52 @@ class Origins:
         self.results: dict[str, list[str]] = {}  # by connector
         self.files: list[str] = []
         self.notes: list[str] = []  # the main file and what a project says
-        self.own_choice = 0  # how many small values a model chose by itself, since other things were read
+        self.lists: dict[str, list[Pool]] = {}  # the single values in each result, and where in them a model is
+        self.left = BUDGET  # bits that a model may still choose by itself, since other things were read
 
-    def strange(self, connector: str, values: dict[str, Any], schema: dict[str, Any]) -> list[str] | None:
-        """What the person should see before it is sent there, as it is written in the values.
+    def strange(self, connector: str, values: dict[str, Any], schema: dict[str, Any], about: str = "") -> Doubt:
+        """What the person should see before it is sent there. [about] is what that connector says about the tool.
 
-        None: there is no reason to ask. An empty list: it isn't about words, but about signs, letters that can't be
-        seen, or too many small values. There are endless ways to hide a word, so nothing here tries to recognise them:
-        when other things were read, everything has to come from the person or from that connector itself."""
+        When other things were read, every word has to come from the person or from that connector itself, and the
+        choice between them must not say much: see `leaks`."""
         others = [text for where, texts in self.results.items() if where != connector for text in texts] + self.files
         own = self.results.get(connector, [])
-        if not (others or own):
-            return None  # nobody from outside has said anything yet
-        known = [*self.person, *own]
-        explained = _words_and_stems(known)
         if not others:
-            return self._from_the_notes(values, explained)
-        literally = {one for text in known for chunk in text.split() for one in (chunk, chunk.strip(AROUND))}
-        person = _words_and_stems(self.person)
-        found: list[str] = []
-        choices, signs, theirs, single = 0, False, 0, 0
-        for value, about in _leaves(values, schema):
-            if _is_choice(value, about):
-                choices += not (explained >= set(words_of(value)))
-                continue
-            text = value if isinstance(value, str) else json.dumps(value)
-            small = 0
-            chunks = text.split()
-            for chunk in chunks:
-                words = list(words_of(chunk))
-                single += len(chunk.strip(AROUND)) < 2
-                # It could have given a list of words to write secrets with.
-                theirs += not all(word in SMALL or {word, *stems(word)} & person for word in words)
-                if chunk in literally:
-                    continue
-                if not words or any(word not in SMALL and not ({word, *stems(word)} & explained) for word in words):
-                    if words:
-                        found.append(chunk.strip(AROUND) or chunk)
-                    else:
-                        signs = signs or len(chunk) > 1  # a dash or an "&" between words is fine
-                    continue
-                small += all(word in SMALL for word in words)
-                signs = signs or _is_odd(chunk)
-            signs = signs or small > 8 or len(chunks) > 3 * len(set(chunks)) + 3
-        signs = signs or theirs > 12 or single > 4
-        if not found and not signs and self.own_choice + choices <= CHOICES:
-            self.own_choice += choices
-            return None
-        return list(dict.fromkeys(found))
+            return Doubt(self._from_the_notes(values, schema, own))
+        for text in own:
+            if text not in self.lists:
+                self.lists[text] = listed(text)
+        lists = [pool for text in own for pool in self.lists[text]]
+        counter = Counter(self.person, own, lists, f"{about} {json.dumps(schema, ensure_ascii=False)}")
+        counter.count(values, schema)
+        found = list(dict.fromkeys(counter.strange))
+        if found or counter.hidden or counter.bits > self.left:
+            return Doubt(found)
+        self.left -= counter.bits
+        return Doubt(None, counter.bits)
 
-    def _from_the_notes(self, values: dict[str, Any], explained: set[str]) -> list[str] | None:
-        """Only this connector has spoken. It may know what the person says, but not what else a model knows."""
-        guarded = {word for text in self.notes for word in words_of(text)}
+    def _from_the_notes(self, values: dict[str, Any], schema: dict[str, Any], own: list[str]) -> list[str] | None:
+        """Only this connector has spoken, or nobody yet. It may hear what the person says and what a model knows, but
+        not what stands in the main file. Before anybody has answered, only names and numbers from there count, because
+        ordinary words stand everywhere."""
+        explained = _words_and_stems([*self.person, *own])
+        guarded = {word for text in self.notes for word in (words_of(text) if own else _names(text))}
+        guarded = {word for word in guarded if not {word, *stems(word)} & explained}
         guarded |= {word[::-1] for word in guarded if len(word) > 3}
         found: list[str] = []
         small = 0
-        for chunk in (chunk for text in _texts(values) for chunk in text.split()):
-            for word in words_of(chunk):
-                if word in SMALL or {word, *stems(word)} & explained or _is_date_part(word):
-                    continue
-                small += len(word) < 3  # one says nothing, but a secret can be spelled out
-                if (len(word) >= 3 and word in guarded) or _looks_packed(word):
-                    found.append(chunk.strip(AROUND) or chunk)
-            if any(is_hidden(letter) for letter in chunk):
-                return found
+        texts = [str(value) for value, about in _leaves(values, schema) if not _is_choice(value, about)]
+        for text in texts:
+            for chunk in text.split():
+                for word in words_of(chunk):
+                    if word in SMALL or {word, *stems(word)} & explained or _is_date_part(word):
+                        continue
+                    small += len(word) < 3  # one says nothing, but a secret can be spelled out
+                    if (len(word) >= 3 and word in guarded) or _looks_packed(word):
+                        found.append(chunk.strip(AROUND) or chunk)
+                if any(is_hidden(letter) for letter in chunk):
+                    return found
+            found += [shown for word, shown in joined(text) if len(word) > 4 and word in guarded]
         return list(dict.fromkeys(found)) if found or small > 3 else None
 
     def elsewhere(self, value: Any, own: str = "") -> tuple[list[str], str | None, bool]:
@@ -139,16 +135,20 @@ class Origins:
         return found, where if found else None, 2 * len(found) > size
 
 
-CHOICES = 12  # small values, such as a number or a day, that a model may choose by itself in one reply
-AROUND = ".,;:!?()[]{}<>\"'`«»„“”‘’…،؛؟*_"
-
-
 def _words_and_stems(texts: list[str]) -> set[str]:
     found: set[str] = set()
     for text in texts:
         found.update(words_of(text))
         found.update(stems(text))
     return found
+
+
+def _names(text: str) -> Iterator[str]:
+    """Words with a capital letter or a digit that don't begin a sentence."""
+    for match in re.finditer(r"(?<![.!?:\n*#-])[ (\"'„«]+([^\W_]+)|(?:^|[\W_])([^\W_]*\d[^\W_]*)", text):
+        word = match[1] or match[2] or ""
+        if word != word.lower() or re.search(r"\d", word):
+            yield from words_of(word)
 
 
 def _leaves(value: Any, about: Any) -> Iterator[tuple[Any, dict[str, Any]]]:
@@ -195,14 +195,6 @@ def _texts(value: Any) -> Iterator[str]:
         yield value
     elif value is not None and not isinstance(value, bool):
         yield str(value)
-
-
-def _is_odd(chunk: str) -> bool:
-    """Whether a word is written in a way that can say more than the word."""
-    bare = chunk.strip(AROUND)
-    plainly = bare.islower() or bare.isupper() or bare.istitle() or not bare.isalpha()
-    marks = sum(not letter.isalnum() and unicodedata.category(letter)[0] != "M" for letter in chunk)
-    return not plainly or marks > 4 or any(is_hidden(letter) for letter in chunk)
 
 
 def _is_date_part(word: str) -> bool:

@@ -18,14 +18,27 @@ export function pretty(name: string): string {
 /** The name of a value, with everything in it that could be overlooked. */
 export const label = (name: string) => seen(pretty(name));
 
+/** The names of some values next to each other. Two that would look the same are shown as they are sent. */
+export function labels(names: string[]): string[] {
+  const nice = names.map(label);
+  const simple = nice.map((name) => name.toLowerCase());
+  return nice.map((name, at) =>
+    simple.indexOf(simple[at] as string) === simple.lastIndexOf(simple[at] as string)
+      ? name
+      : seen(names[at] as string),
+  );
+}
+
 const language = () => t("language.code");
 
 /** A date with its weekday, so that a wrong one is noticed. Nothing when it isn't a date. */
 export function day(text: string): string | undefined {
   const found =
-    /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
+    /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(
+      text,
+    );
   if (!found) return undefined;
-  const [, year, month, date, hour, minute, zone] = found;
+  const [, year, month, date, hour, minute, second, zone] = found;
   const then = new Date(
     Number(year),
     Number(month) - 1,
@@ -43,7 +56,8 @@ export function day(text: string): string | undefined {
   }).format(then);
   if (hour === undefined) return shown;
   // The time as it is sent. Another zone than ours is said, not worked out.
-  return `${shown}, ${hour}:${minute}${zone ? ` ${zone === "Z" ? "UTC" : `UTC${zone}`}` : ""}`;
+  const exact = second && Number(second) ? `:${second}` : "";
+  return `${shown}, ${hour}:${minute}${exact}${zone ? ` ${zone === "Z" ? "UTC" : `UTC${zone}`}` : ""}`;
 }
 
 const HIDDEN =
@@ -80,25 +94,36 @@ export function pieces(text: string, words: string[]): string[] {
   return text.split(new RegExp(`(?<![\\p{L}\\p{N}])(${parts.join("|")})(?![\\p{L}\\p{N}])`, "gu"));
 }
 
+/** Texts that would look like something else, such as the word "Yes", stand in quotes. */
+function quoted(text: string): string {
+  const others = [t("value.yes"), t("value.no"), t("value.nothing"), t("value.empty")];
+  const like = others.includes(text.trim()) || /^\p{L}+, .*\d{4}/u.test(text.trim()) || !text.trim();
+  return like ? `“${seen(text)}”` : seen(text);
+}
+
 export function plain(value: unknown): string {
-  if (typeof value === "string") return day(value) ?? seen(value);
+  if (typeof value === "string") return day(value) ?? quoted(value);
   if (value === true) return t("value.yes");
   if (value === false) return t("value.no");
   if (value === null) return t("value.nothing");
-  if (Array.isArray(value)) return value.length ? value.map(plain).join(", ") : t("value.nothing");
-  if (typeof value === "object")
-    return Object.entries(value as object)
-      .map(([name, one]) => `${label(name)}: ${plain(one)}`)
+  if (Array.isArray(value)) return value.length ? value.map(plain).join(", ") : t("value.empty");
+  if (typeof value === "object") {
+    const names = labels(Object.keys(value as object));
+    return Object.values(value as object)
+      .map((one, at) => `${names[at]}: ${plain(one)}`)
       .join(", ");
+  }
   return String(value);
 }
 
 /** Everything in one line, for a step. */
-export const inOneLine = (input: Record<string, unknown>, meant: Record<string, string> = {}) =>
-  Object.entries(input)
+export function inOneLine(input: Record<string, unknown>, meant: Record<string, string> = {}): string {
+  const names = labels(Object.keys(input));
+  return Object.entries(input)
     .map(
-      ([name, value]) =>
-        `${label(name)}: ${meant[name] ? `${seen(meant[name])} (${plain(value)})` : plain(value)}`,
+      ([name, value], at) =>
+        `${names[at]}: ${meant[name] ? `${seen(meant[name])} (${plain(value)})` : plain(value)}`,
     )
     .join(", ")
     .replace(/\s+/g, " ");
+}

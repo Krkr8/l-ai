@@ -25,4 +25,10 @@ CREATE TABLE sent (
   PRIMARY KEY (scheduled, slot)
 ) WITHOUT ROWID;
 
+-- How much a lookup may have said that nobody saw, in bits: see leaks.py.
+ALTER TABLE actions ADD COLUMN spent REAL NOT NULL DEFAULT 0;
+-- A summary from before connectors could be private may hold their words.
+DELETE FROM summaries WHERE until IN (SELECT id FROM messages WHERE chat IN (SELECT chat FROM messages WHERE id IN
+  (SELECT message FROM turns WHERE private UNION SELECT message FROM actions WHERE private)));
+
 ALTER TABLE chats ADD COLUMN kind TEXT;       -- today: the chat that collects them

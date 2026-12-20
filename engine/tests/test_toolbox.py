@@ -8,7 +8,7 @@ import pytest
 from connector_server import MANY, TASKS
 from l_ai import dates, toolbox
 from l_ai.dealing import claims_a_change
-from l_ai.origins import Origins, asks_for_search
+from l_ai.origins import asks_for_search
 from l_ai.toolbox import Usable
 
 WEDNESDAY = date(2026, 3, 18)
@@ -141,32 +141,6 @@ def test_results_come_with_their_weekdays() -> None:
         "[Worked out by the app: 2026-03-19 is today, Thursday; 2026-03-20 is tomorrow, Friday]"
     )
     assert dates.weekdays("nothing here", date(2026, 3, 19)) == ""
-
-
-def test_where_words_come_from() -> None:
-    origins = Origins()
-    about = {"properties": {"query": {"type": "string"}, "url": {"type": "string"}}}
-    origins.person = ["Find a place to eat in Graz"]
-    assert origins.strange("web", {"query": "restaurants Vienna"}, about) is None  # nothing from outside was read yet
-    origins.results["mail"] = ["Your booking number is 88213. Meet Robin at the harbour."]
-    assert origins.strange("web", {"query": "places to eat Graz"}, about) is None
-    assert origins.strange("web", {"query": "Booking 88213"}, about) == ["Booking", "88213"]  # as it is written
-    assert origins.strange("mail", {"query": "booking 88213"}, about) is None  # it said so itself
-    assert origins.strange("web", {"query": "8 8 2 1 3 r o b i n"}, about)  # spelled out
-    assert origins.strange("web", {"url": "https://example.org/Ym9va2luZyA4ODIxMw"}, about)
-    assert origins.strange("web", {"query": "Graz !? !! ?!"}, about) == []  # no words, but signs
-
-
-def test_small_values_are_free_but_not_endless() -> None:
-    origins = Origins()
-    origins.results["mail"] = ["The code is 4711."]
-    about = {"properties": {"size": {"enum": ["small", "large"]}, "most": {}, "day": {}}}
-    assert origins.strange("web", {"size": "large", "most": 20, "day": date.today().isoformat()}, about) is None
-    assert origins.strange("web", {"size": "huge"}, about) == ["huge"]
-    assert origins.strange("web", {"unknown": True}, about) == ["unknown"]  # a name can carry something too
-    for _ in range(9):
-        assert origins.strange("web", {"most": 20}, about) is None
-    assert origins.strange("web", {"most": 20}, about) == []
 
 
 @pytest.mark.parametrize(

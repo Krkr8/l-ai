@@ -21,6 +21,7 @@ from .files import Files
 from .mainfile import MainFile
 from .material import choose
 from .models import Ended, Image, Model, ModelProblem, Request, Text, Thought, Tool, ToolCall, Turn
+from .models.base import whole
 from .projects import Projects
 from .settings import Settings
 from .words import MARKS
@@ -100,6 +101,7 @@ class Writer:
         self.timer: asyncio.TimerHandle | None = None
 
     def add(self, kind: str, text: str) -> None:
+        text = whole(text)
         if kind != self.kind:
             self.flush()
             self.kind = kind
@@ -461,6 +463,7 @@ class Replies:
                 dealing.take(one["id"])
             if one["id"] == message:
                 break
+        dealing.origins.left = self.actions.still_free(chat)
         return dealing
 
     def _hidden(self, chat: str) -> set[str]:
