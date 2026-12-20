@@ -416,6 +416,9 @@ def test_a_search_result_can_be_opened(live: Live) -> None:
         await page.until(lambda: page.messages[-1]["id"] == first["id"])
         await world.http.delete(f"/api/chats/{page.chat}")
         assert (await world.http.get("/api/search", params={"q": "purple"})).json()["messages"] == []
+        await ask_with(world, await world.chat("echo"), "## Trip\nWe take the **orange** train")
+        found = (await world.http.get("/api/search", params={"q": "orange"})).json()["messages"]
+        assert "".join(text for text, _ in found[-1]["pieces"]) == "Trip We take the orange train"
         for odd in ("", '"', "%", "* OR", "a", "'; --"):
             assert (await world.http.get("/api/search", params={"q": odd})).status_code == 200
 

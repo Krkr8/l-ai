@@ -105,3 +105,13 @@ async function fitting(file: File): Promise<{ name: string; content: Blob }> {
   if (!content) throw new Problem("picture_broken");
   return { name: file.name, content };
 }
+
+/** The pictures that were copied somewhere, for a paste that says nothing about them. */
+export async function copiedPictures(): Promise<File[]> {
+  const found: File[] = [];
+  for (const item of (await navigator.clipboard?.read?.().catch(() => [])) ?? []) {
+    const type = item.types.find((one) => /^image\/(png|jpeg|webp|gif|bmp)$/.test(one));
+    if (type) found.push(new File([await item.getType(type)], `picture.${type.slice(6)}`, { type }));
+  }
+  return found;
+}

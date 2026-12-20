@@ -1,5 +1,6 @@
 """Finds words in everything: chats, what was said in them, projects and the main file."""
 
+import re
 from typing import Any
 
 from .mainfile import MainFile
@@ -75,10 +76,15 @@ class Search:
             "title": row["title"],
             "role": row["role"],
             "when": row["created_at"],
-            "pieces": pieces(row["text"], words),
+            "pieces": _as_read(pieces(row["text"], words)),
             "marks": as_written(row["text"], words),
         }
 
     def _main(self, words: list[str]) -> list[dict[str, Any]]:
         lines = (line.strip() for line in self.main.text.split("\n"))
         return [{"pieces": pieces(line, words)} for line in lines if all(word in plain(line) for word in words)][:5]
+
+
+def _as_read(found: list[list[str | bool]]) -> list[list[str | bool]]:
+    """Without the Markdown signs that nobody sees in the chat itself."""
+    return [[text if hit else re.sub(r"\*\*|~~|`|(?<!\S)#{1,6} ", "", str(text)), hit] for text, hit in found]

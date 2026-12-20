@@ -221,6 +221,23 @@ describe("attached files", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.equal(await page.locator(".chips").count(), 0);
     assert.deepEqual(w.problems, []);
   });
+
+  it("take a pasted picture from an older WebKit too", async (t) => {
+    const w = await world(t, { model: "echo" });
+    await w.page.locator("textarea").evaluate(
+      (to, bytes) => {
+        const item = new ClipboardItem({
+          "image/png": new Blob([new Uint8Array(bytes)], { type: "image/png" }),
+        });
+        Object.defineProperty(navigator, "clipboard", { value: { read: async () => [item] } });
+        const nothing = new ClipboardEvent("paste", { bubbles: true, clipboardData: new DataTransfer() });
+        to.dispatchEvent(nothing);
+      },
+      [...PNG],
+    );
+    await w.page.locator(".chip img").waitFor();
+    assert.deepEqual(w.problems, []);
+  });
 });
 
 describe("search", { concurrency: process.env.CI ? 2 : 4 }, () => {

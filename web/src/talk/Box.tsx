@@ -5,7 +5,7 @@ import { Picker } from "../models/Picker";
 import { Grow } from "../pieces/Grow";
 import * as actions from "../state/actions";
 import { randomKey } from "../state/api";
-import { attach, at as attachedAt, MOST, put, settled, useAttached } from "../state/attached";
+import { attach, at as attachedAt, copiedPictures, MOST, put, settled, useAttached } from "../state/attached";
 import { useChosen } from "../state/models";
 import { attempt, finding, say } from "../state/page";
 import { get, Problem, useKnown } from "../state/store";
@@ -128,6 +128,8 @@ export function Box({
       data-dropping={dropping || undefined}
       onPaste={(event) => {
         const { files, types } = event.clipboardData;
+        // An older WebKit on Linux says nothing about pictures here, but hands them over when asked.
+        if (!types.length) return void copiedPictures().then((found) => found.length && add(found));
         if (!files.length || types.includes("text/plain")) return; // a copied table comes as a picture too
         event.preventDefault();
         add([...files]);

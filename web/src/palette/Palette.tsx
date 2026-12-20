@@ -36,7 +36,7 @@ type Found = {
   /** The same as the name, or a line from a text, with what was searched for. */
   pieces?: Pieces;
   /** Where a line comes from. */
-  from?: string;
+  from?: [chat: string, when: string];
 };
 
 const MOST = 30;
@@ -228,8 +228,8 @@ function Find() {
                   {one.pieces ? <Marked pieces={one.pieces} /> : one.name}
                 </bdi>
                 {one.from && (
-                  <small className="one" dir="auto">
-                    {one.from}
+                  <small className="one">
+                    <bdi>{one.from[0]}</bdi>, {one.from[1]}
                   </small>
                 )}
               </span>
@@ -295,7 +295,7 @@ function lines(answer: Answer): Found[] {
         group: "messages",
         name: whole(one.pieces),
         pieces: one.pieces,
-        from: `${one.title || t("chat.untitled")}, ${when(one.when)}`,
+        from: [one.title || t("chat.untitled"), when(one.when)],
         icon: <MessageSquareText size={17} />,
         run: async () => {
           const shown = await attempt(actions.reveal(one.id));
