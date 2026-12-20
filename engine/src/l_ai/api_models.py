@@ -9,7 +9,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from . import catalog, computer, providers
-from .api import Refused, body, maybe, route, words
+from .api import Refused, body, maybe, only_here, route, words
 from .replies import Replies
 from .sources import Sources, look_into, model_files
 
@@ -25,11 +25,11 @@ class ModelsApi:
     def routes(self) -> list[Route]:
         return [
             route("/computer", self.computer),
-            route("/folders", self.folders),
-            route("/model-files", self.files),
-            route("/model-files", self.add_file, "POST"),
-            route("/model-files/{id}", self.remove_file, "DELETE"),
-            route("/sources", self.connect, "POST"),
+            route("/folders", self.folders, here=True),
+            route("/model-files", self.files, here=True),
+            route("/model-files", self.add_file, "POST", here=True),
+            route("/model-files/{id}", self.remove_file, "DELETE", here=True),
+            route("/sources", self.connect, "POST", here=True),
             route("/sources/{id}", self.change, "PATCH"),
             route("/sources/{id}", self.remove, "DELETE"),
             route("/sources/{id}/models", self.available),
@@ -81,6 +81,7 @@ class ModelsApi:
     async def change(self, request: Request) -> Response:
         values, id = await body(request), request.path_params["id"]
         if "key" in values:
+            only_here(request)
             await self.sources.change_key(id, words(values, "key", LONGEST_KEY).strip())
         if "models" in values:
             await self.sources.choose(id, _names(values["models"]))

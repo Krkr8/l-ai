@@ -20,6 +20,7 @@ from .hub import Hub
 from .local import LocalServer
 from .settings import Settings
 from .store import Store
+from .window import Window
 
 log = logging.getLogger(__name__)
 FIRST_LOOK, EVERY = 60, 24 * 3600  # seconds
@@ -45,6 +46,7 @@ class Desktop:
         server: LocalServer,
         pause: Callable[[bool], object],
         tell: Callable[..., object] | None,
+        window: Window,
     ) -> None:
         self.store = store
         self.hub = hub
@@ -52,6 +54,7 @@ class Desktop:
         self.server = server
         self.pause = pause
         self._tell = tell
+        self.window = window
         self._said: dict[str, Any] = {}
         self.shell: dict[str, Any] = {"tray": True, "shortcut": "off", "start": "works", "program": ""}
         self.update: dict[str, Any] = {"state": "unknown"}
@@ -80,7 +83,7 @@ class Desktop:
         if not self._tell:
             return
         chosen = {
-            "words": WORDS, "paused": self.server.paused, "keys": self.settings["shortcut"],
+            "words": WORDS, "paused": self._paused, "keys": self.settings["shortcut"],
             "start": self.settings["start_with_system"], "keep": self.settings["keep_running"],
             "prepare": self._box_is_used(), "told": self.store.setting("told_that_it_stays", False),
             "place": self.store.setting("window"), "updated": self.updated,
@@ -88,6 +91,10 @@ class Desktop:
         if chosen != self._said:
             self._said = chosen
             self._tell(desktop=chosen)
+
+    @property
+    def _paused(self) -> bool:
+        return self.window.paused if self.window.to else self.server.paused
 
     def _box_is_used(self) -> bool:
         """Being ready for the quick box takes some memory. On Wayland only the person can set its keys up, outside of
@@ -131,7 +138,10 @@ class Desktop:
         if message.get("want") == "ticket" and message.get("for") == "quick":
             self.store.set("quick_box_used", True)
         if isinstance(message.get("pause"), bool):
-            self.pause(not self.server.paused)
+            if self.window.to:
+                self.window.pause_soon(not self._paused)
+            else:
+                self.pause(not self._paused)
         said = message.get("shell")
         if not isinstance(said, dict):
             return

@@ -3,11 +3,15 @@
 Being on 127.0.0.1 is not enough: any web page can send requests there, and a hostile name can be pointed at
 it. So every request must name this server in `Host`, must not come from another page, and must carry the
 secret cookie. The cookie is handed over once, for a ticket that works a single time.
+
+The person's other devices come in by one other door, see `remote.py`. They need no cookie, because Tailscale says who
+they are. What they ask for is marked, and some things can only be done at the computer itself.
 """
 
 import hmac
 import secrets
 import time
+from collections.abc import Callable
 from http.cookies import CookieError, SimpleCookie
 
 from starlette.datastructures import Headers, MutableHeaders
@@ -65,11 +69,18 @@ class Keys:
         return hmac.compare_digest(secret.encode(), self.secret.encode())
 
 
+# Gets the host, the path and who it is from, and gives back the path to go to, if this one may come in.
+Door = Callable[[str, str, list[str]], str | None]
+
+
 class Guard:
     """Refuses everything that is not this app's own page."""
 
-    def __init__(self, app: ASGIApp, keys: Keys, port: int, open_paths: tuple[str, ...]) -> None:
+    def __init__(
+        self, app: ASGIApp, keys: Keys, port: int, open_paths: tuple[str, ...], door: Door = lambda *_: None
+    ) -> None:
         self.app = app
+        self.door = door
         self.keys = keys
         self.host = f"127.0.0.1:{port}"
         self.cookie = f"l-ai-{port}"  # cookies are shared between ports, so the name tells them apart
@@ -89,27 +100,41 @@ class Guard:
                     headers.setdefault(name, value)
             await send(message)
 
-        if problem := self.problem(scope):
+        found = self.from_afar(scope)
+        if found:
+            scope = {**scope, "path": found, "raw_path": found.encode(), "from_afar": True}
+        if problem := self.problem(scope, bool(found)):
             await PlainTextResponse(problem, 403)(scope, receive, send_with_headers)
             return
         await self.app(scope, receive, send_with_headers)
 
-    def problem(self, scope: Scope) -> str | None:
+    def from_afar(self, scope: Scope) -> str | None:
         headers = Headers(scope=scope)
-        if headers.getlist("host") != [self.host]:
+        hosts = headers.getlist("host")
+        if len(hosts) != 1 or hosts == [self.host] or "tailscale-funnel-request" in headers:
+            return None
+        return self.door(hosts[0], scope["path"], headers.getlist("tailscale-user-login"))
+
+    def problem(self, scope: Scope, from_afar: bool) -> str | None:
+        headers = Headers(scope=scope)
+        if headers.getlist("host") != [self.host] and not from_afar:
             return "This address doesn't belong to L-Ai."
+        here = f"https://{headers['host']}" if from_afar else f"http://{self.host}"
         origin = headers.get("origin")
         changes = scope["method"] not in ("GET", "HEAD")
-        if (origin is not None or changes) and origin != f"http://{self.host}":
+        if (origin is not None or changes) and origin != here:
             return "Only L-Ai's own page can do this."
         path = scope["path"]
         if ".." in path:
             return "There is no such place."
         if any(path == one or (one.endswith("/") and path.startswith(one)) for one in self.open_paths):
-            return None
-        if headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+            return "This works only on the computer itself." if from_afar else None
+        # On the phone, a link may lead here. What it opens is the empty page, as a page of its own and never inside of
+        # another one; everything that stands in it is asked for later.
+        opens = from_afar and scope["method"] == "GET" and path == "/" and headers.get("sec-fetch-dest") == "document"
+        if headers.get("sec-fetch-site") not in (None, "same-origin", "none") and not opens:
             return "Only L-Ai's own page can do this."
-        if not self.keys.opens(self._secret(headers)):
+        if not from_afar and not self.keys.opens(self._secret(headers)):
             return "Open L-Ai from its window or its tray icon."
         return None
 

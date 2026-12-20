@@ -68,12 +68,14 @@ class Page:
 
     async def _follow(self) -> None:
         async with self.http.stream("GET", "/api/events", headers={"Last-Event-ID": self.last}) as stream:
+            number = ""  # some events have none: those of a laptop that is a window to another computer
             async for line in stream.aiter_lines():
                 if line.startswith("id: "):
                     number = line[4:]
                 elif line.startswith("data: "):
                     await self._take(json.loads(line[6:]))
-                    self.last = number
+                    self.last = number or self.last
+                    number = ""
 
     async def _take(self, event: dict[str, Any]) -> None:
         self.events.append(event)

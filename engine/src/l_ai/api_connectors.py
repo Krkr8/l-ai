@@ -8,7 +8,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from .actions import Actions
-from .api import Refused, body, maybe, route, words, yes_no_or_nothing
+from .api import Refused, body, maybe, only_here, route, words, yes_no_or_nothing
 from .connectors import CantConnect, Connectors
 from .replies import Replies
 
@@ -36,13 +36,13 @@ class ConnectorsApi:
 
     def routes(self) -> list[Route]:
         return [
-            route("/connectors", self.add, "POST"),
+            route("/connectors", self.add, "POST", here=True),
             route("/connectors/{id}", self.get),
             route("/connectors/{id}", self.change, "PATCH"),
             route("/connectors/{id}", self.remove, "DELETE"),
             route("/connectors/{id}/look", self.look, "POST"),
-            route("/connectors/{id}/tools", self.confirm, "PUT"),
-            route("/connectors/{id}/sign-in", self.sign_in, "POST"),
+            route("/connectors/{id}/tools", self.confirm, "PUT", here=True),
+            route("/connectors/{id}/sign-in", self.sign_in, "POST", here=True),
             route("/connectors/{id}/sign-out", self.sign_out, "POST"),
             route("/actions/{id}", self.decide, "POST"),
             route("/activity", self.activity),
@@ -66,7 +66,10 @@ class ConnectorsApi:
         return JSONResponse({"connector": self.connectors.get(request.path_params["id"])})
 
     async def change(self, request: Request) -> Response:
-        await self.connectors.change(request.path_params["id"], await body(request))
+        values = await body(request)
+        if "token" in values:
+            only_here(request)
+        await self.connectors.change(request.path_params["id"], values)
         return JSONResponse({})
 
     async def remove(self, request: Request) -> Response:

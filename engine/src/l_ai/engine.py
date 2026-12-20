@@ -24,6 +24,7 @@ from .hub import Hub
 from .local import LocalServer
 from .mainfile import MainFile
 from .projects import Projects
+from .remote import Remote
 from .replies import Replies
 from .scheduled import Scheduled
 from .search import Search
@@ -32,6 +33,7 @@ from .settings import Settings
 from .sources import Sources
 from .store import Store
 from .vault import Vault
+from .window import Window
 
 
 class Engine:
@@ -75,11 +77,15 @@ class Engine:
             self.hub, self.chats, self.replies, self.connectors, self.settings, self.main, notify
         )  # fmt: skip
         self._pausing: asyncio.Task[None] | None = None
-        self.desktop = Desktop(self.store, self.hub, self.settings, self.server, self._pause, shell)
+        self.window = Window(self.store, self.hub, self.settings, lambda: self.desktop.as_data())
+        self.desktop = Desktop(self.store, self.hub, self.settings, self.server, self._pause, shell, self.window)
+        self.window.changed = self.desktop.tell
+        self.scheduled.asleep = lambda: self.window.to is not None
+        self.remote = Remote(self.store, self.hub, open_page)
         self.scheduled_api = ScheduledApi(self.scheduled)
         self.api = Api(
             self.hub, self.settings, self.chats, self.replies, self.sources, self.main, self.projects, self.connectors,
-            self.scheduled.all, self.desktop,
+            self.scheduled.all, self.desktop, self.remote, self.window,
         )  # fmt: skip
         self.connectors_api = ConnectorsApi(self.connectors, self.actions, self.replies)
         search = Search(self.store, self.projects, self.main)
@@ -87,12 +93,16 @@ class Engine:
         self.models_api = ModelsApi(self.sources, self.replies)
 
     def app(self, keys: Keys, port: int, page: Path) -> ASGIApp:
-        self.connectors.port = port
+        self.connectors.port = self.remote.port = port
         routes = [
             *self.api.routes(), *self.models_api.routes(), *self.notes_api.routes(), *self.connectors_api.routes(),
             *self.scheduled_api.routes(),
         ]  # fmt: skip
-        return build(keys, port, page, self.settings.look, routes, self.start)
+        return build(keys, port, page, self.settings.look, routes, self.start, self._door, self.window)
+
+    def _door(self, host: str, path: str, logins: list[str]) -> str | None:
+        """For the person's other devices. A window has none: it would lead on to a third computer."""
+        return None if self.window.to else self.remote.door(host, path, logins)
 
     def _pause(self, on: bool) -> None:
         """From the icon beside the clock."""
@@ -103,7 +113,7 @@ class Engine:
             self.server.resume()
 
     async def start(self) -> None:
-        watching = (self.main.watch(), self.scheduled.watch(), self.desktop.watch())
+        watching = (self.main.watch(), self.scheduled.watch(), self.desktop.watch(), self.remote.watch())
         self._watching = [asyncio.create_task(one) for one in watching]
 
     async def end(self) -> None:
@@ -111,6 +121,8 @@ class Engine:
         for task in self._watching:
             task.cancel()
         await self.scheduled.end()
+        await self.remote.end()
+        await self.window.end()
         await self.replies.end()
         await self.connectors.end()
         await self.downloads.end()

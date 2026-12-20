@@ -19,11 +19,16 @@ from .mainfile import MainFile
 from .models import ModelProblem
 from .projects import Projects
 from .providers import places
+from .remote import Remote
 from .replies import Busy, NoModel, Replies
 from .settings import NotAChoice, Settings
 from .sources import CantAdd, Sources
 from .vault import NoKeyring
+from .window import CantLookIn, Window
 
+THIS_COMPUTER = {  # settings that are about the computer L-Ai runs on
+    "models_folder", "keys_in_file", "shortcut", "keep_running", "start_with_system", "look_for_updates",
+}  # fmt: skip
 LONGEST = 1_000_000  # letters in one message
 MOST_FILES = 20
 Handler = Callable[[Request], Awaitable[Response]]
@@ -86,8 +91,26 @@ def yes_no_or_nothing(values: dict[str, Any], name: str) -> bool | None:
     return value
 
 
-def route(path: str, handler: Handler, method: str = "GET") -> Route:
-    return Route(f"/api{path}", _answers(handler), methods=[method])
+def from_afar(request: Request) -> bool:
+    """Whether this comes from another device of the person."""
+    return bool(request.scope.get("from_afar"))
+
+
+def only_here(request: Request) -> None:
+    """Keys, connectors, folders and the program itself are a matter of the computer they are on."""
+    if from_afar(request):
+        raise Refused("only_there", 403)
+
+
+def route(path: str, handler: Handler, method: str = "GET", here: bool = False) -> Route:
+    """[here]: it works only at the computer itself, not from another device."""
+
+    async def checked(request: Request) -> Response:
+        if here:
+            only_here(request)
+        return await handler(request)
+
+    return Route(f"/api{path}", _answers(checked), methods=[method])
 
 
 class Api:
@@ -103,6 +126,8 @@ class Api:
         connectors: Connectors,
         scheduled: Callable[[], list[dict[str, Any]]],
         desktop: Desktop,
+        remote: Remote,
+        window: Window,
     ) -> None:
         self.hub = hub
         self.settings = settings
@@ -114,13 +139,18 @@ class Api:
         self.connectors = connectors
         self.scheduled = scheduled
         self.desktop = desktop
+        self.remote = remote
+        self.window = window
 
     def routes(self) -> list[Route]:
         return [
             route("/state", self.state),
             route("/events", self.events),
             route("/settings", self.change_settings, "PATCH"),
-            route("/desktop", self.on_desktop, "POST"),
+            route("/desktop", self.on_desktop, "POST", here=True),
+            route("/remote", self.on_remote, "POST", here=True),
+            route("/window", self.on_window, "POST", here=True),
+            route("/window/search", self.search_window, "POST", here=True),
             route("/chats", self.new_chat, "POST"),
             route("/chats/{chat}", self.open_chat),
             route("/chats/{chat}", self.change_chat, "PATCH"),
@@ -133,10 +163,11 @@ class Api:
             route("/messages/{message}/show", self.show, "POST"),
         ]
 
-    async def state(self, _: Request) -> Response:
+    async def state(self, request: Request) -> Response:
         return JSONResponse(
             {
                 "version": __version__,
+                "here": not from_afar(request),
                 "settings": self.settings.all(),
                 "chats": self.chats.briefs(),
                 "projects": self.projects.all(),
@@ -145,6 +176,8 @@ class Api:
                 "connectors": self.connectors.all(),
                 "scheduled": self.scheduled(),
                 "desktop": self.desktop.as_data(),
+                "remote": self.remote.as_data(),
+                "window": self.window.as_data(),
                 "places": places(),
                 "local": self.sources.server.as_data(),
                 "downloads": [one.as_data() for one in self.sources.downloads.all.values()],
@@ -160,6 +193,8 @@ class Api:
 
     async def change_settings(self, request: Request) -> Response:
         values = await body(request)
+        if THIS_COMPUTER & values.keys():
+            only_here(request)
         self.settings.change(values)
         if "graphics" in values:
             await self.sources.server.rest()  # it starts again the new way
@@ -181,6 +216,31 @@ class Api:
             case _:
                 raise Refused("not_understood")
         return JSONResponse({})
+
+    async def on_remote(self, request: Request) -> Response:
+        """Opening L-Ai to the person's other devices, step by step."""
+        what = (await body(request)).get("do")
+        if what not in ("look", "sign_in", "connect", "on", "off"):
+            raise Refused("not_understood")
+        await self.remote.do(what)
+        return JSONResponse({})
+
+    async def on_window(self, request: Request) -> Response:
+        """Makes this a window to the L-Ai on another computer, or one of its own again."""
+        match await body(request):
+            case {"to": None}:
+                await self.window.close()
+            case {"to": str(to)}:
+                await self.window.open(to)
+                if self.remote.wanted:
+                    await self.remote.do("off")  # there is nothing here to get into any more
+            case _:
+                raise Refused("not_understood")
+        return JSONResponse({})
+
+    async def search_window(self, _: Request) -> Response:
+        await self.remote.do("look")
+        return JSONResponse({"found": await self.window.search(self.remote.awake)})
 
     async def new_chat(self, request: Request) -> Response:
         values = await body(request)
@@ -276,6 +336,8 @@ def _answers(handler: Handler) -> Handler:
             return JSONResponse({"problem": error.code, "facts": {"detail": error.detail}}, 400)
         except CantRead as error:
             return JSONResponse({"problem": error.code}, 415)
+        except CantLookIn as error:
+            return JSONResponse({"problem": f"window_{error.code}"}, 400)
         except NoKeyring:
             return JSONResponse({"problem": "no_keyring"}, 409)
         except ModelProblem as error:

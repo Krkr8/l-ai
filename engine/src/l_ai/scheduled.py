@@ -118,6 +118,7 @@ class Scheduled:
         self.main = main
         self.notify = notify
         self.now = now
+        self.asleep: Callable[[], bool] = lambda: False  # while this L-Ai is only a window to another one
         self.waits = AGAIN
         self._changed = asyncio.Event()
         self._waiting: list[tuple[str, datetime]] = []
@@ -242,7 +243,8 @@ class Scheduled:
         while True:
             self._changed.clear()
             try:
-                self.look()
+                if not self.asleep():
+                    self.look()
             except Exception:
                 log.exception("the clock of scheduled messages")
             with contextlib.suppress(TimeoutError):

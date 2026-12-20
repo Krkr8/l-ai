@@ -15,7 +15,8 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp
 
 from . import __version__
-from .guard import Guard, Keys
+from .guard import Door, Guard, Keys
+from .window import Elsewhere, Window
 
 DEFAULT_PORT = 8750
 YEAR = 365 * 24 * 60 * 60
@@ -50,6 +51,8 @@ def build(
     look: Callable[[], dict[str, str]],
     routes: list[Route],
     begin: Callable[[], Awaitable[None]],
+    door: Door = lambda *_: None,
+    window: Window | None = None,
 ) -> ASGIApp:
     @asynccontextmanager
     async def life(_: Starlette) -> AsyncIterator[None]:
@@ -81,5 +84,8 @@ def build(
             Route("/", start),
             Mount("/", StaticFiles(directory=page, html=True)),
         ],
-        middleware=[Middleware(Guard, keys=keys, port=port, open_paths=("/login", "/callback", "/callback/"))],
+        middleware=[
+            Middleware(Guard, keys=keys, port=port, open_paths=("/login", "/callback", "/callback/"), door=door),
+            *([Middleware(Elsewhere, window=window)] if window else []),
+        ],
     )
