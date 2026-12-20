@@ -163,6 +163,19 @@ function Find() {
     finding.set(false);
     one.run();
   };
+  // Fast fingers press Enter before the answer is there. It then counts for what they wrote, not for older results.
+  const [entered, setEntered] = useState(false);
+  const current = asked === text.trim();
+  const enter = () => {
+    if (current || at > 0 || found[0]?.group === "actions") run(found[chosen]);
+    else setEntered(true);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the arriving answer matters
+  useEffect(() => {
+    if (!entered || !current) return;
+    setEntered(false);
+    run(found[0]);
+  }, [entered, current]);
   return (
     <>
       <div className="ask">
@@ -172,6 +185,7 @@ function Find() {
           onChange={(event) => {
             setText(event.target.value);
             setAt(0);
+            setEntered(false);
           }}
           onKeyDown={(event) => {
             const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -181,7 +195,7 @@ function Find() {
             }
             if (event.key === "Enter" && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              run(found[chosen]);
+              enter();
             }
           }}
           placeholder={t("find.hint")}
