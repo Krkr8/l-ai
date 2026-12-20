@@ -1,6 +1,7 @@
 """What the page can ask the engine for."""
 
 import json
+import sqlite3
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -23,6 +24,7 @@ from .remote import Remote
 from .replies import Busy, NoModel, Replies
 from .settings import NotAChoice, Settings
 from .sources import CantAdd, Sources
+from .store import full
 from .vault import NoKeyring
 from .window import CantLookIn, Window
 
@@ -154,6 +156,7 @@ class Api:
             route("/remote", self.on_remote, "POST", here=True),
             route("/window", self.on_window, "POST", here=True),
             route("/window/search", self.search_window, "POST", here=True),
+            route("/damaged/seen", self.damaged_seen, "POST", here=True),
             route("/chats", self.new_chat, "POST"),
             route("/chats/{chat}", self.open_chat),
             route("/chats/{chat}", self.change_chat, "PATCH"),
@@ -182,12 +185,18 @@ class Api:
                 "remote": self.remote.as_data(),
                 "window": self.window.as_data(),
                 "backup": self.backups.as_data() if self.backups and not from_afar(request) else None,
+                "damaged": None if from_afar(request) else self.chats.store.setting("damaged"),
                 "places": places(),
                 "local": self.sources.server.as_data(),
                 "downloads": [one.as_data() for one in self.sources.downloads.all.values()],
                 "now": self.hub.now,
             }
         )
+
+    async def damaged_seen(self, _: Request) -> Response:
+        """The person read that their data couldn't be read."""
+        self.chats.store.set("damaged", None)
+        return JSONResponse({})
 
     async def events(self, request: Request) -> Response:
         last = request.headers.get("last-event-id") or request.query_params.get("after", "")
@@ -349,5 +358,9 @@ def _answers(handler: Handler) -> Handler:
             return JSONResponse({"problem": error.kind, "facts": error.as_data()}, 502)
         except ClientDisconnect:
             return Response(status_code=499)
+        except (sqlite3.Error, OSError) as error:
+            if not full(error):
+                raise
+            return JSONResponse({"problem": "no_room"}, 507)
 
     return answer

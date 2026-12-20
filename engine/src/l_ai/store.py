@@ -1,8 +1,11 @@
 """The database: one SQLite file, changed step by step through numbered migrations."""
 
+import contextlib
+import errno
 import json
 import secrets
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from importlib import resources
@@ -16,6 +19,19 @@ KEEP_BACKUPS = 3
 
 class MadeByNewerVersion(Exception):
     """The data was last used by a newer L-Ai. Opening it could damage it."""
+
+
+def damaged(error: sqlite3.Error) -> bool:
+    """Whether the file itself is broken, not only busy or full."""
+    name = getattr(error, "sqlite_errorname", "")
+    return name == "SQLITE_NOTADB" or name.startswith("SQLITE_CORRUPT")
+
+
+def full(error: BaseException) -> bool:
+    """Whether there is no room left on the disk."""
+    if isinstance(error, sqlite3.Error):
+        return getattr(error, "sqlite_errorname", "") == "SQLITE_FULL"
+    return isinstance(error, OSError) and error.errno == errno.ENOSPC
 
 
 def new_id() -> str:
@@ -35,6 +51,18 @@ class Store:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.path = folder / "l-ai.db"
+        try:
+            self._open()
+        except sqlite3.DatabaseError as error:
+            if not damaged(error):
+                raise
+            with contextlib.suppress(AttributeError):
+                self.db.close()
+            kept = self._put_aside()
+            self._open()
+            self.set("damaged", {"at": time.time(), "kept": str(kept)})
+
+    def _open(self) -> None:
         self.db = sqlite3.connect(self.path, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.create_function("plain", 1, plain, deterministic=True)
@@ -43,6 +71,16 @@ class Store:
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.execute("PRAGMA busy_timeout = 5000")
         self._migrate(migrations())
+
+    def _put_aside(self) -> Path:
+        """A database that can't be read is kept, never deleted: somebody may still get something out of it."""
+        folder = self.folder / "damaged"
+        folder.mkdir(exist_ok=True)
+        kept = folder / f"l-ai {time.strftime('%Y-%m-%d %H.%M.%S')}.db"
+        for ending in ("", "-wal", "-shm"):
+            with contextlib.suppress(FileNotFoundError):
+                Path(f"{self.path}{ending}").replace(f"{kept}{ending}")
+        return kept
 
     def _migrate(self, steps: list[str]) -> None:
         version: int = self.db.execute("PRAGMA user_version").fetchone()[0]

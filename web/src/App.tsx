@@ -11,6 +11,7 @@ import { Mark } from "./pieces/Mark";
 import { tellColours } from "./pieces/phone";
 import { Founding } from "./projects/Founding";
 import { ProjectPage } from "./projects/ProjectPage";
+import { Damaged } from "./settings/Backup";
 import { shortName } from "./settings/Devices";
 import { SettingsPage } from "./settings/SettingsPage";
 import { ChatMenu, ChatName, goTo, Sidebar, titleOf } from "./side/Sidebar";
@@ -71,6 +72,7 @@ export function App() {
       <>
         <Welcome />
         <Add />
+        <Damaged />
         <Notice />
       </>
     );
@@ -108,6 +110,7 @@ export function App() {
       <Scheduling />
       <AddToMain />
       <Founding />
+      <Damaged />
       <Notice />
     </div>
   );

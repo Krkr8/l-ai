@@ -719,6 +719,12 @@ export const en = {
   "backup.sign_in_again":
     "The connectors from the backup are in Settings. Sign in again where needed, and look through their tools before they are used.",
   "backup.fine": "Done",
+  "damaged.title": "Your data couldn't be read",
+  "damaged.text":
+    "The file with your chats is damaged, so L-Ai started with empty data. The damaged file wasn't deleted; it is here:",
+  "damaged.backup": "If you have a backup, restore it to get your chats back.",
+  "damaged.restore": "Restore a backup",
+  "damaged.fresh": "Start fresh",
   "devices.title": "Other devices",
   "devices.why":
     "Use L-Ai on your iPhone and your laptop too, with the same chats. Tailscale joins your own devices into a private network, so nothing is open to the internet.",

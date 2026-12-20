@@ -77,6 +77,7 @@ let known: Known = {
   local: { state: "off", model: null, paused: false, on_card: "", limit: 0 },
   downloads: [],
   backup: null,
+  damaged: null,
   talks: {},
 };
 const listeners = new Set<() => void>();

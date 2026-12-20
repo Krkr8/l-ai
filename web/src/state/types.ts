@@ -386,6 +386,8 @@ export type State = {
   local: Local;
   downloads: Download[];
   backup: Backup | null;
+  /** The data couldn't be read at the start, and was kept aside. */
+  damaged: { at: number; kept: string } | null;
   now: string;
 };
 

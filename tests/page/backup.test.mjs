@@ -1,6 +1,6 @@
 // Backups: made with one click, restored on another computer after a look at what is in them, and broken files refused.
 import assert from "node:assert/strict";
-import { readdirSync, writeFileSync } from "node:fs";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { shots, world } from "./world.mjs";
@@ -64,6 +64,25 @@ describe("backups", { concurrency: process.env.CI ? 1 : 2 }, () => {
     const sheet = page.getByRole("dialog", { name: "Restore a backup" });
     await sheet.getByRole("alert").getByText("This file isn't an L-Ai backup, or it is damaged.").waitFor();
     await sheet.getByRole("button", { name: "Close", exact: true }).last().click();
+    assert.deepEqual(problems, []);
+  });
+
+  it("says plainly when the data can't be read, keeps it, and leads to a backup", async (t) => {
+    const { page, engine, problems } = await world(t, { model: "echo", chats: [2] });
+    await engine.end();
+    for (const ending of ["", "-wal", "-shm"]) rmSync(join(engine.data, `l-ai.db${ending}`), { force: true });
+    writeFileSync(join(engine.data, "l-ai.db"), `SQLite format 3\0${"x".repeat(5000)}`);
+    await page.goto(await engine.start());
+    const sheet = page.getByRole("dialog", { name: "Your data couldn't be read" });
+    await sheet.getByText(/[\\/]damaged[\\/]l-ai .*\.db$/).waitFor();
+    await page.screenshot({ path: `${shots}/m10-damaged.png` });
+    await sheet.getByRole("button", { name: "Restore a backup" }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await page.getByRole("heading", { name: "Backup" }).waitFor();
+    await page.reload();
+    await page.getByRole("heading", { name: "Backup" }).waitFor();
+    assert.equal(await page.getByRole("dialog").count(), 0, "it is said once");
+    assert.equal(readdirSync(join(engine.data, "damaged")).length, 1);
     assert.deepEqual(problems, []);
   });
 

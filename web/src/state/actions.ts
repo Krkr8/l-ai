@@ -93,6 +93,7 @@ export const showSaved = (path: string) => ask("POST", "/backup/show", { path })
 export const lookAtBackup = (file: Blob) => ask<Looked>("POST", "/backup/look", file);
 export const restoreBackup = (token: string, main: "take" | "keep" | null) =>
   ask<{ added: Looked["counts"]; main: boolean }>("POST", "/backup/restore", { token, main });
+export const seenDamage = () => ask("POST", "/damaged/seen");
 export const forgetBackup = (token: string) => ask("POST", "/backup/forget", { token });
 /** In the app the file is saved where downloads go. Elsewhere the browser keeps it, from the address. */
 export const saveChat = (chat: string) => ask<Saved>("POST", `/chats/${chat}/markdown`);

@@ -5,8 +5,10 @@ import { Toggle } from "../models/Picker";
 import { Sheet } from "../pieces/Sheet";
 import * as actions from "../state/actions";
 import { Problem } from "../state/api";
+import { shared } from "../state/little";
 import { attempt, say } from "../state/page";
-import { useKnown } from "../state/store";
+import { go } from "../state/route";
+import { get, useKnown } from "../state/store";
 import type { Backup, Looked } from "../state/types";
 import { moment, number, problem, t } from "../words";
 
@@ -241,3 +243,40 @@ const Counts = ({ counts }: { counts: Looked["counts"] }) => (
     ))}
   </dl>
 );
+
+/** It stays read also when the page changes from the welcome to the app. */
+const dismissed = shared(false);
+
+/** When the data couldn't be read at the start: what happened, and the way back. */
+export function Damaged() {
+  const damaged = useKnown((known) => known.damaged);
+  const read = dismissed.use();
+  if (!damaged) return null;
+  const done = (restore: boolean) => {
+    dismissed.set(true);
+    void actions.seenDamage().catch(() => undefined);
+    if (restore) {
+      if (!get().settings.welcomed) void actions.changeSettings({ welcomed: true });
+      go({ at: "settings", part: "backup" });
+    }
+  };
+  return (
+    <Sheet open={!read} close={() => done(false)} title={t("damaged.title")}>
+      <div className="restore">
+        <p>{t("damaged.text")}</p>
+        <p className="detail" dir="ltr">
+          {damaged.kept}
+        </p>
+        <p>{t("damaged.backup")}</p>
+        <div className="buttons">
+          <button type="button" className="button" onClick={() => done(false)}>
+            {t("damaged.fresh")}
+          </button>
+          <button type="button" className="button main" onClick={() => done(true)}>
+            {t("damaged.restore")}
+          </button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}

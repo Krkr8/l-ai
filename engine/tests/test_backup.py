@@ -1,8 +1,10 @@
 """Backups: made here, restored elsewhere; written by hand from the documentation; and files that try to do harm."""
 
 import asyncio
+import errno
 import io
 import json
+import sqlite3
 import time
 import zipfile
 from collections.abc import Callable
@@ -402,5 +404,50 @@ def test_a_backup_made_by_the_app_on_each_system_restores_here(live: Live, syste
         assert said["added"]["chats"] == said["looked"]["counts"]["chats"] > 0
         titles = [one["title"] for one in here.engine.chats.briefs()]
         assert f"Made on {system}" in titles
+
+    live(check)
+
+
+# --- rough edges
+
+
+def test_a_damaged_database_is_kept_and_l_ai_starts_fresh(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    broken = b"SQLite format 3\0" + bytes(range(256)) * 40
+    (tmp_path / "data" / "l-ai.db").write_bytes(broken)
+
+    async def go() -> None:
+        async with world(tmp_path) as here:
+            state = (await here.http.get("/api/state")).json()
+            kept = Path(state["damaged"]["kept"])
+            assert kept.parent == tmp_path / "data" / "damaged"
+            assert await asyncio.to_thread(kept.read_bytes) == broken
+            assert state["chats"] == []
+            page = await here.chat("echo")
+            await here.send(page, "hello")
+            await page.finished()
+            await here.http.post("/api/damaged/seen")
+            assert (await here.http.get("/api/state")).json()["damaged"] is None
+
+    asyncio.run(go())
+
+
+def test_a_full_disk_is_said_plainly(live: Live, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def check(here: World) -> None:
+        def no_room(*_: Any, **__: Any) -> Any:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr(here.engine.files, "add", no_room)
+        answer = await here.http.post("/api/files", params={"name": "a.txt"}, content=b"hello")
+        assert (answer.status_code, answer.json()) == (507, {"problem": "no_room"})
+
+        def database_full(*_: Any, **__: Any) -> Any:
+            error = sqlite3.OperationalError("database or disk is full")
+            error.sqlite_errorname = "SQLITE_FULL"
+            raise error
+
+        monkeypatch.setattr(here.engine.projects, "create", database_full)
+        answer = await here.http.post("/api/projects", json={"name": "Garden"})
+        assert (answer.status_code, answer.json()) == (507, {"problem": "no_room"})
 
     live(check)
