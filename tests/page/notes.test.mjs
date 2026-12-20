@@ -1,0 +1,248 @@
+// The main file, projects, attached files and search, used like a person does.
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { root, shots, until, world } from "./world.mjs";
+
+const PNG = readFileSync(join(root, "desktop/icons/icon.png"));
+const main = (w) => join(w.engine.data, "main.md");
+const paper = (page) => page.getByRole("textbox", { name: "Main file" });
+const openMain = (page) => page.getByRole("button", { name: "Main file", exact: true }).click();
+const asked = async (w) => JSON.stringify((await w.log()).at(-1));
+
+describe("the main file", { concurrency: process.env.CI ? 2 : 4 }, () => {
+  it("is written on its page, saved by itself, and goes along with every chat", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    await openMain(page);
+    await paper(page).press("Control+End");
+    await page.keyboard.type("- I water the ferns on Tuesdays");
+    await page.getByText("Saved", { exact: true }).waitFor();
+    assert.match(readFileSync(main(w), "utf8"), /ferns on Tuesdays/);
+    await page.screenshot({ path: `${shots}/m4-main.png` });
+    await page
+      .getByRole("button", { name: /New chat/ })
+      .first()
+      .click();
+    await w.say("Hello");
+    await w.finished();
+    assert.match(await asked(w), /ferns on Tuesdays/);
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("takes over what another program writes, and never loses what is written here", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    await openMain(page);
+    writeFileSync(main(w), "# About me\n\nFrom another program\n");
+    await until(
+      async () => (await paper(page).inputValue()).includes("From another program"),
+      "the new text",
+    );
+    // Both change at the same time: what is written here can't be saved until the other one is there.
+    let go;
+    const held = new Promise((done) => (go = done));
+    await page.route("**/api/main", async (route) => {
+      if (route.request().method() === "PUT") await held;
+      await route.continue();
+    });
+    await paper(page).press("Control+End");
+    await page.keyboard.type("Written here");
+    writeFileSync(main(w), "# About me\n\nOnly in the other program\n");
+    await new Promise((done) => setTimeout(done, 1800));
+    assert.match(await paper(page).inputValue(), /Written here/);
+    go();
+    await page.getByText("This file was also changed somewhere else").waitFor();
+    await page.screenshot({ path: `${shots}/m4-conflict.png` });
+    await page.getByRole("button", { name: "The other one" }).click();
+    await until(async () => /Only in the other/.test(await paper(page).inputValue()), "the other text");
+    await page.getByRole("button", { name: "Earlier versions" }).click();
+    await page.getByText("Not used, because it was changed").click();
+    await page.getByText("Lines that aren't in the file now are marked.").waitFor();
+    await page.screenshot({ path: `${shots}/m4-version.png` });
+    await page.getByRole("button", { name: "Go back to this version" }).click();
+    await until(() => /Written here/.test(readFileSync(main(w), "utf8")), "the old version in the file");
+    await until(
+      async () => /Written here/.test(await paper(page).inputValue()),
+      "the old version on the page",
+    );
+    // The other answer to the same question.
+    await paper(page).press("Control+End");
+    let more;
+    const again = new Promise((done) => (more = done));
+    await page.unroute("**/api/main");
+    await page.route("**/api/main", async (route) => {
+      if (route.request().method() === "PUT") await again;
+      await route.continue();
+    });
+    await page.keyboard.type(" and more");
+    writeFileSync(main(w), "Somebody else again\n");
+    await new Promise((done) => setTimeout(done, 1500));
+    more();
+    await page.getByRole("button", { name: "What I wrote here" }).click();
+    await until(() => /and more/.test(readFileSync(main(w), "utf8")), "my text in the file");
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("only gets a suggested line after a yes", async (t) => {
+    const w = await world(t, { model: "suggests" });
+    const { page } = w;
+    const before = readFileSync(main(w), "utf8");
+    await w.say("I moved to the coast");
+    const card = page.getByRole("region", { name: "Suggestion for your main file" });
+    await card.waitFor();
+    await w.finished();
+    assert.equal(readFileSync(main(w), "utf8"), before, "nothing is added before the yes");
+    const line = await card.locator("blockquote").innerText();
+    await page.screenshot({ path: `${shots}/m4-suggestion.png` });
+    await card.getByRole("button", { name: "Add" }).click();
+    await card.getByText("Added to your main file").waitFor();
+    assert.ok(readFileSync(main(w), "utf8").includes(line));
+    await page.getByRole("button", { name: "Undo" }).click();
+    await until(() => readFileSync(main(w), "utf8") === before, "the file as it was");
+    await w.say("I moved to the coast again");
+    const second = card.nth(1);
+    await second.getByRole("button", { name: "No", exact: true }).click();
+    await second.getByText("Not added").waitFor();
+    assert.equal(readFileSync(main(w), "utf8"), before);
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("takes something from a message, at a chosen place", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    await w.say("Ferns like it moist");
+    await w.finished();
+    await page.locator(".reply").getByRole("button", { name: "Add to main file" }).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Text").fill("My ferns like it moist");
+    await sheet.getByLabel("Where").selectOption({ label: "Under “What I like”" });
+    await page.screenshot({ path: `${shots}/m4-add.png` });
+    await sheet.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByText("Added to the main file").waitFor();
+    assert.match(readFileSync(main(w), "utf8"), /## What I like\n\n- My ferns like it moist\n/);
+    assert.deepEqual(w.problems, []);
+  });
+});
+
+describe("projects", { concurrency: process.env.CI ? 2 : 4 }, () => {
+  it("keep chats together, with their own instructions", async (t) => {
+    const w = await world(t, { model: "echo", chats: [4, 2, 2] });
+    const { page } = w;
+    const side = page.getByRole("navigation");
+    await side.getByRole("button", { name: "New project" }).click();
+    await page.getByLabel("Name of the project").fill("Balcony garden");
+    await page.keyboard.press("Enter");
+    await page.getByRole("heading", { name: "Balcony garden" }).waitFor();
+    await page.getByLabel("Instructions").fill("Answer for a balcony without much sun.");
+    await page.getByText("Saved", { exact: true }).waitFor();
+    await w.say("What should I plant?");
+    await w.finished();
+    assert.match(await asked(w), /without much sun/);
+    await side
+      .getByRole("button", { name: "Plants for a shady balcony", exact: true })
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Move to project" }).click();
+    await page.getByRole("menuitem", { name: "Balcony garden" }).waitFor();
+    await page.screenshot({ path: `${shots}/m4-move.png` });
+    await page.getByRole("menuitem", { name: "Balcony garden" }).click();
+    await side.locator(".inside").getByText("Plants for a shady balcony").waitFor();
+    await side.getByRole("button", { name: "Balcony garden", exact: true }).click();
+    await page.locator(".project .rows").getByText("Plants for a shady balcony").waitFor();
+    await page.screenshot({ path: `${shots}/m4-project.png` });
+    await side.getByText("Balcony garden").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByText("Project deleted. Its chats are still there.").waitFor();
+    await side.getByRole("button", { name: "Plants for a shady balcony", exact: true }).waitFor();
+    assert.equal(await side.locator(".inside").count(), 0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await side.locator(".inside").getByText("Plants for a shady balcony").waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+});
+
+describe("attached files", { concurrency: process.env.CI ? 2 : 4 }, () => {
+  it("come by button, drop and paste", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    await page.locator("input[type=file]").setInputFiles([
+      {
+        name: "watering plan.md",
+        mimeType: "text/markdown",
+        buffer: Buffer.from("# Plan\n\nEvery second day"),
+      },
+      { name: "broken.bin", mimeType: "application/octet-stream", buffer: Buffer.from([0, 1, 2, 0, 0, 7]) },
+    ]);
+    await page.getByText("This kind of file can't be read").waitFor();
+    const give = (event, type, name, bytes) =>
+      page.evaluate(
+        ([event, type, name, bytes]) => {
+          const data = new DataTransfer();
+          data.items.add(new File([new Uint8Array(bytes)], name, { type }));
+          const to = document.querySelector(".box textarea");
+          const init = { bubbles: true, cancelable: true };
+          to.dispatchEvent(
+            event === "paste"
+              ? new ClipboardEvent("paste", { ...init, clipboardData: data })
+              : new DragEvent(event, { ...init, dataTransfer: data }),
+          );
+        },
+        [event, type, name, [...bytes]],
+      );
+    await give("dragover", "image/png", "balcony.png", PNG);
+    await page.locator(".box[data-dropping]").waitFor();
+    await give("drop", "image/png", "balcony.png", PNG);
+    await page.locator(".chip img").waitFor();
+    await give("paste", "text/plain", "pasted.txt", Buffer.from("Pasted words"));
+    await page.getByText("pasted.txt").waitFor();
+    await page.getByLabel("Message", { exact: true }).fill("What do you think?");
+    await page.screenshot({ path: `${shots}/m4-chips.png` });
+    await page.keyboard.press("Enter");
+    await page.getByText("One of the files can't be used").waitFor();
+    await page.getByRole("button", { name: "Remove broken.bin" }).click();
+    await page.keyboard.press("Enter");
+    await page
+      .getByRole("button", { name: "Send", exact: true })
+      .click()
+      .catch(() => {});
+    await w.finished();
+    const body = await asked(w);
+    assert.match(body, /Every second day/);
+    assert.match(body, /Pasted words/);
+    assert.match(body, /image/);
+    await page.screenshot({ path: `${shots}/m4-sent.png` });
+    await page.getByRole("button", { name: "Show balcony.png" }).click();
+    await page.getByRole("dialog").locator("img").waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".chips").count(), 0);
+    assert.deepEqual(w.problems, []);
+  });
+});
+
+describe("search", { concurrency: process.env.CI ? 2 : 4 }, () => {
+  it("finds words in chats, goes to the place and marks them", async (t) => {
+    const w = await world(t, { model: "echo", chats: [120, 4, 4] });
+    const { page } = w;
+    const find = async (text) => {
+      if (!(await page.getByRole("dialog").count())) await page.keyboard.press("Control+k");
+      await page.getByRole("combobox", { name: "Search everything" }).fill(text);
+    };
+    await find("shady 6");
+    const row = page.getByRole("option", { name: /shady/ }).filter({ hasText: "(6" });
+    await row.first().waitFor();
+    await page.screenshot({ path: `${shots}/m4-search.png` });
+    await find("tides 2");
+    await page.getByRole("option").filter({ hasText: "tides" }).last().waitFor();
+    await page.getByRole("option").filter({ hasText: "(2)" }).first().click();
+    await page.locator(".said").filter({ hasText: "(2)" }).first().waitFor();
+    await until(() => page.evaluate(() => (CSS.highlights?.get("found")?.size ?? 1) > 0), "the marks");
+    await page.screenshot({ path: `${shots}/m4-found.png` });
+    await find("الطبخ");
+    await page.getByRole("option").filter({ hasText: "الطبخ" }).first().waitFor();
+    await page.screenshot({ path: `${shots}/m4-search-arabic.png` });
+    await find("nothing like this");
+    await page.getByText("Nothing matches “nothing like this”.").waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+});

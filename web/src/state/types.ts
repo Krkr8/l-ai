@@ -1,11 +1,62 @@
 export type Part = {
   id: number;
-  kind: "text" | "thought" | "step" | "note";
+  kind: "text" | "thought" | "step" | "note" | "file" | "suggestion";
   text: string;
-  data: StepData | null;
+  data: PartData | null;
 };
 
-export type StepData = { what: string; state?: "busy" | "done" | "failed" };
+/** What belongs to a part, by its kind: the state of a step, what a note is about, where a suggested line goes. */
+export type PartData = {
+  what?: string;
+  state?: "busy" | "done" | "failed" | "open" | "added" | "declined";
+  name?: string;
+  percent?: number;
+  heading?: string | null;
+} & Partial<FileBrief>;
+
+/** A file that goes along with a message. */
+export type FileBrief = {
+  id: string;
+  name: string;
+  size: number;
+  letters: number;
+  kind: "text" | "pdf" | "image";
+  width?: number;
+  height?: number;
+  pages?: number;
+  /** Pages that are only pictures. */
+  scans?: number;
+};
+
+/** The file that goes along with every chat. [base] names the state it is in. */
+export type MainFile = {
+  text: string;
+  base: string;
+  path: string;
+  problem: "unreadable" | "too_big" | null;
+  /** How much of a model's limit it takes. Nothing as long as nobody wrote into it. */
+  tokens: number;
+};
+export type MainVersion = { id: number; by: string; when: number; size: number };
+
+export type Project = { id: string; name: string; instructions: string; model: string | null };
+
+/** A text cut into pieces, and whether each of them was searched for. */
+export type Pieces = [string, boolean][];
+export type Found = {
+  chats: { id: string; pieces: Pieces }[];
+  messages: {
+    id: string;
+    chat: string;
+    title: string;
+    role: "person" | "assistant";
+    when: number;
+    pieces: Pieces;
+    marks: string[];
+  }[];
+  projects: { id: string; pieces: Pieces }[];
+  main: { pieces: Pieces }[];
+};
 
 export type ReplyProblem = { kind: string; detail?: string; wait?: number | null; limit?: number };
 
@@ -49,6 +100,7 @@ export type Settings = {
   rest_after: 0 | 5 | 15 | 30 | 60;
   models_folder: string | null;
   cloud_known: boolean;
+  main_to_clouds: boolean;
   keys_in_file: boolean;
 };
 
@@ -116,6 +168,8 @@ export type Computer = {
 export type State = {
   version: string;
   chats: Chat[];
+  projects: Project[];
+  main: MainFile;
   settings: Settings;
   sources: Source[];
   places: Place[];
@@ -130,6 +184,9 @@ export type Event =
   | { kind: "anew" }
   | { kind: "chat"; chat: Chat }
   | { kind: "chat_gone"; chat: string }
+  | { kind: "project"; project: Project }
+  | { kind: "project_gone"; project: string }
+  | { kind: "main"; main: MainFile }
   | { kind: "settings"; settings: Settings }
   | { kind: "sources"; sources: Source[] }
   | { kind: "local"; local: Local }

@@ -6,8 +6,8 @@ import { useKnown } from "../state/store";
 import { t } from "../words";
 
 /** What has to be said above the message box: that the AI is paused, or what a cloud model means. */
-export function Above({ chat }: { chat: string | null }) {
-  const { choice } = useChosen(chat);
+export function Above({ chat, project }: { chat: string | null; project: string | null }) {
+  const { choice } = useChosen(chat, project);
   const paused = useKnown((known) => known.local.paused);
   const told = useKnown((known) => known.settings.cloud_known);
   if (choice?.model.away && !told)
@@ -38,14 +38,15 @@ export function Above({ chat }: { chat: string | null }) {
 }
 
 /** The place below the message box is always there, so nothing moves when another model is chosen. */
-export function Below({ chat }: { chat: string | null }) {
-  const { choice } = useChosen(chat);
+export function Below({ chat, project }: { chat: string | null; project: string | null }) {
+  const { choice } = useChosen(chat, project);
+  const without = useKnown((known) => known.main.tokens > 0 && !known.settings.main_to_clouds);
   return (
     <p className="below">
       {choice?.model.away && (
         <span key={choice.source.id}>
           <Cloud size={13} />
-          {t("model.goes_to", { name: choice.source.name })}
+          {t(without ? "model.goes_to_without" : "model.goes_to", { name: choice.source.name })}
         </span>
       )}
     </p>

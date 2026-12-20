@@ -9,6 +9,7 @@ import "./styles/markdown.css";
 import "./styles/over.css";
 import "./styles/settings.css";
 import "./styles/models.css";
+import "./styles/notes.css";
 
 void start();
 document.addEventListener("visibilitychange", wake);

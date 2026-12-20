@@ -7,12 +7,20 @@ export type Notice = { text: string; undo?: () => void };
 
 export const drawer = shared(false);
 export const finding = shared(false);
-/** The chat that is getting another name, and where: in the list or above the conversation. */
+/** The chat or project that is getting another name, and where: in the list or above the page. */
 export const renaming = shared<`${"side" | "top"} ${string}` | null>(null);
 /** Whether a chat that hasn't begun yet should think first. */
 export const freshThink = shared<boolean | null>(null);
 /** The way in which a model is being added, while that window is open. */
 export const adding = shared<string | null>(null);
+/** What is about to be put into the main file. */
+export const noting = shared<string | null>(null);
+/** Whether a project is being made, and the chat that should go into it. */
+export const founding = shared<{ chat: string | null } | null>(null);
+/** The message to go to, and the words in it to mark. */
+export const seeking = shared<{ chat: string; message: string; marks: string[] } | null>(null);
+/** The words to go to in the main file. */
+export const seekingLine = shared<string | null>(null);
 export const notice = shared<Notice | null>(null);
 
 let timer: ReturnType<typeof setTimeout> | undefined;

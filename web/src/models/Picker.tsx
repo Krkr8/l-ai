@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Cloud, Search, Settings2 } from "lucide-react";
+import { Check, ChevronDown, Cloud, RotateCcw, Search, Settings2 } from "lucide-react";
 import { Popover, Switch } from "radix-ui";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import * as actions from "../state/actions";
@@ -11,9 +11,17 @@ import { t } from "../words";
 const simple = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** Shows the model of a chat, or of new chats, and lets the person choose another one. */
-export function Picker({ chat, plain = false }: { chat: string | null; plain?: boolean }) {
+export function Picker({
+  chat,
+  project = null,
+  plain = false,
+}: {
+  chat: string | null;
+  project?: string | null;
+  plain?: boolean;
+}) {
   const [open, setOpen] = useState(false);
-  const { id, choice } = useChosen(chat);
+  const { id, choice } = useChosen(chat, project);
   const any = useKnown((known) => known.sources.some((source) => source.models.length > 0));
   const name = choice?.model.label ?? t(id ? "model.gone" : "model.choose");
   const inside = (
@@ -50,16 +58,22 @@ export function Picker({ chat, plain = false }: { chat: string | null; plain?: b
           collisionPadding={10}
           aria-label={t("model.choose")}
         >
-          <List chat={chat} plain={plain} chosen={id} close={() => setOpen(false)} />
+          <List chat={chat} project={project} plain={plain} chosen={id} close={() => setOpen(false)} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
   );
 }
 
-type ListProps = { chat: string | null; plain: boolean; chosen: string | null; close: () => void };
+type ListProps = {
+  chat: string | null;
+  project: string | null;
+  plain: boolean;
+  chosen: string | null;
+  close: () => void;
+};
 
-function List({ chat, plain, chosen, close }: ListProps) {
+function List({ chat, project, plain, chosen, close }: ListProps) {
   const choices = useChoices();
   const [text, setText] = useState("");
   const found = useMemo(() => {
@@ -89,6 +103,7 @@ function List({ chat, plain, chosen, close }: ListProps) {
     if (!one) return;
     close();
     if (chat) void attempt(actions.changeChat(chat, { model: one.id }));
+    else if (project) void attempt(actions.changeProject(project, { model: one.id }));
     else void attempt(actions.changeSettings({ model: one.id }));
   };
   return (
@@ -162,7 +177,8 @@ function List({ chat, plain, chosen, close }: ListProps) {
         ))}
         {!found.length && <p className="none">{t("model.nothing", { text })}</p>}
       </div>
-      {!plain && <Think chat={chat} />}
+      {project && <AsUsual project={project} close={close} />}
+      {!plain && <Think chat={chat} project={project} />}
       {!plain && (
         <button
           type="button"
@@ -180,9 +196,29 @@ function List({ chat, plain, chosen, close }: ListProps) {
   );
 }
 
+/** A project can have a model of its own, or the one of all other new chats. */
+function AsUsual({ project, close }: { project: string; close: () => void }) {
+  const own = useKnown((known) => known.projects.find((one) => one.id === project)?.model ?? null);
+  const { choice } = useChosen(null);
+  if (!own) return <p className="hint">{t("project.model_why")}</p>;
+  return (
+    <button
+      type="button"
+      className="manage"
+      onClick={() => {
+        close();
+        void attempt(actions.changeProject(project, { model: null }));
+      }}
+    >
+      <RotateCcw size={16} />
+      <span className="one">{t("project.model_usual", { name: choice?.model.label ?? "" })}</span>
+    </button>
+  );
+}
+
 /** Only for models that can be told. */
-function Think({ chat }: { chat: string | null }) {
-  const { choice } = useChosen(chat);
+function Think({ chat, project }: { chat: string | null; project: string | null }) {
+  const { choice } = useChosen(chat, project);
   const fresh = freshThink.use();
   const own = useKnown((known) => known.chats.find((one) => one.id === chat)?.think ?? null);
   const id = useId();

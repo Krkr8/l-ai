@@ -1,9 +1,11 @@
 import { ArrowDown } from "lucide-react";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { seeking } from "../state/page";
 import { load, useKnown } from "../state/store";
 import type { Message } from "../state/types";
 import { t } from "../words";
 import { useFollow } from "./follow";
+import { type Goal, opened, showFound } from "./found";
 import { MessageView } from "./Message";
 
 const MORE = 12; // messages added when the edge comes near
@@ -66,6 +68,7 @@ function Shown({ chat, messages, handle }: { chat: string; messages: Message[]; 
   const free = !messages.some((message) => message.state === "writing");
 
   // When messages are added or taken away above, what the person looks at stays where it is.
+  const goal = useRef<Goal>(undefined);
   const anchor = useRef<{ message: string; top: number }>(undefined);
   const look = useCallback(() => {
     const box = scroller.current;
@@ -88,6 +91,9 @@ function Shown({ chat, messages, handle }: { chat: string; messages: Message[]; 
   useLayoutEffect(() => {
     if (!following.current) hold(anchor.current);
     anchor.current = undefined;
+    const found = goal.current;
+    goal.current = undefined;
+    if (found) requestAnimationFrame(() => scroller.current && showFound(scroller.current, found));
   }, [range]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: only once, when the chat is opened
@@ -102,6 +108,23 @@ function Shown({ chat, messages, handle }: { chat: string; messages: Message[]; 
       else left.delete(chat);
     };
   }, []);
+
+  // A search leads to one message, which may be far away or in another version of the conversation.
+  const wanted = seeking.use();
+  const place = wanted?.chat === chat ? messages.findIndex((one) => one.id === wanted.message) : -1;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when there is something to go to
+  useLayoutEffect(() => {
+    if (!wanted || place < 0) return;
+    seeking.set(null);
+    opened.set(wanted.message);
+    leave();
+    anchor.current = { message: wanted.message, top: 64 };
+    goal.current = wanted;
+    setRange({
+      from: reach(messages, place, innerHeight),
+      beyond: Math.max(0, messages.length - place - 20),
+    });
+  }, [wanted, place]);
 
   const total = messages.length;
   const change = useCallback(

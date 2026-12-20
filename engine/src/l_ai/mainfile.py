@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from .context import tokens
 from .hub import Hub
 from .store import Store
 from .words import plain
@@ -87,7 +88,14 @@ class MainFile:
         return mark(self.text)
 
     def as_data(self) -> dict[str, Any]:
-        return {"text": self.text, "base": self.base, "path": str(self.path), "problem": self.problem}
+        said = self.for_models()
+        return {
+            "text": self.text,
+            "base": self.base,
+            "path": str(self.path),
+            "problem": self.problem,
+            "tokens": tokens(said) if said else 0,
+        }
 
     def for_models(self) -> str:
         """What goes along with a chat. An outline that nobody filled in says nothing."""

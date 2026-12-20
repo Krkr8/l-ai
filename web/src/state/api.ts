@@ -11,14 +11,20 @@ export class Problem extends Error {
   }
 }
 
-export async function ask<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** A file goes as it is, everything else as JSON. [last] is for what is sent while the page is closing. */
+export async function ask<T>(method: string, path: string, body?: unknown, last = false): Promise<T> {
+  const content =
+    body === undefined
+      ? {}
+      : body instanceof Blob
+        ? { body, headers: { "Content-Type": "application/octet-stream" } }
+        : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } };
   let answer: Response;
   try {
     answer = await fetch(`/api${path}`, {
       method,
-      ...(body === undefined
-        ? {}
-        : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+      keepalive: last,
+      ...content,
     });
   } catch {
     throw new Problem("engine_away");

@@ -1,7 +1,11 @@
 import {
   CornerDownLeft,
+  Folder,
+  FolderPlus,
   MessageSquare,
+  MessageSquareText,
   Moon,
+  NotebookText,
   Palette as Paint,
   Pause,
   Play,
@@ -16,18 +20,29 @@ import { Dialog } from "radix-ui";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { goTo, hasLocal, titleOf } from "../side/Sidebar";
 import * as actions from "../state/actions";
-import { adding, attempt, finding } from "../state/page";
+import { adding, attempt, finding, founding, seeking, seekingLine } from "../state/page";
 import { go } from "../state/route";
 import { useKnown } from "../state/store";
-import { type Mode, STYLES } from "../state/types";
-import { t, type Word } from "../words";
+import { type Found as Answer, type Mode, type Pieces, STYLES } from "../state/types";
+import { t, type Word, when } from "../words";
 
-type Found = { key: string; name: string; icon: ReactNode; run: () => void; group: "actions" | "chats" };
+type Group = "actions" | "chats" | "projects" | "main" | "messages";
+type Found = {
+  key: string;
+  name: string;
+  icon: ReactNode;
+  run: () => void;
+  group: Group;
+  /** The same as the name, or a line from a text, with what was searched for. */
+  pieces?: Pieces;
+  /** Where a line comes from. */
+  from?: string;
+};
 
 const MOST = 30;
 const simple = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** Finds chats and actions by any words of their names. */
+/** Finds everything by any of its words: actions, chats, what was said, projects and the main file. */
 export function Palette() {
   const open = finding.use();
   return (
@@ -66,6 +81,20 @@ function Find() {
         name: t("side.new"),
         icon: <SquarePen size={17} />,
         run: () => goTo(null),
+      },
+      {
+        key: "main",
+        group: "actions",
+        name: t("main.title"),
+        icon: <NotebookText size={17} />,
+        run: () => go({ at: "main" }),
+      },
+      {
+        key: "new-project",
+        group: "actions",
+        name: t("project.new"),
+        icon: <FolderPlus size={17} />,
+        run: () => founding.set({ chat: null }),
       },
       {
         key: "settings",
@@ -110,29 +139,20 @@ function Find() {
           run: () => attempt(actions.changeSettings({ style })),
         }),
       ),
-      ...chats.map(
-        (chat): Found => ({
-          key: chat.id,
-          group: "chats",
-          name: titleOf(chat),
-          icon: <MessageSquare size={17} />,
-          run: () => goTo(chat.id),
-        }),
-      ),
     ],
-    [chats, local, paused],
+    [local, paused],
   );
+  const { answer, asked } = useAnswer(text);
   const found = useMemo(() => {
     const words = simple(text).split(/\s+/).filter(Boolean);
-    const fits = words.length
-      ? all.filter((one) => words.every((word) => simple(one.name).includes(word)))
-      : all.filter((one) => one.group === "chats" || one.key === "new" || one.key === "settings");
-    const order = words.length ? (["actions", "chats"] as const) : (["chats", "actions"] as const);
-    const some = order.flatMap((group) =>
-      fits.filter((one) => one.group === group).slice(0, words.length ? MOST : 8),
-    );
-    return some;
-  }, [all, text]);
+    if (!words.length)
+      return [
+        ...chats.slice(0, 8).map((chat) => ofChat(chat.id, titleOf(chat))),
+        ...all.filter((one) => ["new", "main", "settings"].includes(one.key)),
+      ];
+    const actions = all.filter((one) => words.every((word) => simple(one.name).includes(word)));
+    return [...actions.slice(0, 8), ...(answer ? lines(answer) : [])];
+  }, [all, chats, text, answer]);
 
   const chosen = Math.min(at, found.length - 1);
   useEffect(() => {
@@ -189,17 +209,104 @@ function Find() {
               onClick={() => run(one)}
             >
               {one.icon}
-              <span>
+              <span className="two">
                 <bdi className="one" dir="auto">
-                  {one.name}
+                  {one.pieces ? <Marked pieces={one.pieces} /> : one.name}
                 </bdi>
+                {one.from && (
+                  <small className="one" dir="auto">
+                    {one.from}
+                  </small>
+                )}
               </span>
               <CornerDownLeft size={15} className="enter" />
             </div>
           </div>
         ))}
-        {!found.length && loaded && <p className="none">{t("find.nothing", { text })}</p>}
+        {!found.length && loaded && asked === text.trim() && (
+          <p className="none">
+            {t("find.nothing", { text: text.trim() })}
+            <small>{t("find.files")}</small>
+          </p>
+        )}
       </div>
     </>
   );
+}
+
+const Marked = ({ pieces }: { pieces: Pieces }) =>
+  pieces.map(([text, hit], index) => (hit ? <mark key={index}>{text}</mark> : text));
+
+const whole = (pieces: Pieces) => pieces.map(([text]) => text).join("");
+
+const ofChat = (id: string, name: string, pieces?: Pieces): Found => ({
+  key: id,
+  group: "chats",
+  name,
+  icon: <MessageSquare size={17} />,
+  run: () => goTo(id),
+  ...(pieces ? { pieces } : {}),
+});
+
+/** What the engine found, as lines of the list. */
+function lines(answer: Answer): Found[] {
+  return [
+    ...answer.chats.slice(0, 6).map((one) => ofChat(one.id, whole(one.pieces), one.pieces)),
+    ...answer.projects.map(
+      (one): Found => ({
+        key: one.id,
+        group: "projects",
+        name: whole(one.pieces),
+        pieces: one.pieces,
+        icon: <Folder size={17} />,
+        run: () => go({ at: "project", project: one.id }),
+      }),
+    ),
+    ...answer.main.map(
+      (one, index): Found => ({
+        key: `main-${index}`,
+        group: "main",
+        name: whole(one.pieces),
+        pieces: one.pieces,
+        icon: <NotebookText size={17} />,
+        run: () => {
+          seekingLine.set(whole(one.pieces).replace(/^…|…$/g, "").trim());
+          go({ at: "main" });
+        },
+      }),
+    ),
+    ...answer.messages.slice(0, MOST).map(
+      (one): Found => ({
+        key: one.id,
+        group: "messages",
+        name: whole(one.pieces),
+        pieces: one.pieces,
+        from: `${one.title || t("chat.untitled")}, ${when(one.when)}`,
+        icon: <MessageSquareText size={17} />,
+        run: async () => {
+          const shown = await attempt(actions.reveal(one.id));
+          if (!shown) return;
+          goTo(shown.chat);
+          seeking.set({ chat: shown.chat, message: one.id, marks: one.marks });
+        },
+      }),
+    ),
+  ];
+}
+
+/** Asks the engine while somebody types. What was found last stays until there is something newer. */
+function useAnswer(text: string): { answer: Answer | null; asked: string } {
+  const [state, setState] = useState<{ answer: Answer | null; asked: string }>({ answer: null, asked: "" });
+  const latest = useRef("");
+  useEffect(() => {
+    const asked = text.trim();
+    latest.current = asked;
+    if (!asked) return setState({ answer: null, asked });
+    const timer = setTimeout(async () => {
+      const answer = await actions.search(asked).catch(() => null);
+      if (latest.current === asked) setState({ answer, asked });
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return state;
 }

@@ -1,10 +1,17 @@
 import {
+  Check,
+  ChevronDown,
+  ChevronRight,
   Ellipsis,
+  Folder,
+  FolderInput,
+  NotebookText,
   Pause,
   Pencil,
   Pin,
   PinOff,
   Play,
+  Plus,
   Search,
   Settings,
   SquarePen,
@@ -12,14 +19,14 @@ import {
   X,
 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { memo, type ReactNode, useRef, useState } from "react";
+import { memo, type ReactNode, useMemo, useRef, useState } from "react";
 import { FetchingEntry } from "../models/Fetching";
 import { Mark } from "../pieces/Mark";
 import * as actions from "../state/actions";
-import { attempt, drawer, finding, renaming, say } from "../state/page";
+import { attempt, drawer, finding, founding, renaming, say } from "../state/page";
 import { go, route } from "../state/route";
 import { type Known, load, useKnown } from "../state/store";
-import type { Chat } from "../state/types";
+import type { Chat, Project } from "../state/types";
 import { t } from "../words";
 
 export const titleOf = (chat: Chat | undefined) => chat?.title || t("chat.untitled");
@@ -35,8 +42,8 @@ export function Sidebar() {
   const here = route.use();
   const open = drawer.use();
   const current = here.at === "chat" ? here.chat : null;
-  const pinned = chats.filter((chat) => chat.pinned);
-  const others = chats.filter((chat) => !chat.pinned);
+  const projects = useKnown((known) => known.projects);
+  const { pinned, others, inside } = useMemo(() => sorted(chats, projects), [chats, projects]);
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: Escape and the button inside do the same */}
@@ -64,7 +71,42 @@ export function Sidebar() {
         <Entry icon={<Search size={17} />} onClick={() => finding.set(true)} keys="Ctrl K">
           {t("side.search")}
         </Entry>
+        <Entry
+          icon={<NotebookText size={17} />}
+          on={here.at === "main"}
+          onClick={() => {
+            go({ at: "main" });
+            drawer.set(false);
+          }}
+        >
+          {t("main.title")}
+        </Entry>
         <div className="list">
+          <section>
+            <header>
+              <h2>{t("side.projects")}</h2>
+              <button
+                type="button"
+                className="icon"
+                onClick={() => founding.set({ chat: null })}
+                aria-label={t("project.new")}
+                title={t("project.new")}
+              >
+                <Plus size={16} />
+              </button>
+            </header>
+            <ul>
+              {projects.map((project) => (
+                <ProjectRow
+                  key={project.id}
+                  project={project}
+                  chats={inside.get(project.id) ?? none}
+                  on={here.at === "project" && here.project === project.id}
+                  current={current}
+                />
+              ))}
+            </ul>
+          </section>
           {pinned.length > 0 && <Group name={t("side.pinned")} chats={pinned} current={current} />}
           {others.length > 0 && <Group name={t("side.chats")} chats={others} current={current} />}
           {loaded && !chats.length && <p className="none">{t("side.none")}</p>}
@@ -83,6 +125,152 @@ export function Sidebar() {
         </Entry>
       </nav>
     </>
+  );
+}
+
+const none: Chat[] = [];
+
+/** Pinned chats, those of each project, and the rest. A chat stands in one place only. */
+function sorted(chats: Chat[], projects: Project[]) {
+  const inside = new Map<string, Chat[]>(projects.map((one) => [one.id, []]));
+  const pinned: Chat[] = [];
+  const others: Chat[] = [];
+  for (const chat of chats) {
+    const group = chat.project ? inside.get(chat.project) : undefined;
+    (chat.pinned ? pinned : (group ?? others)).push(chat);
+  }
+  return { pinned, others, inside };
+}
+
+const FOLDED = "l-ai folded projects";
+const SOME = 5; // chats of a project that stand in the sidebar
+
+function useFolded(id: string): [boolean, () => void] {
+  const read = () => (localStorage.getItem(FOLDED) ?? "").split(" ").filter(Boolean);
+  const [folded, setFolded] = useState(() => read().includes(id));
+  const turn = () => {
+    const others = read().filter((one) => one !== id);
+    localStorage.setItem(FOLDED, (folded ? others : [...others, id]).join(" "));
+    setFolded(!folded);
+  };
+  return [folded, turn];
+}
+
+type ProjectRowProps = { project: Project; chats: Chat[]; on: boolean; current: string | null };
+
+const ProjectRow = memo(function ProjectRow({ project, chats, on, current }: ProjectRowProps) {
+  const [menu, setMenu] = useState(false);
+  const [folded, turn] = useFolded(project.id);
+  if (renaming.use() === `side ${project.id}`)
+    return (
+      <li className="chat">
+        <Name
+          id={project.id}
+          at="side"
+          value={project.name}
+          label={t("project.name")}
+          save={(name) => actions.changeProject(project.id, { name })}
+        />
+      </li>
+    );
+  const open = () => {
+    go({ at: "project", project: project.id });
+    drawer.set(false);
+  };
+  return (
+    <li>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the button inside opens the same menu */}
+      <div
+        className="chat project-row"
+        data-on={on || undefined}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setMenu(true);
+        }}
+      >
+        <button
+          type="button"
+          className="icon fold"
+          onClick={turn}
+          disabled={!chats.length}
+          aria-expanded={!folded && chats.length > 0}
+          aria-label={t("project.fold", { name: project.name })}
+        >
+          <Folder size={17} />
+          {folded ? <ChevronRight size={15} className="turns" /> : <ChevronDown size={15} />}
+        </button>
+        <button type="button" className="open" onClick={open} aria-current={on ? "page" : undefined}>
+          <span className="one" dir="auto">
+            {project.name}
+          </span>
+        </button>
+        <ProjectMenu project={project} at="side" open={menu} setOpen={setMenu} />
+      </div>
+      {!folded && chats.length > 0 && (
+        <ul className="inside">
+          {chats.slice(0, SOME).map((chat) => (
+            <Row key={chat.id} chat={chat} on={chat.id === current} />
+          ))}
+          {chats.length > SOME && (
+            <li>
+              <button type="button" className="all" onClick={open}>
+                {t("project.all_chats", { count: chats.length })}
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </li>
+  );
+});
+
+type ProjectMenuProps = Omit<MenuProps, "chat"> & { project: Project };
+
+export function ProjectMenu({ project, at, open, setOpen, children }: ProjectMenuProps) {
+  const rename = useRef(false);
+  const remove = async () => {
+    const here = route.get();
+    if (!(await attempt(actions.deleteProject(project.id)))) return;
+    if (here.at === "project" && here.project === project.id) go({ at: "chat", chat: null }, true);
+    say(t("project.deleted"), () => void attempt(actions.restoreProject(project.id)));
+  };
+  return (
+    <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
+      <DropdownMenu.Trigger asChild>
+        {children ?? (
+          <button type="button" className="icon" aria-label={t("chat.more", { title: project.name })}>
+            <Ellipsis size={17} />
+          </button>
+        )}
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="menu"
+          align="start"
+          sideOffset={4}
+          collisionPadding={8}
+          onCloseAutoFocus={(event) => {
+            if (!rename.current) return;
+            rename.current = false;
+            event.preventDefault();
+            renaming.set(`${at} ${project.id}`);
+          }}
+        >
+          <DropdownMenu.Item
+            onSelect={() => {
+              rename.current = true;
+            }}
+          >
+            <Pencil size={16} />
+            {t("chat.rename")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className="danger" onSelect={remove}>
+            <Trash2 size={16} />
+            {t("chat.delete")}
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
 
@@ -137,7 +325,7 @@ const Row = memo(function Row({ chat, on }: { chat: Chat; on: boolean }) {
   if (name)
     return (
       <li className="chat">
-        <Name chat={chat} at="side" />
+        <ChatName chat={chat} at="side" />
       </li>
     );
   return (
@@ -227,6 +415,7 @@ export function ChatMenu({ chat, at, open, setOpen, children }: MenuProps) {
             {chat.pinned ? <PinOff size={16} /> : <Pin size={16} />}
             {t(chat.pinned ? "chat.unpin" : "chat.pin")}
           </DropdownMenu.Item>
+          <Move chat={chat} />
           <DropdownMenu.Item className="danger" onSelect={() => remove(chat.id)}>
             <Trash2 size={16} />
             {t("chat.delete")}
@@ -234,6 +423,44 @@ export function ChatMenu({ chat, at, open, setOpen, children }: MenuProps) {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  );
+}
+
+/** Which project a chat belongs to. */
+function Move({ chat }: { chat: Chat }) {
+  const projects = useKnown((known) => known.projects);
+  const now = projects.some((one) => one.id === chat.project) ? chat.project : null;
+  const move = (project: string | null) => attempt(actions.changeChat(chat.id, { project }));
+  return (
+    <DropdownMenu.Sub>
+      <DropdownMenu.SubTrigger>
+        <FolderInput size={16} />
+        {t("chat.move")}
+        <ChevronRight size={15} className="turns more" />
+      </DropdownMenu.SubTrigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.SubContent className="menu" sideOffset={6} alignOffset={-6} collisionPadding={8}>
+          {projects.map((project) => (
+            <DropdownMenu.Item key={project.id} onSelect={() => move(project.id)}>
+              {project.id === now ? <Check size={16} /> : <Folder size={16} />}
+              <span className="one" dir="auto">
+                {project.name}
+              </span>
+            </DropdownMenu.Item>
+          ))}
+          <DropdownMenu.Item onSelect={() => founding.set({ chat: chat.id })}>
+            <Plus size={16} />
+            {t("project.new")}
+          </DropdownMenu.Item>
+          {now && (
+            <DropdownMenu.Item onSelect={() => move(null)}>
+              <X size={16} />
+              {t("chat.move_out")}
+            </DropdownMenu.Item>
+          )}
+        </DropdownMenu.SubContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Sub>
   );
 }
 
@@ -246,19 +473,39 @@ async function remove(chat: string) {
   });
 }
 
-export function Name({ chat, at }: { chat: Chat; at: Place }) {
-  const save = (value: string) => {
-    if (renaming.get() !== `${at} ${chat.id}`) return;
+export const ChatName = ({ chat, at }: { chat: Chat; at: Place }) => (
+  <Name
+    id={chat.id}
+    at={at}
+    value={titleOf(chat)}
+    label={t("chat.name")}
+    save={(title) => actions.changeChat(chat.id, { title })}
+    most={200}
+  />
+);
+
+type NameProps = {
+  id: string;
+  at: Place;
+  value: string;
+  label: string;
+  save: (name: string) => Promise<unknown>;
+  most?: number;
+};
+
+export function Name({ id, at, value, label, save: keep, most = 80 }: NameProps) {
+  const save = (text: string) => {
+    if (renaming.get() !== `${at} ${id}`) return;
     renaming.set(null);
-    const title = value.trim();
-    if (title && title !== chat.title) void attempt(actions.changeChat(chat.id, { title }));
+    const name = text.trim();
+    if (name && name !== value) void attempt(keep(name));
   };
   return (
     <input
       className="name"
-      defaultValue={titleOf(chat)}
-      aria-label={t("chat.name")}
-      maxLength={200}
+      defaultValue={value}
+      aria-label={label}
+      maxLength={most}
       dir="auto"
       ref={(input) => {
         if (!input || document.activeElement === input) return;

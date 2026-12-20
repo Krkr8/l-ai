@@ -1,126 +1,70 @@
 // Every screen in every style, light and dark, at a desk and on a phone: readable, and usable without a mouse.
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { describe, it } from "node:test";
-import { shots, world } from "./world.mjs";
+import { it } from "node:test";
+import { change, everyLook, problems } from "./looks.mjs";
+import { world } from "./world.mjs";
 
-const axe = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
-const styles = ["graphite", "onyx", "emerald", "burgundy", "petrol", "cognac"];
-const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
-
-/** Serious findings only, with what they are about. */
-async function problems(page) {
-  // The page forbids scripts from elsewhere, so this one comes in through the browser's own door.
-  if (!(await page.evaluate(() => "axe" in window))) {
-    const { readFileSync } = await import("node:fs");
-    await page.evaluate(readFileSync(axe, "utf8"));
+everyLook("the look", { model: "rich", chats: [6, 4, 2, 8] }, async (w, { small, mode, look }) => {
+  const { page } = w;
+  const menu = () => small && page.getByRole("button", { name: "Show chats" }).click();
+  await page.evaluate(() => (location.hash = "#/"));
+  await look("start");
+  await w.say("Show me everything you can write");
+  await page.locator(".reply").waitFor();
+  await w.finished();
+  await look("chat");
+  await page.locator(".conversation").evaluate((one) => (one.scrollTop = 0));
+  await look("chat-top");
+  if (small) {
+    await menu();
+    await look("chats");
+    await page.keyboard.press("Escape");
   }
-  const { violations } = await page.evaluate(() =>
-    window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"] }),
-  );
-  return violations
-    .filter(({ impact }) => impact === "serious" || impact === "critical")
-    .flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.target} ${node.any[0]?.message ?? ""}`));
-}
-
-for (const [size, options] of Object.entries({ desk: {}, phone }))
-  describe(`the look, ${size}`, { concurrency: process.env.CI ? 2 : 6 }, () => {
-    for (const style of styles)
-      it(style, { timeout: 120_000 }, async (t) => {
-        const w = await world(t, { model: "rich", chats: [6, 4, 2, 8], settings: { style }, page: options });
-        const { page } = w;
-        const small = size === "phone";
-        const menu = () => small && page.getByRole("button", { name: "Show chats" }).click();
-        const change = (what) =>
-          page.evaluate(
-            (value) => fetch("/api/settings", { method: "PATCH", body: JSON.stringify(value) }),
-            what,
-          );
-        for (const mode of ["light", "dark"]) {
-          await change({ mode });
-          await page.locator(`html[data-mode=${mode}]`).waitFor();
-          await page.waitForTimeout(300);
-          const look = async (name) => {
-            if (name === "menu") await page.getByRole("menu").waitFor();
-            await page.waitForTimeout(280);
-            await page
-              .waitForFunction(
-                () =>
-                  document
-                    .getAnimations()
-                    .every(
-                      (one) => one.playState !== "running" || one.effect.getComputedTiming().endTime > 5000,
-                    ),
-                null,
-                { timeout: 1500 },
-              )
-              .catch(() => {});
-            await page.screenshot({ path: `${shots}/look-${size}-${style}-${mode}-${name}.png` });
-            assert.deepEqual(await problems(page), [], `${name}, ${mode}`);
-          };
-          await page.evaluate(() => (location.hash = "#/"));
-          await look("start");
-          await w.say("Show me everything you can write");
-          await page.locator(".reply").waitFor();
-          await w.finished();
-          await look("chat");
-          await page.locator(".conversation").evaluate((one) => (one.scrollTop = 0));
-          await look("chat-top");
-          if (small) {
-            await menu();
-            await look("chats");
-            await page.keyboard.press("Escape");
-          }
-          await page.locator(".top .title").click();
-          await look("menu");
-          await page.keyboard.press("Escape");
-          await page.keyboard.press("Control+k");
-          await look("search");
-          await page.keyboard.press("Escape");
-          await page.locator("[role=dialog]").waitFor({ state: "detached" });
-          await page.evaluate(() => (location.hash = "#/settings"));
-          await look("settings");
-          await page.evaluate(() => (location.hash = "#/settings/models"));
-          await page.getByRole("button", { name: "Add a model" }).click();
-          await page.getByRole("button", { name: /^Anthropic/ }).click();
-          await page.getByLabel("Key").fill("wrong");
-          await page.getByRole("button", { name: "Connect" }).click();
-          await page.getByRole("alert").waitFor();
-          await look("add-wrong");
-          if (mode === "light") {
-            await page.getByLabel("Key").fill("good");
-            await page.getByRole("button", { name: "Connect" }).click();
-          } else await page.keyboard.press("Escape");
-          await page.getByRole("dialog").waitFor({ state: "detached" });
-          await look("models");
-          await page.getByRole("button", { name: "Add a model" }).click();
-          await look("add");
-          await page.keyboard.press("Escape");
-          await page.getByRole("dialog").waitFor({ state: "detached" });
-          await page.evaluate(() => (location.hash = "#/"));
-          await page.getByRole("button", { name: /^Model: / }).click();
-          await look("picker");
-          await page.keyboard.press("Escape");
-          await change({ welcomed: false });
-          await page.getByRole("button", { name: "Continue" }).waitFor();
-          await look("welcome");
-          await page.getByRole("button", { name: "Continue" }).click();
-          await page.getByRole("heading", { name: "Choose a look" }).waitFor();
-          await look("welcome-look");
-          await page.getByRole("button", { name: "Continue" }).click();
-          await page.getByRole("button", { name: "Start" }).waitFor();
-          await look("welcome-ready");
-          const { model } = await page.evaluate(
-            async () => (await (await fetch("/api/state")).json()).settings,
-          );
-          await change({ model: null });
-          await page.getByRole("button", { name: "Download" }).waitFor();
-          await look("welcome-model");
-          await change({ welcomed: true, model });
-        }
-        assert.deepEqual(w.problems, []);
-      });
-  });
+  await page.locator(".top .title").click();
+  await look("menu");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  await look("search");
+  await page.keyboard.press("Escape");
+  await page.locator("[role=dialog]").waitFor({ state: "detached" });
+  await page.evaluate(() => (location.hash = "#/settings"));
+  await look("settings");
+  await page.evaluate(() => (location.hash = "#/settings/models"));
+  await page.getByRole("button", { name: "Add a model" }).click();
+  await page.getByRole("button", { name: /^Anthropic/ }).click();
+  await page.getByLabel("Key").fill("wrong");
+  await page.getByRole("button", { name: "Connect" }).click();
+  await page.getByRole("alert").waitFor();
+  await look("add-wrong");
+  if (mode === "light") {
+    await page.getByLabel("Key").fill("good");
+    await page.getByRole("button", { name: "Connect" }).click();
+  } else await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await look("models");
+  await page.getByRole("button", { name: "Add a model" }).click();
+  await look("add");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.evaluate(() => (location.hash = "#/"));
+  await page.getByRole("button", { name: /^Model: / }).click();
+  await look("picker");
+  await page.keyboard.press("Escape");
+  await change(page, { welcomed: false });
+  await page.getByRole("button", { name: "Continue" }).waitFor();
+  await look("welcome");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("heading", { name: "Choose a look" }).waitFor();
+  await look("welcome-look");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Start" }).waitFor();
+  await look("welcome-ready");
+  const { model } = await page.evaluate(async () => (await (await fetch("/api/state")).json()).settings);
+  await change(page, { model: null });
+  await page.getByRole("button", { name: "Download" }).waitFor();
+  await look("welcome-model");
+  await change(page, { welcomed: true, model });
+});
 
 it("the check for readable text notices a pale one", async (t) => {
   const w = await world(t, { model: "echo" });

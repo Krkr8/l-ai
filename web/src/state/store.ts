@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { ask, Problem } from "./api";
-import type { Chat, Download, Event, Message, Opened, State } from "./types";
+import type { Chat, Download, Event, Message, Opened, Project, State } from "./types";
 
 type Talk = { messages: Message[]; since: number };
 
@@ -23,6 +23,8 @@ let known: Known = {
   connected: true,
   version: "",
   chats: [],
+  projects: [],
+  main: { text: "", base: "", path: "", problem: null, tokens: 0 },
   settings: {
     style: "graphite",
     mode: "system",
@@ -33,6 +35,7 @@ let known: Known = {
     rest_after: 15,
     models_folder: null,
     cloud_known: false,
+    main_to_clouds: false,
     keys_in_file: false,
   },
   sources: [],
@@ -59,7 +62,7 @@ function set(changes: Partial<Known>) {
   for (const listener of listeners) listener();
 }
 
-const subscribe = (listener: () => void) => {
+export const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
@@ -123,6 +126,12 @@ function take(number: number, event: Event) {
       return set({ sources: event.sources });
     case "local":
       return set({ local: event.local });
+    case "main":
+      return set({ main: event.main });
+    case "project":
+      return set({ projects: withProject(known.projects, event.project) });
+    case "project_gone":
+      return set({ projects: known.projects.filter((one) => one.id !== event.project) });
     case "download":
       return set({ downloads: withDownload(known.downloads, event.download) });
     case "chat":
@@ -138,6 +147,11 @@ function take(number: number, event: Event) {
   if (!talk || number <= talk.since) return;
   const messages = apply(talk.messages, event);
   if (messages !== talk.messages) set({ talks: { ...known.talks, [event.chat]: { ...talk, messages } } });
+}
+
+function withProject(all: Project[], one: Project): Project[] {
+  const others = all.filter((other) => other.id !== one.id);
+  return [...others, one].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function withDownload(all: Download[], one: Download): Download[] {

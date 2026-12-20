@@ -1,15 +1,18 @@
-import { ChevronLeft, ChevronRight, CircleAlert, Pencil, RotateCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, NotebookPen, Pencil, RotateCw } from "lucide-react";
 import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Markdown } from "../markdown/Markdown";
+import { Suggestion } from "../notes/Suggestion";
 import { CopyButton } from "../pieces/Copy";
 import { Grow } from "../pieces/Grow";
 import * as actions from "../state/actions";
-import { attempt } from "../state/page";
+import { attempt, noting } from "../state/page";
 import { go } from "../state/route";
 import { useKnown } from "../state/store";
-import type { Message, Part } from "../state/types";
+import type { FileBrief, Message, Part } from "../state/types";
 import { problem, t, type Word } from "../words";
 import { useArrival } from "./arrival";
+import { Sent } from "./Files";
+import { opened } from "./found";
 import { Steps } from "./Steps";
 
 const textOf = (parts: Part[]) =>
@@ -35,19 +38,27 @@ const MANY = 12; // lines
 function Said({ message, free }: { message: Message; free: boolean }) {
   const [editing, setEditing] = useState(false);
   const [whole, setWhole] = useState(false);
+  const found = opened.use() === message.id;
+  useEffect(() => {
+    if (found) setWhole(true);
+  }, [found]);
+  const files = message.parts.flatMap((part) => (part.kind === "file" ? [part.data as FileBrief] : []));
   const text = textOf(message.parts);
   const lines = text.split("\n");
   const long = text.length > LONG || lines.length > MANY;
   if (editing) return <Editor message={message} text={text} close={() => setEditing(false)} />;
   return (
     <article className="said" data-message={message.id} aria-label={t("message.you")}>
-      <div className="bubble" data-folded={(long && !whole) || undefined}>
-        {lines.map((line, index) => (
-          <p key={index} dir="auto">
-            {line || "\u200b"}
-          </p>
-        ))}
-      </div>
+      {files.length > 0 && <Sent files={files} />}
+      {text && (
+        <div className="bubble" data-folded={(long && !whole) || undefined}>
+          {lines.map((line, index) => (
+            <p key={index} dir="auto">
+              {line || "\u200b"}
+            </p>
+          ))}
+        </div>
+      )}
       {long && (
         <button type="button" className="quiet" onClick={() => setWhole(!whole)} aria-expanded={whole}>
           {t(whole ? "message.less" : "message.more")}
@@ -56,8 +67,9 @@ function Said({ message, free }: { message: Message; free: boolean }) {
       <div className="actions">
         <Versions message={message} free={free} />
         <div className="extra">
-          <CopyButton text={text} label={t("message.copy")} />
-          {free && (
+          {text && <CopyButton text={text} label={t("message.copy")} />}
+          {text && <Keep text={text} />}
+          {free && text && (
             <IconButton label={t("message.edit")} onClick={() => setEditing(true)}>
               <Pencil size={16} />
             </IconButton>
@@ -121,10 +133,15 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
           const first = group[0] as Part;
           if (first.kind === "text")
             return <Markdown key={first.id} text={first.text} arriving={arriving && last} />;
+          if (first.kind === "suggestion")
+            return <Suggestion key={first.id} message={message.id} part={first} />;
           if (first.kind === "note")
             return (
               <p key={first.id} className="aside">
-                {t(`note.${first.data?.what}` as Word)}
+                {t(`note.${first.data?.what}` as Word, {
+                  name: first.data?.name ?? "",
+                  percent: first.data?.percent ?? "",
+                })}
               </p>
             );
           return <Steps key={first.id} parts={group} busy={arriving && last} />;
@@ -135,6 +152,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
         <Versions message={message} free={free} />
         <div className="extra">
           {text && <CopyButton text={text} label={t("message.copy")} />}
+          {text && <Keep text={text} />}
           {free && message.state !== "failed" && <Retry message={message} />}
         </div>
       </div>
@@ -250,6 +268,35 @@ function Way({ message }: { message: Message }) {
 }
 
 // --- for both
+
+/** Puts this message, or what is selected in it, into the main file. */
+function Keep({ text }: { text: string }) {
+  const chosen = useRef("");
+  const look = (button: HTMLElement) => {
+    const selection = getSelection();
+    const article = button.closest("article");
+    chosen.current =
+      selection && article?.contains(selection.anchorNode) && article.contains(selection.focusNode)
+        ? selection.toString().trim()
+        : "";
+  };
+  return (
+    <button
+      type="button"
+      className="icon"
+      aria-label={t("note.add")}
+      title={t("note.add")}
+      // Some browsers have forgotten the selection by the time of the click.
+      onPointerDown={(event) => look(event.currentTarget)}
+      onClick={(event) => {
+        if (event.detail === 0) look(event.currentTarget);
+        noting.set(chosen.current || text);
+      }}
+    >
+      <NotebookPen size={16} />
+    </button>
+  );
+}
 
 const Retry = ({ message }: { message: Message }) => (
   <IconButton label={t("message.retry")} onClick={() => attempt(actions.retry(message.id))}>

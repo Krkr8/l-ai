@@ -1,11 +1,17 @@
 /** Where the page is. It stays in the address, so that "back" and reloading work. */
 import { shared } from "./little";
 
-export type Route = { at: "chat"; chat: string | null } | { at: "settings"; part?: string };
+export type Route =
+  | { at: "chat"; chat: string | null }
+  | { at: "project"; project: string }
+  | { at: "main" }
+  | { at: "settings"; part?: string };
 
 function read(): Route {
   const [, first, second] = location.hash.split("/");
   if (first === "settings") return second ? { at: "settings", part: second } : { at: "settings" };
+  if (first === "main") return { at: "main" };
+  if (first === "project" && second) return { at: "project", project: second };
   if (first === "chat" && second) return { at: "chat", chat: second };
   return { at: "chat", chat: null };
 }
@@ -15,6 +21,8 @@ addEventListener("hashchange", () => route.set(read()));
 
 function address(to: Route) {
   if (to.at === "settings") return to.part ? `#/settings/${to.part}` : "#/settings";
+  if (to.at === "main") return "#/main";
+  if (to.at === "project") return `#/project/${to.project}`;
   return to.chat ? `#/chat/${to.chat}` : "#/";
 }
 

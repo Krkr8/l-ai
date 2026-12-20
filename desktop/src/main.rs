@@ -91,6 +91,7 @@ fn show(app: &AppHandle, home: &Home, target: WebviewUrl) {
         .min_inner_size(360.0, 480.0)
         .center()
         .visible(false)
+        .disable_drag_drop_handler() // files are dropped on the page itself
         .on_navigation(move |url| is_ours(url, home.lock().unwrap().as_ref()))
         .on_new_window(|url, _| {
             if matches!(url.scheme(), "http" | "https" | "mailto") {

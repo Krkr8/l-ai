@@ -1,17 +1,22 @@
-import { ChevronDown, Menu, SquarePen } from "lucide-react";
+import { ChevronDown, Folder } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Add } from "./models/Add";
+import { AddToMain } from "./notes/AddToMain";
+import { MainPage } from "./notes/MainPage";
 import { Palette } from "./palette/Palette";
 import { Mark } from "./pieces/Mark";
+import { Founding } from "./projects/Founding";
+import { ProjectPage } from "./projects/ProjectPage";
 import { SettingsPage } from "./settings/SettingsPage";
-import { ChatMenu, goTo, Name, Sidebar, titleOf } from "./side/Sidebar";
+import { ChatMenu, ChatName, goTo, Sidebar, titleOf } from "./side/Sidebar";
 import * as actions from "./state/actions";
 import { drawer, finding, notice, renaming } from "./state/page";
-import { route } from "./state/route";
+import { go, route } from "./state/route";
 import { get, useKnown } from "./state/store";
+import { Top } from "./Top";
 import { Box } from "./talk/Box";
 import { Conversation, type Handle } from "./talk/Conversation";
-import { Announce, IconButton } from "./talk/Message";
+import { Announce } from "./talk/Message";
 import { Welcome } from "./welcome/Welcome";
 import { t } from "./words";
 
@@ -26,6 +31,7 @@ export function App() {
     dataset.mode = settings.mode;
   }, [settings, loaded]);
   useKeys();
+  useNoStrayFiles();
   if (!settings.welcomed)
     return (
       <>
@@ -45,18 +51,44 @@ export function App() {
           <Top />
           <SettingsPage part={here.part} />
         </main>
+      ) : here.at === "main" ? (
+        <MainPage />
+      ) : here.at === "project" ? (
+        <ProjectPage id={here.project} />
       ) : (
         <Talk chat={here.chat} />
       )}
       <Palette />
       <Add />
+      <AddToMain />
+      <Founding />
       <Notice />
     </div>
   );
 }
 
 function skip() {
-  document.querySelector<HTMLElement>(".box textarea, .settings input")?.focus();
+  document.querySelector<HTMLElement>(".box textarea, .paper textarea, .settings input")?.focus();
+}
+
+/** A file that is dropped where nobody wants it must not open in the place of the app. */
+function useNoStrayFiles() {
+  useEffect(() => {
+    const held = (event: DragEvent) => {
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "none";
+    };
+    const dropped = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    document.addEventListener("dragover", held);
+    document.addEventListener("drop", dropped);
+    return () => {
+      document.removeEventListener("dragover", held);
+      document.removeEventListener("drop", dropped);
+    };
+  }, []);
 }
 
 function useKeys() {
@@ -84,23 +116,30 @@ function useKeys() {
   }, []);
 }
 
-function Top({ chat }: { chat?: string | null }) {
+/** What is open, and the project it belongs to. */
+function ChatTop({ chat }: { chat: string | null }) {
   const found = useKnown((known) => known.chats.find((one) => one.id === chat));
+  const project = useKnown((known) => known.projects.find((one) => one.id === found?.project));
   const [menu, setMenu] = useState(false);
   const name = renaming.use();
   return (
-    <header className="top">
-      <button
-        type="button"
-        className="icon narrow"
-        onClick={() => drawer.set(true)}
-        aria-label={t("side.open")}
-      >
-        <Menu size={20} />
-      </button>
+    <Top>
+      {found && project && (
+        <button
+          type="button"
+          className="title within"
+          onClick={() => go({ at: "project", project: project.id })}
+          title={project.name}
+        >
+          <Folder size={16} />
+          <span className="one" dir="auto">
+            {project.name}
+          </span>
+        </button>
+      )}
       {found &&
         (name === `top ${found.id}` ? (
-          <Name chat={found} at="top" />
+          <ChatName chat={found} at="top" />
         ) : (
           <ChatMenu chat={found} at="top" open={menu} setOpen={setMenu}>
             <button type="button" className="title">
@@ -111,13 +150,7 @@ function Top({ chat }: { chat?: string | null }) {
             </button>
           </ChatMenu>
         ))}
-      <span className="space" />
-      <div className="narrow">
-        <IconButton label={t("side.new")} onClick={() => goTo(null)}>
-          <SquarePen size={19} />
-        </IconButton>
-      </div>
-    </header>
+    </Top>
   );
 }
 
@@ -128,7 +161,7 @@ function Talk({ chat }: { chat: string | null }) {
   const bottom = useTravel(chat === null);
   return (
     <main className="talk" data-start={chat === null || undefined} id="talk">
-      <Top chat={chat} />
+      <ChatTop chat={chat} />
       {chat ? (
         <div className="stage">
           <Conversation key={chat} chat={chat} handle={handle} />

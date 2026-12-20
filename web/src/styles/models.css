@@ -526,7 +526,6 @@
 .fetching .name span {
   color: var(--soft);
   font-size: 14px;
-  font-variant-numeric: tabular-nums;
 }
 .progress {
   height: 4px;
@@ -559,7 +558,6 @@
 .fetching-entry {
   position: relative;
   overflow: hidden;
-  font-variant-numeric: tabular-nums;
 }
 .fetching-entry .thin {
   position: absolute;

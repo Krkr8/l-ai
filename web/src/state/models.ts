@@ -23,11 +23,15 @@ export function useChoices(): Choice[] {
   return useMemo(() => choicesOf(sources), [sources]);
 }
 
-/** The model a chat uses, or the one for new chats. [id] can be set without a choice: then it was removed. */
-export function useChosen(chat: string | null): { id: string | null; choice: Choice | undefined } {
+/** The model a chat uses, or the one for new chats, also for those of a project. [id] can be set without a choice: then it was removed. */
+export function useChosen(
+  chat: string | null,
+  project: string | null = null,
+): { id: string | null; choice: Choice | undefined } {
   const choices = useChoices();
   const standard = useKnown((known) => known.settings.model);
   const own = useKnown((known) => known.chats.find((one) => one.id === chat)?.model ?? null);
-  const id = own ?? standard;
+  const common = useKnown((known) => known.projects.find((one) => one.id === project)?.model ?? null);
+  const id = own ?? common ?? standard;
   return { id, choice: choices.find((one) => one.id === id) };
 }

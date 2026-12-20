@@ -55,7 +55,12 @@ def wanted(query: str) -> list[str]:
 def pattern(words: tuple[str, ...]) -> re.Pattern[str]:
     """Finds the words in a text as it was written."""
     longest_first = sorted(words, key=len, reverse=True)
-    return re.compile("|".join("".join(map(_any_of, word)) for word in longest_first))
+    return re.compile("|".join(_article(word) + "".join(map(_any_of, word)) for word in longest_first))
+
+
+def _article(word: str) -> str:
+    """In Arabic it is part of the word, so it is marked along with it."""
+    return f"(?:(?<!\\w){_any_of('ا')}{_any_of('ل')})?" if "\u0621" <= word[0] <= "\u064a" else ""
 
 
 def _any_of(letter: str) -> str:
