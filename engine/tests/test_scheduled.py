@@ -274,6 +274,35 @@ def test_made_up_words_go(text: str) -> None:
     assert wording.check(text, material())
 
 
+def test_the_draft_is_true() -> None:
+    assert wording.draft(material()) == "One thing is due today: [2] at 15:00. [1] is overdue. Tomorrow: [3]."
+    week = [facts.Entry(str(n), "x", TODAY + timedelta(day)) for n, day in enumerate((1, 3, 3, 5))]
+    coming = material(groups=facts.groups(week, TODAY, 7), ahead=7)
+    assert wording.draft(coming) == (
+        "Nothing is due today. 4 things come after that. Tomorrow: [1]. "
+        "The fullest day is Saturday, 21 March, with [2] and [3]."
+    )
+    many = material(groups=facts.groups([facts.Entry(str(n), "x", TODAY) for n in range(5)], TODAY, 1))
+    assert wording.draft(many) == "5 things are due today: first [1] and [2]. Nothing comes tomorrow."
+    for about in (material(), coming, many):
+        assert wording.check(wording.draft(about), about) == ""
+
+
+def test_what_is_due_today_is_not_overdue() -> None:
+    assert "isn't overdue" in wording.check("Good morning. [2] is still open from before.", material())
+    assert wording.check("[2] is today. [1] is still open from before.", material()) == ""
+    assert "more than once" in wording.check("First [2]. Then [1] and [2].", material())
+
+
+def test_a_title_is_not_told_in_other_words() -> None:
+    one = facts.groups([facts.Entry("Repair the garden fence", "x", TODAY), facts.Entry("Choir", "x", TODAY)], TODAY, 0)
+    about = material(groups=one)
+    for text in ("The fence repair comes first, [1].", "Today is choir.", "A day for repairing the garden."):
+        assert "own words" in wording.check(text, about)
+    for text in ("[1] comes first, then [2].", "Two things, and the first is [1]."):
+        assert wording.check(text, about) == ""
+
+
 def test_titles_are_put_in_exactly() -> None:
     assert wording.filled("First [3].", material().numbered) == "First **Milk\\_and \\*more\\***."
 
@@ -358,10 +387,13 @@ def test_made_up_words_never_arrive(live: Live) -> None:
         here.models.orders = "Your dentist is at 10:00.\n---\nStart with [1]."
         await add(here, morning(found))
         assert part(await today(here), "text")["text"] == "Start with **Water the tomatoes**."
-        here.models.orders = "Your dentist is at 10:00."
+        here.models.orders = "Start with [1]. Your dentist is at 10:00. And then rest."
+        await add(here, morning(found, time="07:50"))
+        assert part(await today(here), "text")["text"] == "Start with **Water the tomatoes**."
+        here.models.orders = "Good morning. Your dentist is at 10:00."
         await add(here, morning(found, time="07:45"))
         page = await today(here)
-        assert len(page.messages) == 2
+        assert len(page.messages) == 3
         assert part(page, "text") is None
         assert part(page, "facts")["data"]["why"] == "untrue" and part(page, "facts")["data"]["groups"]
 

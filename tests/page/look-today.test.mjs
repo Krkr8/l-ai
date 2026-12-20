@@ -25,7 +25,7 @@ everyLook("today", plan, async (w, { mode, look }) => {
   }
   await page.getByRole("heading", { name: "Morning" }).waitFor();
   await page.locator(".facts li").first().waitFor();
-  await look(mode === "light" ? "today" : "today-dark");
+  await look("today");
   if (mode === "light") {
     await change(page, { paused: true });
     await page.waitForTimeout(100);

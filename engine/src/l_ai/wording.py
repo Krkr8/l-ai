@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from . import dates
 from .context import shorten
 from .dealing import RESULTS, wrapped
-from .facts import Group
+from .facts import Entry, Group
 from .models import Ended, Model, ModelProblem, Request, Text, Turn
 from .words import plain
 
@@ -22,12 +22,13 @@ SYSTEM = (
     "what they want to hear. Be warm, calm and plain."
 )
 LISTED = (
-    "The app puts the list of entries right below your words, with all titles and dates. So don't repeat the list and "
-    "don't write one. Write one to three short sentences: what the day looks like, and what matters most.\n"
-    "- To name an entry, write only its number in brackets, such as [2]. The app puts in the title. Never write a "
-    "title yourself.\n"
-    "- Never mention a task, a date, a time or a number that doesn't stand below. Don't give advice about how to do "
-    "something, and don't guess why it matters."
+    "This is what the list says: {draft}\n"
+    "Say that in one to four short sentences of your own, the way the person wants to hear it, and in their language. "
+    "The app puts the whole list with all dates right below your words, so don't write a list.\n"
+    "- A number in brackets stands for an entry. The app puts its title in that place. Write only the brackets, each "
+    "one once, and never say in your own words what an entry is about.\n"
+    "- Never mention a task, a date, a time or a number that doesn't stand here. Don't give advice about how to do "
+    "something, don't guess why it matters, and don't say what kind of day it is."
 )
 NOTHING = (
     "There is nothing on the list. Say that in one short sentence, in a friendly way. Don't invent anything to do, and "
@@ -94,11 +95,70 @@ def ask(material: Material, name: str, limit: int) -> Request:
     for where, text in material.texts:
         parts.append(wrapped(where, "lookup", shorten(text, limit * 4 // 10 // len(material.texts))))
     parts.append(f"What the person wants in this message: {material.wish}")
-    parts.append(LISTED if lines else READ if material.texts else NOTHING if material.asked else FREE)
+    parts.append(
+        LISTED.format(draft=draft(material))
+        if lines
+        else READ
+        if material.texts
+        else NOTHING
+        if material.asked
+        else FREE
+    )
     system = SYSTEM.format(name=name)
     if lines or material.texts:
         system += f"\n\n{RESULTS}"
     return Request(system, (Turn("person", "\n\n".join(parts)),), (), min(600, limit // 4), False, careful=True)
+
+
+def draft(material: Material) -> str:
+    """What code can say about the list, in plain words. Small models get the facts right when they only retell them."""
+    today, said, number = material.now.date(), [], 0
+    found = {}
+    for group in material.groups:
+        found[group.what] = list(enumerate(group.entries, number + 1))
+        number += len(group.entries)
+    if entries := found.get("today"):
+        said.append(f"{_many(len(entries), 'is', 'are')} due today: {_some(entries)}.")
+    elif "done" not in found or len(found) > 1:
+        said.append("Nothing is due today.")
+    if entries := found.get("overdue"):
+        one = f"[{entries[0][0]}] is overdue." if len(entries) == 1 else ""
+        said.append(one or f"{_many(len(entries), 'is', 'are')} overdue: {_some(entries)}.")
+    if entries := found.get("next"):
+        days: dict[date, list[tuple[int, Entry]]] = {}
+        for numbered in entries:
+            if day := numbered[1].day:
+                days.setdefault(day, []).append(numbered)
+        for day, those in days.items() if len(days) < 3 else ():
+            said.append(f"{_when(day, today).capitalize()}: {_some(those)}.")
+        if len(days) > 2:
+            most = max(len(those) for those in days.values())
+            fullest = [day for day, those in days.items() if len(those) == most]
+            first, those = next(iter(days.items()))
+            said.append(f"{_many(len(entries), 'comes', 'come')} after that. {_when(first, today).capitalize()}: {_some(those)}.")  # fmt: skip  # noqa: E501
+            if len(fullest) == 1 and fullest[0] != first:
+                said.append(f"The fullest day is {_when(fullest[0], today)}, with {_some(days[fullest[0]])}.")
+            elif len(fullest) == 1:
+                said.append("That is the fullest day.")
+    elif material.ahead:
+        said.append("Nothing comes tomorrow." if material.ahead == 1 else "Nothing comes in the next seven days.")
+    if entries := found.get("undated"):
+        said.append(f"{_many(len(entries), 'has', 'have')} no date: {_some(entries)}.")
+    if entries := found.get("done"):
+        said.append(f"{_many(len(entries), 'is', 'are')} done: {_some(entries)}.")
+    return " ".join(said)
+
+
+def _many(count: int, one: str, more: str) -> str:
+    return f"One thing {one}" if count == 1 else f"{count} things {more}"
+
+
+def _some(entries: list[tuple[int, Entry]]) -> str:
+    """Three at most, the rest stands in the list."""
+    named = [f"[{number}]" + (f" at {one.time}" if one.time else "") for number, one in entries[:3]]
+    if len(entries) > 3:
+        return f"first {named[0]} and {named[1]}"
+    return " and ".join([", ".join(named[:-1]), named[-1]] if len(named) > 1 else named)
 
 
 def _when(day: date | None, today: date) -> str:
@@ -110,6 +170,7 @@ def _when(day: date | None, today: date) -> str:
 async def write(model: Model, material: Material, name: str) -> str:
     """The words, or nothing when the model can't do it without making something up."""
     request = ask(material, name, model.limit)
+    text = ""
     for _ in range(2):
         text = await _answer(model, request)
         wrong = check(text, material)
@@ -119,7 +180,17 @@ async def write(model: Model, material: Material, name: str) -> str:
             request.system, (*request.turns, Turn("assistant", text), Turn("person", AGAIN.format(why=wrong))), (),
             request.most, False, careful=True,
         )  # fmt: skip
-    return ""
+    return filled(_good_start(text, material), material.numbered)
+
+
+def _good_start(text: str, material: Material) -> str:
+    """The sentences before the first one that can't stay. They make sense without the rest."""
+    good = ""
+    for end in re.finditer(r"[.!?؟](?=\s|$)", text):
+        if check(text[: end.end()], material):
+            break
+        good = text[: end.end()]
+    return good if MARK.search(good) or not material.groups else ""
 
 
 async def _answer(model: Model, request: Request) -> str:
@@ -152,6 +223,8 @@ def check(text: str, material: Material) -> str:
     used = [int(match[1]) for match in MARK.finditer(text)]
     if any(not 1 <= number <= len(titles) for number in used):
         return "it uses a number in brackets that isn't on the list"
+    if twice := next((one for one in used if used.count(one) > 1), 0):
+        return f"it names [{twice}] more than once"
     if len(text) > MOST * (1 if material.groups or not material.texts else 2):
         return "it is too long"
     if re.search(r"https?:|www\.|\]\(", text):
@@ -161,9 +234,13 @@ def check(text: str, material: Material) -> str:
     bare = MARK.sub(" ◆ ", text)
     source = "\n".join([material.wish, material.main, *titles, *(said for _, said in material.texts)])
     source += "\n" + "\n".join(f"{one.time} {one.details}" for group in material.groups for one in group.entries)
-    return _wrong_days(text, bare, source, material, today) or _wrong_numbers(bare, source, material) or (
-        _wrong_names(bare, source)
-    )  # fmt: skip
+    return (
+        _wrong_days(text, bare, source, material, today)
+        or _wrong_numbers(bare, source, material)
+        or _wrong_names(bare, source)
+        or _told_again(bare, material)
+        or _wrongly_late(text, material)
+    )
 
 
 def _wrong_days(text: str, bare: str, source: str, material: Material, today: date) -> str:
@@ -230,6 +307,38 @@ def _wrong_names(bare: str, source: str) -> str:
         if "◆" not in name and plain(name).strip(" .,:;!?") not in known:
             return f'"{name}" stands nowhere in the results'
     return ""
+
+
+LATE = re.compile(
+    r"\b(?:overdue|from before|past due|(?:was|were) due|should have been|left over|uberfallig|liegen geblieben|"
+    r"liegengeblieben|verpasst)\b|متاخر|تاخر|فات موعد"
+)
+
+
+def _wrongly_late(text: str, material: Material) -> str:
+    """Says that something is overdue that isn't."""
+    late = [group.what == "overdue" for group in material.groups for _ in group.entries]
+    for sentence in re.split(r"(?<=[.!?؟;])\s+|\n+", text):
+        named = [int(match[1]) for match in MARK.finditer(sentence)]
+        if named and LATE.search(plain(sentence)) and not any(late[number - 1] for number in named):
+            return f"[{named[0]}] isn't overdue"
+    return ""
+
+
+def _told_again(bare: str, material: Material) -> str:
+    """A title in other words. They can be wrong, and beside the title they are said twice."""
+    said = {word[:5] for word in _telling(bare)} - {word[:5] for word in _telling(material.wish)}
+    for number, title in enumerate(material.numbered, 1):
+        words = {word[:5] for word in _telling(title)}
+        if words and len(words & said) >= min(2, len(words)):
+            return f"it says in its own words what [{number}] is about, but only [{number}] may stand there"
+    return ""
+
+
+def _telling(text: str) -> set[str]:
+    """The words that say what something is about."""
+    usual = {plain(day) for day in (*dates.WEEKDAYS, "today", "tomorrow", "heute", "morgen", "اليوم")}
+    return {word for word in re.findall(r"\w{4,}", plain(text)) if word not in usual and word not in COUNTS}
 
 
 def as_text(groups: list[Group], texts: list[tuple[str, str]]) -> str:
