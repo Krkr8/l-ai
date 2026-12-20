@@ -221,16 +221,29 @@
   font-size: 14px;
 }
 .quick-by-hand {
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.quick-by-hand .command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-block: 8px;
+  padding-inline: 16px 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.quick-by-hand code {
+  font: 13px / 1.5 var(--mono);
+  overflow-wrap: anywhere;
 }
 .quick-by-hand .button {
   flex: none;
-}
-.quick-by-hand code {
-  display: block;
-  margin-block-start: 8px;
-  font: 13px var(--mono);
-  overflow-wrap: anywhere;
+  margin-inline-start: auto;
 }
 .newer {
   margin-block: 14px 20px;
@@ -258,5 +271,5 @@ a.button {
 }
 
 #desktop .buttons {
-  margin-block-start: 12px;
+  margin-block-start: 20px;
 }

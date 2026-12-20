@@ -57,9 +57,11 @@ const ByHand = ({ command }: { command: string }) => (
     <div>
       {t("desktop.quick")}
       <small>{t("desktop.quick_by_hand")}</small>
-      <code dir="ltr">{command}</code>
     </div>
-    <CopyText text={command}>{t("desktop.copy_command")}</CopyText>
+    <div className="command">
+      <code dir="ltr">{command}</code>
+      <CopyText text={command}>{t("desktop.copy_command")}</CopyText>
+    </div>
   </div>
 );
 
