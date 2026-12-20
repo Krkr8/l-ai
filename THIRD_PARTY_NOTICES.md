@@ -15,10 +15,10 @@ L-Ai is MIT-licensed and contains or uses the work of others. Each keeps its own
 | [idna](https://github.com/kjd/idna)                                                                                                         | Part of AnyIO                   | BSD-3-Clause                                             |
 | [HTTPX2](https://github.com/pydantic/httpx2) and HTTPCore2                                                                                  | Talking to models               | BSD-3-Clause                                             |
 | [truststore](https://github.com/sethmlarson/truststore)                                                                                     | The system's own certificates   | MIT                                                      |
-| [SecretStorage](https://github.com/mitya57/secretstorage) | The keyring on Linux | BSD-3-Clause |
-| [Jeepney](https://gitlab.com/takluyver/jeepney) | Part of SecretStorage | MIT |
-| [cryptography](https://github.com/pyca/cryptography) | Encrypting keys on Linux | Apache-2.0 or BSD-3-Clause |
-| [cffi](https://github.com/python-cffi/cffi) and [pycparser](https://github.com/eliben/pycparser) | Part of cryptography | MIT; BSD-3-Clause |
+| [SecretStorage](https://github.com/mitya57/secretstorage)                                                                                   | The keyring on Linux            | BSD-3-Clause                                             |
+| [Jeepney](https://gitlab.com/takluyver/jeepney)                                                                                             | Part of SecretStorage           | MIT                                                      |
+| [cryptography](https://github.com/pyca/cryptography)                                                                                        | Encrypting keys on Linux        | Apache-2.0 or BSD-3-Clause                               |
+| [cffi](https://github.com/python-cffi/cffi) and [pycparser](https://github.com/eliben/pycparser)                                            | Part of cryptography            | MIT; BSD-3-Clause                                        |
 | [React](https://github.com/facebook/react)                                                                                                  | The page                        | MIT                                                      |
 | [Radix Primitives](https://github.com/radix-ui/primitives)                                                                                  | Menus and dialogs               | MIT                                                      |
 | [Lucide](https://github.com/lucide-icons/lucide)                                                                                            | Icons                           | ISC                                                      |
@@ -36,10 +36,10 @@ L-Ai is MIT-licensed and contains or uses the work of others. Each keeps its own
 
 These are not part of the app. L-Ai downloads them from their makers, and checks that they are the expected files.
 
-| Project | Used for | Licence |
-| --- | --- | --- |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Runs model files on this computer | MIT; its CUDA download contains libraries under NVIDIA's own terms |
-| [Qwen3.5](https://huggingface.co/Qwen) by Alibaba Cloud, as [GGUF files by Unsloth](https://huggingface.co/unsloth) | The suggested models | Apache-2.0 |
+| Project                                                                                                             | Used for                          | Licence                                                            |
+| ------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------ |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp)                                                                  | Runs model files on this computer | MIT; its CUDA download contains libraries under NVIDIA's own terms |
+| [Qwen3.5](https://huggingface.co/Qwen) by Alibaba Cloud, as [GGUF files by Unsloth](https://huggingface.co/unsloth) | The suggested models              | Apache-2.0                                                         |
 
 ## Only for building and testing
 
