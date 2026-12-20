@@ -11,12 +11,18 @@ import pytest
 
 from conftest import Check, Page, World
 from files import gguf
-from l_ai import catalog
+from l_ai import catalog, computer
 from l_ai.local import PROGRAM
 
 Live = Callable[[Check], None]
 FAKE = Path(__file__).parents[2] / "tests/fakes/llama_server.py"
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the stand-in is a script")
+
+
+@pytest.fixture(autouse=True)
+def invented_computer(monkeypatch: pytest.MonkeyPatch) -> None:
+    here = computer.Computer(16 * computer.GB, 12 * computer.GB, ())
+    monkeypatch.setattr(computer, "look", lambda: here)
 
 
 async def chat_with(world: World, folder: Path, name: str = "Robin") -> Page:
