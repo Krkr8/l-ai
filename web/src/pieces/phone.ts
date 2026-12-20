@@ -40,7 +40,11 @@ export function tellColours() {
     const dark = matchMedia("(prefers-color-scheme: dark)").matches;
     localStorage.setItem(
       "look",
-      JSON.stringify({ dark, colours: { ...kept, "color-scheme": look.colorScheme } }),
+      JSON.stringify({
+        dark,
+        language: document.documentElement.lang,
+        colours: { ...kept, "color-scheme": look.colorScheme },
+      }),
     );
   } catch {
     // Without a place to keep them, that page has its usual colours.

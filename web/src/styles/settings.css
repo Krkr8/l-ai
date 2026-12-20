@@ -40,6 +40,9 @@
 .switch legend {
   width: 100%;
 }
+.switch + .switch {
+  margin-block-start: 24px;
+}
 .switch label {
   position: relative;
   cursor: pointer;
@@ -108,7 +111,7 @@
 
 .preview {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template: 100% / 1fr 1fr;
   height: 92px;
   border-radius: 12px;
   overflow: hidden;
@@ -119,6 +122,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 12px 10px;
+  overflow: hidden;
   background: var(--bg);
 }
 .preview i {

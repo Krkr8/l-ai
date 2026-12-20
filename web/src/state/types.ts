@@ -6,6 +6,8 @@ export type Part = {
 };
 
 /** What belongs to a part, by its kind: the state of a step, what a note is about, where a suggested line goes. */
+import type { Language } from "../words";
+
 export type PartData = {
   what?: string;
   state?: "busy" | "done" | "failed" | "open" | "added" | "declined" | ActionState;
@@ -216,6 +218,7 @@ export type Style = (typeof STYLES)[number];
 export type Mode = "system" | "light" | "dark";
 
 export type Settings = {
+  language: Language;
   style: Style;
   mode: Mode;
   name: string;

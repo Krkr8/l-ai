@@ -10,7 +10,9 @@ import { chromium, webkit } from "playwright";
 export const root = fileURLToPath(new URL("../..", import.meta.url));
 const windows = process.platform === "win32";
 export const python = join(root, "engine/.venv", windows ? "Scripts/python.exe" : "bin/python");
-export const shots = join(root, "test-results");
+/** `L_AI_LANGUAGE=ar` runs the tests of the page in Arabic. */
+const arabic = process.env.L_AI_LANGUAGE === "ar";
+export const shots = join(root, "test-results", ...(arabic ? ["ar"] : []));
 mkdirSync(shots, { recursive: true });
 
 const start = (parts, env = {}, stdin = "ignore") =>
@@ -160,6 +162,12 @@ async function connect(engine, address, name) {
  * env: more for the engine, connectors: { name: kind } } - those are added and all their tools are agreed to. An empty object only starts their server.
  */
 export async function world(test, plan = {}) {
+  if (arabic)
+    plan = {
+      ...plan,
+      settings: { language: "ar", ...plan.settings },
+      page: { locale: "ar-IQ", ...plan.page },
+    };
   const folder = mkdtempSync(join(tmpdir(), "l-ai-test-"));
   const data = join(folder, "data");
   const ending = [() => rmSync(folder, { recursive: true, force: true, maxRetries: 10 })];
@@ -199,9 +207,10 @@ export async function world(test, plan = {}) {
     return page;
   };
   const page = watch(await context.newPage());
+  if (arabic) (await import("./arabic.mjs")).speakArabic(page);
   await page.goto(plan.connectors ? await engine.ticket() : login);
   if (plan.fresh) await page.getByRole("heading", { level: 1 }).waitFor();
-  else await page.getByLabel("Message", { exact: true }).waitFor();
+  else await page.locator("textarea").first().waitFor();
   return {
     engine,
     browser,

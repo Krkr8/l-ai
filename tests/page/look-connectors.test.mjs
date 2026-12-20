@@ -57,7 +57,7 @@ everyLook("connectors", plan, async (w, { mode, look }) => {
     await w.orders("");
   }
   await to("#/settings/connectors");
-  await page.getByRole("button", { name: /Tasks.*8 tools/s }).waitFor();
+  await page.getByRole("button", { name: /Tasks[\s\S]*\b8\b/ }).waitFor();
   await look("list");
   await button("Add a connector").click();
   await page.getByText("Advanced").click();

@@ -96,3 +96,6 @@ button:focus-visible {
     animation: none;
   }
 }
+html[lang="ar"] h1 {
+  letter-spacing: 0;
+}

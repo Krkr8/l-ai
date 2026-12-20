@@ -25,7 +25,7 @@ import { Announce } from "./talk/Message";
 import { Scheduling } from "./today/Scheduling";
 import { TodayPage, TodayTop } from "./today/TodayPage";
 import { Welcome } from "./welcome/Welcome";
-import { t } from "./words";
+import { speak, t } from "./words";
 
 export function useLook() {
   const settings = useKnown((known) => known.settings);
@@ -42,6 +42,9 @@ export function useLook() {
     system.addEventListener("change", tell);
     return () => system.removeEventListener("change", tell);
   }, [settings.style, settings.mode, loaded]);
+  useEffect(() => {
+    if (loaded) void speak(settings.language);
+  }, [settings.language, loaded]);
 }
 
 /** After an update the app says so, once. */

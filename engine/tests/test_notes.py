@@ -5,14 +5,16 @@ import os
 import random
 import time
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from conftest import Check, Page, World
+from l_ai import languages
 from l_ai.hub import Hub
-from l_ai.mainfile import OUTLINE, Changed, MainFile, added, headings
+from l_ai.mainfile import Changed, MainFile, added, headings, outline
 from l_ai.material import choose
 from l_ai.projects import Projects
 from l_ai.search import Search
@@ -47,9 +49,13 @@ async def ask_with(world: World, page: Page, text: str, *files: str) -> dict[str
 # --- the main file
 
 
+in_english = partial(languages.text, "en")
+OUTLINE = outline(in_english)
+
+
 def main_file(folder: Path) -> tuple[MainFile, Store]:
     store = Store(folder)
-    return MainFile(store, Hub(), folder), store
+    return MainFile(store, Hub(), folder, in_english), store
 
 
 def test_the_outline_is_not_sent_until_something_is_in_it(live: Live) -> None:
@@ -452,7 +458,7 @@ def test_searching_ten_thousand_messages_is_quick(tmp_path: Path) -> None:
             )
             store.run("INSERT INTO parts (message, position, kind, text) VALUES (?, 0, 'text', ?)", f"m{number}", text)
             store.run("INSERT INTO said (message, plain) VALUES (?, ?)", f"m{number}", plain(text))
-    search = Search(store, Projects(store, Hub()), MainFile(store, Hub(), tmp_path))
+    search = Search(store, Projects(store, Hub()), MainFile(store, Hub(), tmp_path, in_english))
     for query, count in (
         ("swing", 1),
         ("ارجوحه", 1),

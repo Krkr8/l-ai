@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from . import languages
 from .hub import Hub
 from .store import Store
 
@@ -39,6 +40,7 @@ KEYS = re.compile(
     r"(?:[A-Z0-9]|Space|F[1-9]|F1[0-2]|Home|End|Insert|Period|Comma|Slash|Semicolon|Quote|Minus|Equal)"
 )
 CHOICES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
+    "language": ("system", _one_of("system", *languages.LANGUAGES)),
     "style": ("graphite", _one_of(*STYLES)),
     "mode": ("system", _one_of(*MODES)),
     "name": ("L-Ai", _name),
@@ -77,7 +79,16 @@ class Settings:
 
     def look(self) -> dict[str, str]:
         """What the page has to know before it shows anything."""
-        return {"data-style": self["style"], "data-mode": self["mode"]}
+        return {"data-style": self["style"], "data-mode": self["mode"], "data-language": self["language"]}
+
+    @property
+    def language(self) -> str:
+        chosen = self["language"]
+        return languages.of_the_system() if chosen == "system" else str(chosen)
+
+    def say(self, name: str, /, **values: str) -> str:
+        """One of the engine's own texts, in the language of the person."""
+        return languages.text(self.language, name, **values)
 
     def change(self, values: dict[str, Any]) -> None:
         for name, value in values.items():

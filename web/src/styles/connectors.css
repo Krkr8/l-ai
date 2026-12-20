@@ -86,7 +86,7 @@ p.careful {
 .values dd > .text {
   display: block;
   white-space: pre-wrap;
-  text-align: start;
+  text-align: var(--start);
 }
 /* A card that waits shows all of it: nobody should say yes to something below an edge. */
 .action:not([data-state="asking"]) .values dd > .text,
@@ -99,6 +99,9 @@ p.careful {
 .action:not([data-state="asking"]) .answer .values dd > .text,
 .answer .values dd > .text {
   max-height: none;
+}
+.answer .values dd > .text {
+  text-align: start;
 }
 .answer .values {
   font-size: inherit;
@@ -266,14 +269,15 @@ p.careful {
   color: var(--soft);
 }
 .tools .about {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
+  display: block;
+  max-width: 100%;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-radius: 4px;
   color: var(--soft);
   font-size: 13.5px;
-  text-align: start;
+  text-align: var(--start);
   overflow-wrap: anywhere;
 }
 .tools .about[data-whole] {

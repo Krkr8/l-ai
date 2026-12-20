@@ -24,15 +24,7 @@ from .window import Window
 
 log = logging.getLogger(__name__)
 FIRST_LOOK, EVERY = 60, 24 * 3600  # seconds
-WORDS = {
-    "open": "Open L-Ai",
-    "new": "New chat",
-    "pause": "Pause AI",
-    "quit": "Quit L-Ai",
-    "stays_title": "L-Ai keeps running",
-    "stays_tray": "You find it beside the clock. To end it, choose Quit there. Settings can change this.",
-    "stays": "Open L-Ai again to see its window. To end it, choose Quit in Settings. You can change this there.",
-}
+WORDS = ("open", "new", "pause", "quit", "stays_title", "stays_tray", "stays")
 REPORTED = {"tray": bool, "shortcut": str, "start": str, "program": str}
 BUSY = ("looking", "fetching", "installing")
 
@@ -83,7 +75,8 @@ class Desktop:
         if not self._tell:
             return
         chosen = {
-            "words": WORDS, "paused": self._paused, "keys": self.settings["shortcut"],
+            "words": {name: self.settings.say(f"tray.{name}") for name in WORDS},
+            "paused": self._paused, "keys": self.settings["shortcut"],
             "start": self.settings["start_with_system"], "keep": self.settings["keep_running"],
             "prepare": self._box_is_used(), "told": self.store.setting("told_that_it_stays", False),
             "place": self.store.setting("window"), "updated": self.updated,

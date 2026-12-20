@@ -1,8 +1,8 @@
-/** Every text of the page, in English. Other languages have the same names; the types make sure of it. */
+/**
+ * Every text of the page, in English. Other languages have the same names; the types make sure of it. Where only the
+ * count changes a text, English has an entry of its own for one.
+ */
 export const en = {
-  "language.name": "English",
-  "language.code": "en",
-
   "app.reconnecting": "Connecting to L-Ai again…",
   "app.away_there":
     "{name} can't be reached right now. It may be off or asleep, or Tailscale isn't connected.",
@@ -167,6 +167,7 @@ export const en = {
 
   "value.yes": "Yes",
   "value.no": "No",
+  "value.comma": ", ",
   "value.nothing": "Nothing",
   "value.empty": "An empty list",
   "value.none": "Nothing else is sent along.",
@@ -606,6 +607,7 @@ export const en = {
   "settings.title": "Settings",
   "settings.back": "Back to the chat",
   "settings.look": "Look",
+  "settings.language": "Language",
   "settings.mode": "Light or dark",
   "settings.system": "Like the system",
   "settings.light": "Light",

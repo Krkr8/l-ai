@@ -1,7 +1,5 @@
 /** The words for days and times of scheduled messages. */
-import { t } from "../words";
-
-const language = () => t("language.code");
+import { language, t } from "../words";
 
 /** Monday is 0, as the engine counts. 5 January 2026 was one. */
 const someDay = (weekday: number) => new Date(2026, 0, 5 + weekday);
@@ -20,8 +18,10 @@ export function week(): number[] {
 export function daysInWords(days: number[]): string {
   const all = [...days].sort().join("");
   if (all === "0123456") return t("schedule.every_day");
-  if (all === "01234") return t("schedule.weekdays", { from: weekday(0), to: weekday(4) });
   const names = week().filter((day) => days.includes(day));
+  const [first = 0, last = 0] = [names[0], names.at(-1)];
+  if (names.length === 5 && (last - first + 7) % 7 === 4)
+    return t("schedule.weekdays", { from: weekday(first), to: weekday(last) });
   return new Intl.ListFormat(language(), { type: "conjunction" }).format(
     names.map((day) => weekday(day, names.length > 2 ? "short" : "long")),
   );
@@ -37,13 +37,15 @@ export function clock(time: string): string {
 
 /** What somebody typed as a time. Some systems have no field for it, so it can be written in many ways. */
 export function readTime(text: string): string | undefined {
-  const found = /^\s*(\d{1,2})(?:\s*[:.\sh]?\s*(\d{2}))?\s*(am|pm)?\s*$/i.exec(text);
+  // Arabic keyboards have numbers of their own.
+  const typed = text.replace(/[٠-٩]/g, (one) => String("٠١٢٣٤٥٦٧٨٩".indexOf(one)));
+  const found = /^\s*(\d{1,2})(?:\s*[:.\sh]?\s*(\d{2}))?\s*(am|pm|ص|م|صباح[اً]+|مساء[ً]?)?\s*$/i.exec(typed);
   if (!found) return undefined;
   let hour = Number(found[1]);
   const minute = Number(found[2] ?? 0);
   const half = found[3]?.toLowerCase();
   if (half && (hour < 1 || hour > 12)) return undefined;
-  if (half) hour = (hour % 12) + (half === "pm" ? 12 : 0);
+  if (half) hour = (hour % 12) + (half === "pm" || half.startsWith("م") ? 12 : 0);
   if (hour > 23 || minute > 59) return undefined;
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }

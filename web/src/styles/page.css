@@ -421,3 +421,29 @@ kbd {
     transition-delay: 0s !important;
   }
 }
+
+/* A field takes the direction of what is written in it. While it is empty, its hint has the one of the page. */
+:root[dir="rtl"] [dir="auto"]:placeholder-shown {
+  direction: rtl;
+}
+/* A name or a value reads in its own direction, but stays on the side of the page where its label and its icon are. */
+:root {
+  --start: left;
+}
+:root[dir="rtl"] {
+  --start: right;
+}
+.one,
+.two small,
+.action > h3,
+.title-input,
+.values dd > span,
+.facts li > span,
+.facts h3,
+.scheduled h2 {
+  text-align: var(--start);
+}
+/* Arabic letters hold on to each other, so nothing may push them apart or together. */
+:root[lang="ar"] * {
+  letter-spacing: 0;
+}

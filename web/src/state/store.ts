@@ -41,6 +41,7 @@ let known: Known = {
   projects: [],
   main: { text: "", base: "", path: "", problem: null, tokens: 0 },
   settings: {
+    language: "system",
     style: "graphite",
     mode: "system",
     name: "L-Ai",

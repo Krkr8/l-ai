@@ -140,7 +140,7 @@ function Table({ token, live }: { token: Tokens.Table; live: boolean }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: wide tables have to be scrollable from the keyboard
     <div className="table" tabIndex={0}>
-      <table style={{ minWidth: `${Math.min(all, sizes.length * 11)}ch` }}>
+      <table dir="auto" style={{ minWidth: `${Math.min(all, sizes.length * 11)}ch` }}>
         <colgroup>
           {sizes.map((size, index) => (
             <col key={index} style={{ width: `${(100 * size) / all}%` }} />
@@ -202,7 +202,12 @@ function piece(token: Tokens.Generic, live: boolean): ReactNode {
     case "link":
       return <Link href={token.href}>{inner()}</Link>;
     case "image":
-      return <Link href={token.href}>{t("message.image", { name: token.text || token.href })}</Link>;
+      // The label is ours, so it has no say in the direction of the line.
+      return (
+        <Link href={token.href}>
+          <bdi>{t("message.image", { name: token.text || token.href })}</bdi>
+        </Link>
+      );
     case "checkbox":
       return <Tick checked={token.checked} />;
     case "html":

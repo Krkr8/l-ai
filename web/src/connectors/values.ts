@@ -1,5 +1,5 @@
 /** Puts what is sent to a connector into words that a person can check at a glance. */
-import { t } from "../words";
+import { language, t } from "../words";
 
 /** `due_date` and `dueDate` become "Due date". */
 export function pretty(name: string): string {
@@ -28,8 +28,6 @@ export function labels(names: string[]): string[] {
       : seen(names[at] as string),
   );
 }
-
-const language = () => t("language.code");
 
 /** A date with its weekday, so that a wrong one is noticed. Nothing when it isn't a date. */
 export function day(text: string): string | undefined {

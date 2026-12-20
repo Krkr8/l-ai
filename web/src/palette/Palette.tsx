@@ -285,7 +285,9 @@ function Find() {
                 </bdi>
                 {one.from && (
                   <small className="one">
-                    <bdi>{one.from[0]}</bdi>, {one.from[1]}
+                    <bdi>{one.from[0]}</bdi>
+                    {t("value.comma")}
+                    {one.from[1]}
                   </small>
                 )}
               </span>

@@ -16,6 +16,7 @@ from starlette.types import ASGIApp
 
 from . import __version__
 from .guard import Door, Guard, Keys
+from .settings import Settings
 from .window import Elsewhere, Window
 
 DEFAULT_PORT = 8750
@@ -48,7 +49,7 @@ def build(
     keys: Keys,
     port: int,
     page: Path,
-    look: Callable[[], dict[str, str]],
+    settings: Settings,
     routes: list[Route],
     begin: Callable[[], Awaitable[None]],
     door: Door = lambda *_: None,
@@ -62,12 +63,12 @@ def build(
     async def start(_: Request) -> Response:
         """The page, already in the chosen style, so that no other colour flashes up first."""
         html = (page / "index.html").read_text("utf-8")
-        chosen = "".join(f'{name}="{value}" ' for name, value in look().items())
+        chosen = "".join(f'{name}="{value}" ' for name, value in settings.look().items())
         return HTMLResponse(html.replace("<html ", f"<html {chosen}", 1), headers={"Cache-Control": "no-cache"})
 
     async def login(request: Request) -> Response:
         if not keys.redeem(request.query_params.get("ticket", "")):
-            return PlainTextResponse("This link was already used. Open L-Ai from its window or its tray icon.", 403)
+            return PlainTextResponse(settings.say("door.used"), 403)
         response = RedirectResponse("/", 303)
         response.set_cookie(f"l-ai-{port}", keys.secret, max_age=YEAR, path="/", httponly=True, samesite="strict")
         return response
@@ -85,7 +86,14 @@ def build(
             Mount("/", StaticFiles(directory=page, html=True)),
         ],
         middleware=[
-            Middleware(Guard, keys=keys, port=port, open_paths=("/login", "/callback", "/callback/"), door=door),
+            Middleware(
+                Guard,
+                keys=keys,
+                port=port,
+                open_paths=("/login", "/callback", "/callback/"),
+                say=settings.say,
+                door=door,
+            ),
             *([Middleware(Elsewhere, window=window)] if window else []),
         ],
     )

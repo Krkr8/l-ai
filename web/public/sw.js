@@ -1,6 +1,6 @@
 // Stands between the web app on a phone and the computer. All it does is show a page of its own when the computer
 // can't be reached. Nothing of the chats is kept here.
-const KEPT = "away-1";
+const KEPT = "away-2";
 const FILES = ["/away.html", "/away.css", "/away.js", "/icon.svg"];
 const PATIENCE = 8000;
 

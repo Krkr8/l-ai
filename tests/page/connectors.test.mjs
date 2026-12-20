@@ -42,7 +42,7 @@ describe("connectors", { concurrency: process.env.CI ? 2 : 7 }, () => {
     await button(sheet, "Use it like this").click();
     await page.getByText("Tasks is ready").waitFor();
     await sheet.waitFor({ state: "detached" });
-    await page.getByRole("button", { name: /Tasks.*8 tools/ }).click();
+    await page.getByRole("button", { name: /Tasks[\s\S]*\b8\b/ }).click();
     assert.equal(
       await page.getByRole("switch", { name: "Delete task" }).getAttribute("aria-checked"),
       "false",

@@ -8,7 +8,7 @@ import { attempt, say, scheduling } from "../state/page";
 import { go } from "../state/route";
 import { get, useKnown } from "../state/store";
 import type { Connector, Schedule, WhatToLookUp } from "../state/types";
-import { t } from "../words";
+import { language, t } from "../words";
 import { type Example, wishOf } from "./examples";
 import { Lookup } from "./Lookup";
 import { whereItFits } from "./ScheduleList";
@@ -141,7 +141,7 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
                   })
                 }
               />
-              <span aria-hidden="true">{weekday(day, "short")}</span>
+              <span aria-hidden="true">{weekday(day, language().startsWith("ar") ? "narrow" : "short")}</span>
             </label>
           ))}
         </fieldset>

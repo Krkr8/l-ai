@@ -12,10 +12,13 @@ import os
 import re
 import tempfile
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
+from . import languages
 from .context import tokens
 from .hub import Hub
 from .store import Store
@@ -25,17 +28,16 @@ log = logging.getLogger(__name__)
 
 By = Literal["start", "page", "outside", "suggestion", "message", "not_saved", "back"]
 
-HINT = "Write anything here that every chat should know. Your own words are fine, and nothing has to be filled in."
-OUTLINE = f"""# About me
 
-{HINT}
+def outline(say: Callable[[str], str]) -> str:
+    """How a new main file begins."""
+    heads = "\n\n".join(f"## {say(f'main.{name}')}" for name in ("who", "like", "doing"))
+    return f"# {say('main.title')}\n\n{say('main.hint')}\n\n{heads}\n"
 
-## Who I am
 
-## What I like
-
-## What I'm working on
-"""
+# Somebody can change the language later. An outline that nobody filled in stays one.
+HINTS = languages.TEXTS["main.hint"]
+OUTLINES = [outline(partial(languages.text, one)).strip() for one in languages.LANGUAGES]
 
 LARGEST = 2_000_000  # bytes
 KEEP = 200  # earlier states
@@ -65,7 +67,8 @@ def mark(text: str) -> str:
 
 
 class MainFile:
-    def __init__(self, store: Store, hub: Hub, folder: Path) -> None:
+    def __init__(self, store: Store, hub: Hub, folder: Path, say: Callable[[str], str]) -> None:
+        self.say = say
         self.store = store
         self.hub = hub
         self.path = folder / "main.md"
@@ -76,12 +79,27 @@ class MainFile:
         self._gone = 0
         last = self._last()
         if last is None and not self.path.exists():
-            self._write(OUTLINE)
-            self._keep(OUTLINE, "start")
-            self.text = OUTLINE
+            self._begin()
         else:
             self.text = last["text"] if last else ""
             self.look()
+        hub.heard.append(self._heard)
+
+    def _begin(self) -> None:
+        text = outline(self.say)
+        self._write(text)
+        self._keep(text, "start")
+        self.text = text
+
+    def _heard(self, kind: str) -> None:
+        """An outline that nobody filled in follows the language."""
+        if kind != "settings" or self.text.strip() not in OUTLINES or self.text == outline(self.say):
+            return
+        self.look()
+        if self.text.strip() in OUTLINES:
+            with contextlib.suppress(CantSave):
+                self._begin()
+            self.tell()
 
     @property
     def base(self) -> str:
@@ -99,9 +117,12 @@ class MainFile:
 
     def for_models(self) -> str:
         """What goes along with a chat. An outline that nobody filled in says nothing."""
-        if self.text.strip() == OUTLINE.strip():
+        if self.text.strip() in OUTLINES:
             return ""
-        return self.text.replace(HINT, "").strip()
+        text = self.text
+        for hint in HINTS:
+            text = text.replace(hint, "")
+        return text.strip()
 
     # --- the file itself
 

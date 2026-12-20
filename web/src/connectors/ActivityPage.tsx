@@ -6,7 +6,7 @@ import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import type { ActionState, Activity } from "../state/types";
 import { Top } from "../Top";
-import { t, type Word } from "../words";
+import { language, t, type Word } from "../words";
 import { titleOfTool, Values } from "./Action";
 import { inOneLine } from "./values";
 
@@ -93,7 +93,7 @@ const STATES: Record<ActionState, Word> = {
 function Row({ one }: { one: Activity }) {
   const [open, setOpen] = useState(false);
   const sent = inOneLine(one.input);
-  const time = new Intl.DateTimeFormat(t("language.code"), { hour: "numeric", minute: "2-digit" });
+  const time = new Intl.DateTimeFormat(language(), { hour: "numeric", minute: "2-digit" });
   return (
     <li data-state={one.state}>
       <button type="button" className="line-button" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -101,7 +101,12 @@ function Row({ one }: { one: Activity }) {
         <span className="two">
           <span className="one" dir="auto">
             {titleOfTool(one)}
-            {sent && <small>, {sent}</small>}
+            {sent && (
+              <small>
+                {t("value.comma")}
+                {sent}
+              </small>
+            )}
           </span>
           <small>
             <bdi>{one.where}</bdi>. {t(STATES[one.state])}
@@ -133,7 +138,7 @@ function Row({ one }: { one: Activity }) {
 }
 
 function byDay(all: Activity[]): [string, Activity[]][] {
-  const name = new Intl.DateTimeFormat(t("language.code"), {
+  const name = new Intl.DateTimeFormat(language(), {
     weekday: "long",
     day: "numeric",
     month: "long",

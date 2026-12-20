@@ -6,7 +6,10 @@ import httpx2
 import pytest
 
 from l_ai.guard import Keys
+from l_ai.hub import Hub
 from l_ai.server import build
+from l_ai.settings import Settings
+from l_ai.store import Store
 
 HERE = "http://127.0.0.1:8750"
 
@@ -20,7 +23,8 @@ class Visitor:
 
     def __init__(self, page: Path) -> None:
         self.keys = Keys("the-secret")
-        self.app = build(self.keys, 8750, page, dict, [], nothing)
+        settings = Settings(Store(page.parent), Hub())
+        self.app = build(self.keys, 8750, page, settings, [], nothing)
 
     def ask(self, path: str, method: str = "GET", **headers: str) -> httpx2.Response:
         async def go() -> httpx2.Response:

@@ -4,13 +4,29 @@ const again = document.getElementById("again");
 const own = document.getElementById("own");
 let asking = false;
 
+const ARABIC = {
+  title: "لا يمكن الوصول إلى حاسوبك",
+  why: "يعمل L‑Ai على حاسوبك الآخر. قد يكون مطفأً أو في وضع السكون، أو أن L‑Ai لا يعمل هناك.",
+  check: "تأكد أيضًا من أن Tailscale متصل على الجهازين.",
+  again: "إعادة المحاولة",
+  own: "استخدام L‑Ai الموجود على هذا الحاسوب",
+  told: "سيفتح من تلقاء نفسه فور عودة الحاسوب.",
+};
+let language = navigator.language;
+
 try {
-  const { dark, colours } = JSON.parse(localStorage.getItem("look"));
+  const { dark, colours, language: chosen } = JSON.parse(localStorage.getItem("look"));
+  language = chosen ?? language;
   // The phone may have become dark since then.
   if (dark === matchMedia("(prefers-color-scheme: dark)").matches || colours["color-scheme"] !== "light dark")
     for (const [name, value] of Object.entries(colours)) style.setProperty(name, value);
 } catch {
   // The usual colours, then.
+}
+if (language.startsWith("ar")) {
+  document.documentElement.lang = "ar";
+  document.documentElement.dir = "rtl";
+  for (const [id, text] of Object.entries(ARABIC)) document.getElementById(id).textContent = text;
 }
 
 async function look() {

@@ -49,7 +49,7 @@ export function Facts({ part, today, paused }: { part: Part; today: string; paus
                     one.time ? clock(one.time) : "",
                   ]
                     .filter(Boolean)
-                    .join(", ")}
+                    .join(t("value.comma"))}
                 </span>
                 <span dir="auto">
                   {seen(one.title)}

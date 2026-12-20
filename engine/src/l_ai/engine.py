@@ -58,7 +58,7 @@ class Engine:
         self.projects.clear_deleted()
         self.files = Files(self.store, folder)
         self.files.clear_unused()
-        self.main = MainFile(self.store, self.hub, folder)
+        self.main = MainFile(self.store, self.hub, folder, self.settings.say)
         self._watching: list[asyncio.Task[None]] = []
         addresses = addresses or {}
         self.downloads = Downloads(self.hub, addresses.get("files"))
@@ -87,7 +87,7 @@ class Engine:
             self.hub, self.settings, self.chats, self.replies, self.sources, self.main, self.projects, self.connectors,
             self.scheduled.all, self.desktop, self.remote, self.window,
         )  # fmt: skip
-        self.connectors_api = ConnectorsApi(self.connectors, self.actions, self.replies)
+        self.connectors_api = ConnectorsApi(self.connectors, self.actions, self.replies, self.settings)
         search = Search(self.store, self.projects, self.main)
         self.notes_api = NotesApi(self.chats, self.main, self.projects, self.files, search)
         self.models_api = ModelsApi(self.sources, self.replies)
@@ -98,7 +98,7 @@ class Engine:
             *self.api.routes(), *self.models_api.routes(), *self.notes_api.routes(), *self.connectors_api.routes(),
             *self.scheduled_api.routes(),
         ]  # fmt: skip
-        return build(keys, port, page, self.settings.look, routes, self.start, self._door, self.window)
+        return build(keys, port, page, self.settings, routes, self.start, self._door, self.window)
 
     def _door(self, host: str, path: str, logins: list[str]) -> str | None:
         """For the person's other devices. A window has none: it would lead on to a third computer."""

@@ -11,28 +11,27 @@ from .actions import Actions
 from .api import Refused, body, maybe, only_here, route, words, yes_no_or_nothing
 from .connectors import CantConnect, Connectors
 from .replies import Replies
+from .settings import Settings
 
 LONGEST_ADDRESS = 2000
 MOST_ACTIVITY = 60
 
-PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+PAGE = """<!doctype html><html lang="{language}" dir="{way}"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
 <meta name="color-scheme" content="light dark"><title>L-Ai</title>
 <style>body{{font:17px/1.5 system-ui,sans-serif;display:grid;place-items:center;
 min-height:90vh;margin:0;padding:0 24px}}
 main{{max-width:26rem}}h1{{font-size:1.4rem;font-weight:600;margin:0 0 .4rem}}p{{margin:0;opacity:.75}}</style>
 <main><h1>{title}</h1><p>{text}</p></main></html>"""
-WHY_NOT = {
-    "declined": "You didn't allow it, or the site stopped the sign-in. You can try again in L-Ai.",
-    "sign_in_away": "The site where you signed in didn't answer. Start the sign-in again in L-Ai.",
-    "too_late": "This sign-in is no longer open. Start it again in L-Ai.",
-}
+WHY_NOT = ("declined", "sign_in_away", "too_late")
 
 
 class ConnectorsApi:
-    def __init__(self, connectors: Connectors, actions: Actions, replies: Replies) -> None:
+    def __init__(self, connectors: Connectors, actions: Actions, replies: Replies, settings: Settings) -> None:
         self.connectors = connectors
         self.actions = actions
         self.replies = replies
+        self.settings = settings
 
     def routes(self) -> list[Route]:
         return [
@@ -107,10 +106,15 @@ class ConnectorsApi:
         try:
             name = await self.connectors.signed_in(str(request.url))
         except CantConnect as problem:
-            text = WHY_NOT.get(problem.code, "Nothing was connected. You can try again in L-Ai.")
-            return HTMLResponse(PAGE.format(title="The sign-in didn't work", text=text), 400)
-        title = f"{html.escape(name)} is connected"
-        return HTMLResponse(PAGE.format(title=title, text="You can close this tab and go back to L-Ai."))
+            why = f"callback.{problem.code if problem.code in WHY_NOT else 'why'}"
+            return self._page("callback.failed", why, status=400)
+        return self._page("callback.done", "callback.close", name=html.escape(name))
+
+    def _page(self, title: str, text: str, status: int = 200, **values: str) -> Response:
+        say, language = self.settings.say, self.settings.language
+        way = "rtl" if language == "ar" else "ltr"
+        page = PAGE.format(language=language, way=way, title=say(title, **values), text=say(text))
+        return HTMLResponse(page, status)
 
     async def decide(self, request: Request) -> Response:
         """Yes or no to what stands on a card. The values aren't part of it: they are in the database already."""

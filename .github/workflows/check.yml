@@ -61,6 +61,9 @@ jobs:
       - run: uv sync --project engine --locked
       - run: npx playwright install --only-shell chromium
       - run: node --test --test-timeout=45000 --test-shard=${{ matrix.part }}/3 "tests/page/*.test.mjs"
+      - name: Every screen in Arabic
+        if: matrix.part == 1
+        run: L_AI_LANGUAGE=ar node --test --test-timeout=110000 --test-name-pattern=graphite tests/page/look*.test.mjs
 
   phone:
     # The same page in the browser of an iPhone, at its size, through a pretend Tailscale.

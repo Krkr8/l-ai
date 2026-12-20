@@ -5,7 +5,7 @@ import { attempt } from "../state/page";
 import { useKnown } from "../state/store";
 import { type Mode, STYLES, type Style } from "../state/types";
 import { Schedules } from "../today/ScheduleList";
-import { t, type Word } from "../words";
+import { LANGUAGES, type Language, t, type Word } from "../words";
 import { About, OnThisDesktop } from "./Desktop";
 import { OtherDevices } from "./Devices";
 import { Models } from "./Models";
@@ -65,9 +65,25 @@ const MODES: [Mode, Word][] = [
 ];
 
 export function Look() {
-  const { style, mode } = useKnown((known) => known.settings);
+  const { style, mode, language } = useKnown((known) => known.settings);
   return (
     <>
+      <fieldset className="switch">
+        <legend>{t("settings.language")}</legend>
+        {(["system", ...Object.keys(LANGUAGES)] as Language[]).map((one) => (
+          <label key={one}>
+            <input
+              type="radio"
+              name="language"
+              checked={language === one}
+              onChange={() => attempt(actions.changeSettings({ language: one }))}
+            />
+            <span {...(one === "system" ? {} : { lang: one })}>
+              {one === "system" ? t("settings.system") : LANGUAGES[one]}
+            </span>
+          </label>
+        ))}
+      </fieldset>
       <fieldset className="switch">
         <legend>{t("settings.mode")}</legend>
         {MODES.map(([one, name]) => (

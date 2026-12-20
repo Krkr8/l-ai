@@ -77,9 +77,16 @@ class Guard:
     """Refuses everything that is not this app's own page."""
 
     def __init__(
-        self, app: ASGIApp, keys: Keys, port: int, open_paths: tuple[str, ...], door: Door = lambda *_: None
+        self,
+        app: ASGIApp,
+        keys: Keys,
+        port: int,
+        open_paths: tuple[str, ...],
+        say: Callable[[str], str],
+        door: Door = lambda *_: None,
     ) -> None:
         self.app = app
+        self.say = say
         self.door = door
         self.keys = keys
         self.host = f"127.0.0.1:{port}"
@@ -104,7 +111,7 @@ class Guard:
         if found:
             scope = {**scope, "path": found, "raw_path": found.encode(), "from_afar": True}
         if problem := self.problem(scope, bool(found)):
-            await PlainTextResponse(problem, 403)(scope, receive, send_with_headers)
+            await PlainTextResponse(self.say(f"door.{problem}"), 403)(scope, receive, send_with_headers)
             return
         await self.app(scope, receive, send_with_headers)
 
@@ -116,26 +123,27 @@ class Guard:
         return self.door(hosts[0], scope["path"], headers.getlist("tailscale-user-login"))
 
     def problem(self, scope: Scope, from_afar: bool) -> str | None:
+        """Why this isn't let in, as a name among the texts."""
         headers = Headers(scope=scope)
         if headers.getlist("host") != [self.host] and not from_afar:
-            return "This address doesn't belong to L-Ai."
+            return "address"
         here = f"https://{headers['host']}" if from_afar else f"http://{self.host}"
         origin = headers.get("origin")
         changes = scope["method"] not in ("GET", "HEAD")
         if (origin is not None or changes) and origin != here:
-            return "Only L-Ai's own page can do this."
+            return "other_page"
         path = scope["path"]
         if ".." in path:
-            return "There is no such place."
+            return "no_place"
         if any(path == one or (one.endswith("/") and path.startswith(one)) for one in self.open_paths):
-            return "This works only on the computer itself." if from_afar else None
+            return "only_here" if from_afar else None
         # On the phone, a link may lead here. What it opens is the empty page, as a page of its own and never inside of
         # another one; everything that stands in it is asked for later.
         opens = from_afar and scope["method"] == "GET" and path == "/" and headers.get("sec-fetch-dest") == "document"
         if headers.get("sec-fetch-site") not in (None, "same-origin", "none") and not opens:
-            return "Only L-Ai's own page can do this."
+            return "other_page"
         if not from_afar and not self.keys.opens(self._secret(headers)):
-            return "Open L-Ai from its window or its tray icon."
+            return "closed"
         return None
 
     def _secret(self, headers: Headers) -> str:
