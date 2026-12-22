@@ -182,6 +182,18 @@ describe("polish", { concurrency: process.env.CI ? 2 : 6 }, () => {
   it("goes through the first start with the keyboard", async (t) => {
     const w = await world(t, { fresh: true });
     const { page } = w;
+    // The usual page doesn't show even for a moment, however long the engine takes to answer.
+    let answer;
+    await page.route("**/api/state", async (route) => {
+      await new Promise((done) => (answer = done));
+      await route.continue();
+    });
+    await page.reload();
+    await until(() => answer, "the page to ask");
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator("h1, textarea").count(), 0);
+    answer();
+    await page.getByLabel("Name", { exact: true }).waitFor();
     await page.keyboard.press("Enter");
     await page.getByRole("heading", { name: "Choose a look" }).waitFor();
     await page.getByText("Language", { exact: true }).waitFor();

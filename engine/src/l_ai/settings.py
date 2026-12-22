@@ -81,7 +81,8 @@ class Settings:
 
     def look(self) -> dict[str, str]:
         """What the page has to know before it shows anything."""
-        return {"data-style": self["style"], "data-mode": self["mode"], "data-language": self["language"]}
+        look = {"data-style": self["style"], "data-mode": self["mode"], "data-language": self["language"]}
+        return look if self["welcomed"] else {**look, "data-first": "yes"}
 
     @property
     def language(self) -> str:

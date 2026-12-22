@@ -24,9 +24,13 @@ def test_choices_are_kept_and_told_to_every_page(live: Live) -> None:
 
 def test_the_page_arrives_in_the_chosen_style(live: Live) -> None:
     async def check(world: World) -> None:
-        assert '<html data-style="graphite" data-mode="system" ' in (await world.http.get("/")).text
-        await world.http.patch("/api/settings", json={"style": "onyx", "mode": "light"})
-        assert '<html data-style="onyx" data-mode="light" ' in (await world.http.get("/")).text
+        first = (await world.http.get("/")).text
+        assert '<html data-style="graphite" data-mode="system" ' in first
+        assert ' data-first="yes"' in first
+        await world.http.patch("/api/settings", json={"style": "onyx", "mode": "light", "welcomed": True})
+        then = (await world.http.get("/")).text
+        assert '<html data-style="onyx" data-mode="light" ' in then
+        assert "data-first" not in then
 
     live(check)
 

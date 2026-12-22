@@ -64,10 +64,13 @@ export function App() {
   const here = route.use();
   const today = useKnown((known) => known.chats.find((one) => one.today)?.id);
   const settings = useKnown((known) => known.settings);
+  const loaded = useKnown((known) => known.loaded);
   useLook();
   useNewVersion();
   useKeys();
   useNoStrayFiles();
+  // At the very first start the usual page isn't shown even for a moment.
+  if (!loaded && document.documentElement.dataset.first) return null;
   if (!settings.welcomed)
     return (
       <>
