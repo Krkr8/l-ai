@@ -384,6 +384,7 @@ export function Choose({ source, models, done }: { source: Source; models: Model
     });
   }, [models, text]);
   const save = async () => {
+    if (!chosen.size) return setTrouble(t("add.missing_choice"));
     try {
       const names = models.filter((one) => chosen.has(one.name)).map((one) => one.name);
       await actions.changeSource(source.id, { models: names });
@@ -429,6 +430,7 @@ export function Choose({ source, models, done }: { source: Source; models: Model
                   if (event.target.checked) next.add(one.name);
                   else next.delete(one.name);
                   setChosen(next);
+                  setTrouble("");
                 }}
               />
               <bdi className="one">{one.label}</bdi>
@@ -444,7 +446,7 @@ export function Choose({ source, models, done }: { source: Source; models: Model
         </p>
       )}
       <div className="buttons">
-        <button type="button" className="button main" disabled={!chosen.size} onClick={save}>
+        <button type="button" className="button main" onClick={save}>
           {t("add.chosen", {
             count:
               chosen.size === 1

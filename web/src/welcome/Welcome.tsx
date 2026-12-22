@@ -8,19 +8,28 @@ import { Look } from "../settings/SettingsPage";
 import * as actions from "../state/actions";
 import { useChosen } from "../state/models";
 import { attempt } from "../state/page";
-import { useDesktop, useKnown } from "../state/store";
+import { get, useDesktop, useKnown } from "../state/store";
 import { t } from "../words";
 
 const COUNT = 3;
 
+/** Another language makes the page anew, and it has to go on where it was. */
+const at = { step: 0, elsewhere: false };
+
 /** The first start: a name, a look, a model. Every step can be changed later in Settings. */
 export function Welcome() {
-  const [step, setStep] = useState(0);
-  const [elsewhere, setElsewhere] = useState(false);
+  const [step, setStep] = useState(at.step);
+  const [elsewhere, setElsewhere] = useState(at.elsewhere);
   const desktop = useDesktop();
   const loaded = useKnown((known) => known.loaded);
   const heading = useRef<HTMLHeadingElement>(null);
   const was = useRef(step);
+  useEffect(() => {
+    Object.assign(at, { step, elsewhere });
+    return () => {
+      if (get().settings.welcomed) Object.assign(at, { step: 0, elsewhere: false });
+    };
+  }, [step, elsewhere]);
   useEffect(() => {
     // People who listen to the page hear where they are.
     // The first step has a field that takes the focus itself.

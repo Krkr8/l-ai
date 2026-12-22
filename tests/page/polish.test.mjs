@@ -197,6 +197,12 @@ describe("polish", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await page.keyboard.press("Enter");
     await page.getByRole("heading", { name: "Choose a look" }).waitFor();
     await page.getByText("Language", { exact: true }).waitFor();
+    // Another language doesn't lead back to the beginning.
+    await page.getByRole("radio", { name: "العربية" }).click({ force: true });
+    await page.getByRole("heading", { name: "اختر المظهر" }).waitFor();
+    await page.waitForTimeout(400); // the old page fades away
+    await page.getByRole("radio", { name: "English" }).click({ force: true });
+    await page.getByRole("heading", { name: "Choose a look" }).waitFor();
     await page.screenshot({ path: `${shots}/m10-first-look.png` });
     await button(page, "Back").click();
     const name = page.getByLabel("Name", { exact: true });

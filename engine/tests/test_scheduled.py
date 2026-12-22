@@ -302,6 +302,17 @@ def test_nothing_is_only_said_when_everything_was_seen() -> None:
     assert wording.check("Good morning! [1] is on today.", one) == ""
 
 
+def test_nobody_knows_the_day_when_nothing_was_looked_up() -> None:
+    alone = material(groups=[], asked=False)
+    for text in ("There is nothing overdue on your calendar right now.", "There are no overdue items to worry about.",
+                 "Good morning! You have no tasks today.", "Your day is free, with nothing planned.",
+                 "Heute stehen keine Aufgaben an, nichts ist überfällig.", "لا توجد مهام متأخرة اليوم."):  # fmt: skip
+        assert "nobody knows" in wording.check(text, alone), text
+    for text in ("Good morning! Have a calm start.", "Nothing beats a cup of tea.", "صباح الخير!"):
+        assert wording.check(text, alone) == ""
+    assert "nobody knows" not in wording.check("There is nothing overdue.", material(groups=[]))
+
+
 def test_what_is_due_today_is_not_overdue() -> None:
     assert "isn't overdue" in wording.check("Good morning. [2] is still open from before.", material())
     assert wording.check("[2] is today. [1] is still open from before.", material()) == ""
@@ -560,6 +571,23 @@ def test_no_model_calls_a_day_free_when_nothing_was_looked_up(live: Live, how: s
         assert here.noticed == [("Morning", "tasks couldn't be looked up.", page.chat)]
         found = (await here.http.get("/api/search", params={"q": "tasks looked"})).raise_for_status().json()
         assert "couldn't be looked up" in "".join(text for text, _ in found["messages"][0]["pieces"])
+
+    live(check)
+
+
+def test_a_message_that_looks_nowhere_says_so(live: Live) -> None:
+    async def check(here: World) -> None:
+        at(here, "08:00")
+        here.models.orders = "There is nothing overdue on your calendar right now."
+        await add(here, morning(example="morning"))
+        page = await today(here)
+        assert part(page, "text") is None
+        data = part(page, "facts")["data"]
+        assert data["why"] == "nowhere" and data["looked"] is False
+        here.models.orders = "Good morning! Nothing is overdue today."
+        await add(here, morning(time="07:50"))
+        page = await today(here)
+        assert part(page, "text")["text"] == "Good morning!" and part(page, "facts")["data"]["why"] == ""
 
     live(check)
 

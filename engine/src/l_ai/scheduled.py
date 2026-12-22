@@ -403,7 +403,7 @@ class Scheduled:
                 if not away or self.settings["main_to_clouds"]:
                     material = replace(material, main=self.main.for_models())
                 words = await wording.write(found, material, self.settings["name"])
-                why = "" if words else "untrue"
+                why = "" if words else "untrue" if came else "nowhere"
             finally:
                 self.chats.drop_part(message, step)
         except ModelProblem as problem:

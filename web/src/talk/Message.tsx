@@ -149,7 +149,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
               </Fragment>
             );
           if (own && first.kind === "facts")
-            return <Facts key={first.id} part={first} today={own.day} paused={paused} />;
+            return <Facts key={first.id} part={first} about={own} paused={paused} />;
           if (first.kind === "suggestion")
             return <Suggestion key={first.id} message={message.id} part={first} />;
           if (first.kind === "action") return <Action key={first.id} part={first} />;

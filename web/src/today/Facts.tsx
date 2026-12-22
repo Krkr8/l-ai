@@ -2,6 +2,8 @@ import { CircleAlert } from "lucide-react";
 import { whyNot } from "../connectors/Action";
 import { seen } from "../connectors/values";
 import { Markdown } from "../markdown/Markdown";
+import { scheduling } from "../state/page";
+import { useKnown } from "../state/store";
 import type { FactsData, Part, ScheduledData } from "../state/types";
 import { problem, t, type Word } from "../words";
 import { clock, dayFrom, wholeDay } from "./times";
@@ -41,13 +43,15 @@ export function Trouble({ part }: { part: Part }) {
 }
 
 /** What was found, exactly as it stands there. No model has touched it. */
-export function Facts({ part, today, paused }: { part: Part; today: string; paused: boolean }) {
+export function Facts({ part, about, paused }: { part: Part; about: ScheduledData; paused: boolean }) {
+  const today = about.day;
   const data = part.data as unknown as FactsData;
   const several = new Set(data.groups.flatMap((group) => group.entries.map((one) => one.from))).size > 1;
   const nothing = data.looked && !data.groups.length && !data.texts.length && !data.trouble.length;
   return (
     <div className="facts">
-      {data.why && <p className="aside">{whyNoWords(data.why, paused)}</p>}
+      {data.why && data.why !== "nowhere" && <p className="aside">{whyNoWords(data.why, paused)}</p>}
+      {!data.looked && <Nowhere id={about.scheduled} sure={data.why === "nowhere"} />}
       {data.groups.map((group) => (
         <section key={group.what} data-what={group.what}>
           <h3>{t(`schedule.group_${group.what}`)}</h3>
@@ -85,6 +89,22 @@ export function Facts({ part, today, paused }: { part: Part; today: string; paus
       ))}
       {nothing && <p className="aside">{t("schedule.nothing_due")}</p>}
     </div>
+  );
+}
+
+/** The ready-made messages are about what is due. Without a place to look, nobody can know that. */
+function Nowhere({ id, sure }: { id: string; sure: boolean }) {
+  const row = useKnown((known) => known.scheduled.find((one) => one.id === id));
+  if (!sure && !(row?.example && !row.lookups.length)) return null;
+  return (
+    <p className="aside">
+      {t("schedule.nowhere")}{" "}
+      {row && (
+        <button type="button" className="link" onClick={() => scheduling.set({ id })}>
+          {t("schedule.choose_where")}
+        </button>
+      )}
+    </p>
   );
 }
 

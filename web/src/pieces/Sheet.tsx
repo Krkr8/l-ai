@@ -1,6 +1,6 @@
 import { ChevronLeft, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { t } from "../words";
 
 type Props = {
@@ -23,33 +23,44 @@ export function toFirstField(sheet: Element | null | undefined) {
 }
 
 /** A window inside the window. On a phone it covers the page from below. */
-export const Sheet = ({ open, close, title, back, children }: Props) => (
-  <Dialog.Root open={open} onOpenChange={(value) => !value && close()}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="shade" />
-      <Dialog.Content
-        className="sheet"
-        aria-describedby={undefined}
-        onOpenAutoFocus={(event) => {
-          // Not on the cross: Enter would close what was just opened.
-          event.preventDefault();
-          const sheet = event.currentTarget as HTMLElement;
-          if (!sheet.contains(document.activeElement) && !toFirstField(sheet)) sheet.focus();
-        }}
-      >
-        <header>
-          {back && (
-            <button type="button" className="icon" onClick={back} aria-label={t("add.back")}>
-              <ChevronLeft size={19} className="turns" />
-            </button>
-          )}
-          <Dialog.Title>{title}</Dialog.Title>
-          <Dialog.Close className="icon" aria-label={t("add.close")}>
-            <X size={19} />
-          </Dialog.Close>
-        </header>
-        <div className="inside">{children}</div>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>
-);
+export function Sheet({ open, close, title, back, children }: Props) {
+  // A click beside it closes it, but not when something was entered: that would be gone by accident.
+  const entered = useRef(false);
+  return (
+    <Dialog.Root open={open} onOpenChange={(value) => !value && close()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="shade" />
+        <Dialog.Content
+          className="sheet"
+          aria-describedby={undefined}
+          onInput={() => {
+            entered.current = true;
+          }}
+          onInteractOutside={(event) => {
+            if (entered.current) event.preventDefault();
+          }}
+          onOpenAutoFocus={(event) => {
+            // Not on the cross: Enter would close what was just opened.
+            event.preventDefault();
+            entered.current = false;
+            const sheet = event.currentTarget as HTMLElement;
+            if (!sheet.contains(document.activeElement) && !toFirstField(sheet)) sheet.focus();
+          }}
+        >
+          <header>
+            {back && (
+              <button type="button" className="icon" onClick={back} aria-label={t("add.back")}>
+                <ChevronLeft size={19} className="turns" />
+              </button>
+            )}
+            <Dialog.Title>{title}</Dialog.Title>
+            <Dialog.Close className="icon" aria-label={t("add.close")}>
+              <X size={19} />
+            </Dialog.Close>
+          </header>
+          <div className="inside">{children}</div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

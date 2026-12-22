@@ -1,6 +1,6 @@
 //! The main window: how it opens, comes forward, and remembers its size and place.
 
-use crate::{engine::Engine, outside};
+use crate::{engine::Engine, outside, quick};
 use serde_json::{Value, json};
 use std::sync::{
     Mutex,
@@ -131,6 +131,10 @@ pub fn dress(app: &AppHandle, mode: &Value) {
 fn wish(app: &AppHandle, what: &str) {
     match what {
         "/quit" => app.exit(0),
+        "/hide" => {
+            let app = app.clone();
+            let _ = app.clone().run_on_main_thread(move || quick::hide(&app));
+        }
         "/again" => {
             let app = app.clone();
             // Not from within: the window is still deciding about this address.

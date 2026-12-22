@@ -101,6 +101,65 @@ describe("today", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("never calls a day free when it looks nowhere, and leads to where that is chosen", async (t) => {
+    const w = await world(t, { model: "speaks" });
+    const { page } = w;
+    await w.orders("There is nothing overdue on your calendar right now.");
+    await to(page, "#/today");
+    await page.getByRole("switch", { name: "Morning" }).click();
+    const sheet = page.getByRole("dialog");
+    await button(sheet, "Save and send one now").click();
+    await page.getByText("This message looks nowhere yet, so L-Ai can't know what is due.").waitFor();
+    assert.equal(await page.getByText("nothing overdue").count(), 0);
+    await page.screenshot({ path: `${shots}/m10-nowhere.png` });
+    await button(page, "Choose where it looks").click();
+    await sheet.getByText("Where it looks").waitFor();
+    assert.equal(await sheet.getByLabel("Name").inputValue(), "Morning");
+    await page.keyboard.press("Escape");
+    await to(page, "#/settings/scheduled");
+    await page.getByText("Looks nowhere yet. Choose where it looks.").waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("keeps what was entered when its window is closed by accident", async (t) => {
+    const w = await world(t, { model: "speaks" });
+    const { page } = w;
+    await to(page, "#/today");
+    await button(page, "New scheduled message").click();
+    const sheet = page.getByRole("dialog");
+    await page.waitForTimeout(400); // until it stands still
+    const top = (await sheet.boundingBox()).y;
+    await button(sheet, "Save").click();
+    await sheet.getByRole("alert").waitFor();
+    await page.waitForTimeout(300);
+    assert.equal((await sheet.boundingBox()).y, top, "the window stands still when a line comes");
+    await sheet.getByLabel("Name").fill("Garden");
+    await sheet.getByLabel("Time").fill("9a");
+    await page.mouse.click(5, 400);
+    await page.waitForTimeout(300);
+    assert.equal(await sheet.getByLabel("Name").inputValue(), "Garden");
+    for (const _ of [1, 2]) {
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+      await page.getByText("Closed without saving").waitFor();
+      await button(page, "Go on").click();
+      assert.equal(await sheet.getByLabel("Name").inputValue(), "Garden");
+      assert.match(await sheet.getByLabel("Time").inputValue(), /^9:00\sAM$/);
+    }
+    await sheet.getByLabel("What should it tell you?").fill("What grows");
+    await button(sheet, "Save").click();
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(await page.getByText("Closed without saving").count(), 0);
+    // Without anything entered, a click beside it is enough.
+    await button(page, "New scheduled message").click();
+    await sheet.getByLabel("Name").waitFor();
+    await page.waitForTimeout(300);
+    await page.mouse.click(5, 400);
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(await page.getByText("Closed without saving").count(), 0);
+    assert.deepEqual(w.problems, []);
+  });
+
   it("comes by itself at its time, once, and shows that it is new", { timeout: 110_000 }, async (t) => {
     const w = await world(t, { model: "speaks", connectors: { Tasks: "tasks" }, chats: [2] });
     const { page } = w;

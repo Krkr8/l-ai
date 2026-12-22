@@ -299,6 +299,14 @@ kbd {
 .project-row :is(.fold, .icon):focus-visible {
   outline-offset: -2px; /* what is outside the row is cut */
 }
+/* The name of a project begins at its edge, so the ring goes around the whole row. */
+.project-row .open:focus-visible {
+  outline: none;
+}
+.project-row:has(> .open:focus-visible) {
+  outline: 2px solid var(--tone);
+  outline-offset: -2px;
+}
 .chat .icon {
   width: 28px;
   height: 28px;

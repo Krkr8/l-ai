@@ -24,7 +24,7 @@ export const connecting = shared<{
   at_once?: boolean; // the person clicked on "Sign in" already
 } | null>(null);
 /** A scheduled message that is being made or changed, while that window is open. */
-export const scheduling = shared<{ id: string } | { example: string } | Record<string, never> | null>(null);
+export const scheduling = shared<{ id?: string; example?: string; kept?: unknown } | null>(null);
 /** What is about to be put into the main file. */
 export const noting = shared<string | null>(null);
 /** Whether a project is being made, and the chat that should go into it. */

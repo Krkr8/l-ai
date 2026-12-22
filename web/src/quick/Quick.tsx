@@ -43,7 +43,9 @@ export function Quick({ clear }: { clear: boolean }) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector("[role=dialog], [role=menu]")) return;
       left.current = Date.now();
-      void actions.desktop({ do: "hide" }).catch(() => {});
+      // The window does it itself. This works at once, whatever the engine is busy with.
+      if ("inDesktopApp" in window) location.href = "http://l-ai.invalid/hide";
+      else void actions.desktop({ do: "hide" }).catch(() => {});
     };
     addEventListener("quick", came);
     addEventListener("keydown", pressed);

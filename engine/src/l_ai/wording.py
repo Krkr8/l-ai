@@ -44,7 +44,11 @@ READ = (
     "Sum up what matters for the person in at most five short sentences. Say only what stands in the results. Copy "
     "names, dates, times and numbers exactly. Leave out links."
 )
-FREE = "Write one to four short sentences. Don't invent appointments, tasks or facts about the person's day."
+FREE = (
+    "Write one to four short sentences. Nothing was looked up, so you know nothing about the person's tasks, "
+    "appointments or day. Don't invent any, and never say that there are none or that nothing is overdue. When that is "
+    "what the person wants to hear, only greet them: the app tells them the rest."
+)
 AGAIN = "That can't be sent: {why}. Write the whole message again without that."
 GROUPS = {
     "overdue": "Should have been done before today",
@@ -260,6 +264,7 @@ def check(text: str, material: Material) -> str:
         or _wrong_numbers(bare, source, material)
         or _wrong_names(bare, source)
         or _told_again(bare, material)
+        or _wrongly_knowing(bare, material)
         or _wrongly_late(text, material)
         or _wrongly_many(bare, source, material)
         or _wrongly_free(bare, material)
@@ -366,6 +371,22 @@ def _wrongly_free(bare: str, material: Material) -> str:
     for part in re.split(r"[.!?؟;,،:\n]+", plain(bare)):
         if NOTHING_TODAY.search(part) and re.search(r"today|heute|اليوم", part):
             return "there is something today"
+    return ""
+
+
+THEIR_DAY = re.compile(
+    r"\b(?:today|tomorrow|tasks?|to do|to-do|calendar|schedule|scheduled|appointments?|plans?|planned|due|agenda|list|"
+    r"heute|morgen|aufgaben?|kalender|termine?|geplant|fallig|liste)\b|اليوم|غدا|مهام|مهمه|موعد|مواعيد|تقويم|جدول|قائمه"
+)
+
+
+def _wrongly_knowing(bare: str, material: Material) -> str:
+    """Says how the person's day looks although nobody looked."""
+    if material.asked:
+        return ""
+    for part in re.split(r"[.!?؟;,،:\n]+", plain(bare)):
+        if LATE.search(part) or (THEIR_DAY.search(part) and (NOTHING_AT_ALL.search(part) or FREE_DAY.search(part))):
+            return "nothing was looked up, so nobody knows what there is or whether anything is overdue"
     return ""
 
 

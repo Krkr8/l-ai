@@ -404,6 +404,9 @@ def test_words_are_compared_as_people_read_them() -> None:
     found = pieces("قرأت كِتَابًا جديدًا أمس", wanted("الكتاب"))
     assert [text for text, hit in found if hit] == ["كِتَاب"] or [text for text, hit in found if hit] == ["كِتَابً"]
     assert "".join(str(text) for text, _ in found) == "قرأت كِتَابًا جديدًا أمس"
+    long = "Good morning. Today is Tuesday, December 22nd, 2026. There is nothing overdue on the list right now."
+    before = str(pieces(long, ["overdue"])[1][0])
+    assert before.endswith("nothing ") and len(before) < 40  # it can be seen in a line that is cut
 
 
 def test_a_search_result_can_be_opened(live: Live) -> None:

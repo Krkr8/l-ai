@@ -338,13 +338,14 @@
 /* A window inside the window */
 
 .sheet {
+  --above: clamp(24px, 11vh, 120px);
   position: fixed;
   z-index: 31;
   inset: 0;
   width: min(35rem, calc(100vw - 32px));
   height: fit-content;
-  max-height: min(44rem, calc(var(--seen) - 48px));
-  margin: auto;
+  max-height: min(44rem, calc(var(--seen) - 2 * var(--above)));
+  margin: var(--above) auto auto; /* it grows downwards, so nothing in it moves when a line comes or goes */
   display: flex;
   flex-direction: column;
   border-radius: 20px;

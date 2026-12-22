@@ -35,7 +35,7 @@ describe("backups", { concurrency: process.env.CI ? 1 : 2 }, () => {
       counted.map((one) => one.replace(/\s+/g, " ")),
       ["Chats 3", "Messages 12"],
     );
-    await sheet.getByText("Nothing here is deleted or changed", { exact: false }).waitFor();
+    await sheet.getByText("Settings you never changed, such as the look, come from the backup").waitFor();
     await page.screenshot({ path: `${shots}/m10-restore.png` });
     await sheet.getByRole("button", { name: "Restore", exact: true }).click();
     await sheet.getByText("The backup was restored.").waitFor();

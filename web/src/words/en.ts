@@ -499,6 +499,7 @@ export const en = {
   "add.get_program": "Get {name}",
   "add.looking_for": "Looking for {name}…",
   "add.empty_program": "{name} is running, but it has no models yet. Download one there, then try again.",
+  "add.missing_choice": "Choose at least one model.",
   "add.missing_key": "Enter the key first.",
   "add.key": "Key",
   "add.key_optional": "Key, if it needs one",
@@ -642,6 +643,11 @@ export const en = {
   "schedule.why_private":
     "What was found stays with local models, and the chosen model is a cloud. So this is only the list.",
   "schedule.trouble_off": "{name} is switched off, so nothing was looked up there.",
+  "schedule.looks_nowhere_yet": "Looks nowhere yet. Choose where it looks.",
+  "schedule.nowhere": "This message looks nowhere yet, so L-Ai can't know what is due.",
+  "schedule.choose_where": "Choose where it looks",
+  "schedule.not_saved": "Closed without saving",
+  "schedule.go_on": "Go on",
   "schedule.looks_off": "{names} is switched off, so nothing is looked up there.",
   "schedule.looks_nowhere": "{names} can't be used any more. Choose where it looks.",
   "schedule.trouble_removed": "{name} was removed, so nothing was looked up there.",
@@ -743,7 +749,7 @@ export const en = {
   "backup.main_take": "Use the main file from the backup",
   "backup.main_take_why": "The one you have now stays among its earlier versions.",
   "backup.adds_only":
-    "Restoring only adds what is missing here, also chats and projects you deleted since. Nothing here is deleted or changed, and settings you chose here stay. A backup of how everything is now is saved first.",
+    "Restoring only adds what is missing here, also chats and projects you deleted since. Your chats and texts here stay as they are, and so do the settings you have changed here. Settings you never changed, such as the look, come from the backup. A backup of how everything is now is saved first.",
   "backup.no_keys":
     "Models, keys and sign-ins aren't in backups. Add your models again under Models, and sign in to connectors again.",
   "backup.do_restore": "Restore",

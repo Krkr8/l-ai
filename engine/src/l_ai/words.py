@@ -81,7 +81,8 @@ def pieces(text: str, words: list[str], around: int = 70) -> list[list[str | boo
         near = {plain(text[a:b]) for a, b in hits if start <= a < start + around * 2}
         if len(near) > most:
             best, most = start, len(near)
-    begin, end = max(0, best - around), min(len(text), best + around * 2)
+    # A line on the page ends soon, and what was searched for has to be in it.
+    begin, end = max(0, best - around // 3) if best > around // 2 else 0, min(len(text), best + around * 2)
     if begin and (space := text.find(" ", begin, best)) > 0:
         begin = space + 1
     if end < len(text) and (space := text.rfind(" ", best + around, end)) > 0:

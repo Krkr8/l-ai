@@ -1,5 +1,5 @@
 import { ChevronDown, Trash2 } from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Toggle } from "../models/Picker";
 import { Choice } from "../pieces/Choice";
 import { Sheet, toFirstField } from "../pieces/Sheet";
@@ -38,12 +38,13 @@ export function Scheduling() {
   const now = scheduling.use();
   const [shown, setShown] = useState(now);
   if (now !== null && now !== shown) setShown(now);
-  const id = shown && "id" in shown ? (shown.id as string) : null;
-  const example = shown && "example" in shown ? (shown.example as Example) : null;
+  const id = shown?.id ?? null;
+  const example = (shown?.example as Example | undefined) ?? null;
   const found = useKnown((known) => known.scheduled.find((one) => one.id === id));
   const [first, setFirst] = useState<{ for: typeof now; draft: Draft }>();
   useEffect(() => {
     if (now === null) return;
+    if (now.kept) return setFirst({ for: now, draft: now.kept as Draft });
     const saved = get().scheduled.find((one) => one.id === id);
     if (saved) {
       const { id: _, next: __, ...draft } = saved;
@@ -58,10 +59,18 @@ export function Scheduling() {
       here = false;
     };
   }, [now, id, example]);
+  const entered = useRef<Draft>(null);
+  const close = () => {
+    const kept = entered.current;
+    scheduling.set(null);
+    if (kept) say(t("schedule.not_saved"), () => scheduling.set({ ...now, kept }), t("schedule.go_on"));
+  };
   const title = found?.name ?? (example ? t(`schedule.${example}`) : t("schedule.new"));
   return (
-    <Sheet open={now !== null} close={() => scheduling.set(null)} title={title}>
-      {first && first.for === shown && <Form key={id ?? example} id={id} first={first.draft} />}
+    <Sheet open={now !== null} close={close} title={title}>
+      {first && first.for === shown && (
+        <Form key={id ?? example} id={id} first={first.draft} entered={entered} kept={!!shown?.kept} />
+      )}
     </Sheet>
   );
 }
@@ -69,7 +78,16 @@ export function Scheduling() {
 const HOURS = [1, 3, 6, 12, 24, 72];
 const AHEAD = [0, 1, 7] as const;
 
-function Form({ id, first }: { id: string | null; first: Draft }) {
+type FormProps = {
+  id: string | null;
+  first: Draft;
+  /** What was entered and isn't saved, for when the window is closed. */
+  entered: RefObject<Draft | null>;
+  /** It was closed once with something in it. */
+  kept: boolean;
+};
+
+function Form({ id, first, entered, kept }: FormProps) {
   const [draft, setDraft] = useState(first);
   const [time, setTime] = useState(typed.matches ? inWords(first.time) : first.time);
   const [missing, setMissing] = useState<Word>();
@@ -83,6 +101,15 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
   const hidden = away
     ? connectors.filter((one) => one.local_only && draft.lookups.some((other) => other.connector === one.id))
     : [];
+
+  const now = { ...draft, time: clock ?? first.time };
+  const changed = kept || JSON.stringify(now) !== JSON.stringify(first);
+  useEffect(() => {
+    entered.current = changed ? now : null;
+    return () => {
+      entered.current = null;
+    };
+  });
 
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {

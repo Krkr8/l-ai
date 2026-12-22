@@ -9,10 +9,11 @@ const shown = (what: React.ReactNode) => {
   flushSync(() => createRoot(box).render(what));
   return box;
 };
+const about = { scheduled: "s", name: "Morning", slot: null, day: "2026-03-18" } as ScheduledData;
 const facts = (data: Partial<FactsData>, paused = false) => {
   const all = { groups: [], texts: [], trouble: [], why: "", ahead: 0, looked: true, ...data };
   const part = { id: 1, kind: "facts", text: "", data: all } as unknown as Part;
-  return shown(<Facts part={part} today="2026-03-18" paused={paused} />);
+  return shown(<Facts part={part} about={about} paused={paused} />);
 };
 const stuck = (trouble: FactsData["trouble"]) =>
   shown(<Trouble part={{ id: 1, kind: "facts", text: "", data: { trouble } } as unknown as Part} />);

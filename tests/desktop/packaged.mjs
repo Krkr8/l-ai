@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -652,6 +653,7 @@ const checks = {
     const made = await api("/backup", {});
     assert.match(made.name, /^L-Ai backup .*\.zip$/);
     copyFileSync(made.path, join(shots, `backup-${here}.zip`)); // to restore on the other system
+    chmodSync(join(shots, `backup-${here}.zip`), 0o644); // it was only for its owner
     const other = resolve("tests/fixtures", `backup-${windows ? "linux" : "windows"}.zip`);
     let note = "";
     if (existsSync(other)) {
