@@ -122,13 +122,9 @@ fn theme(mode: &Value) -> Option<Theme> {
 pub fn dress(app: &AppHandle, mode: &Value) {
     let wanted = theme(mode);
     app.set_theme(wanted);
-    // GTK forgets what the system wants, so it is asked for once more.
-    #[cfg(target_os = "linux")]
-    if wanted.is_none()
-        && let Some(window) = app.webview_windows().values().next()
-        && let Ok(system) = window.theme()
-    {
-        app.set_theme(Some(system));
+    // Each window remembers what it was opened with, and would go on saying so.
+    for window in app.webview_windows().values() {
+        let _ = window.set_theme(wanted);
     }
 }
 
@@ -278,6 +274,13 @@ pub fn show(app: &AppHandle, target: WebviewUrl) {
     window.on_window_event(move |event| match event {
         WindowEvent::Resized(_) | WindowEvent::Moved(_) => watch(&app, &ours),
         WindowEvent::Focused(false) => remember(&app),
+        // On Linux a change of the system comes through even when the person chose light or dark for L-Ai.
+        WindowEvent::ThemeChanged(now) => {
+            let mode = chosen(&app, "mode");
+            if theme(&mode).is_some_and(|wanted| wanted != *now) {
+                dress(&app, &mode);
+            }
+        }
         WindowEvent::CloseRequested { api, .. } => {
             remember(&app);
             if chosen(&app, "keep") == true {

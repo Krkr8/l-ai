@@ -69,6 +69,10 @@
 .scheduling .at .time {
   width: 8.5rem;
 }
+.scheduling .at .time .input {
+  width: 100%;
+  height: 40px; /* like the days beside it */
+}
 .days {
   display: flex;
   flex: 1;
@@ -238,6 +242,9 @@ p.looks {
   }
   .scheduling .at .time {
     width: 100%;
+  }
+  .scheduling .at .time .input {
+    height: 44px;
   }
   .scheduling .buttons {
     flex-wrap: wrap;

@@ -48,6 +48,8 @@ describe("today", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await to(page, "#/today");
     await button(page, "New scheduled message").click();
     const sheet = page.getByRole("dialog");
+    const wide = await sheet.evaluate((one) => one.scrollWidth - one.clientWidth);
+    assert.equal(wide, 0, "everything is inside the window");
     // What is missing is said, one after the other, and the cursor goes there.
     await button(sheet, "Save").click();
     await sheet.getByText("Give the message a name first.").waitFor();

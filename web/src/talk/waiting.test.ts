@@ -13,7 +13,7 @@ const reply = (parts: Partial<Part>[] = [], more: Partial<Message> = {}) =>
     parts,
     ...more,
   }) as Message;
-const around = { answering: null, away: false, picture: false };
+const around = { answering: null, starting: false, away: false, picture: false };
 
 it("says what a reply waits for", () => {
   expect(whyWaiting(reply(), around)).toBe("wait.reading");
@@ -24,6 +24,8 @@ it("says what a reply waits for", () => {
 
 it("names another answer only while one is written, and only for models that answer one at a time", () => {
   expect(whyWaiting(reply(), { ...around, answering: "other" })).toBe("wait.other");
+  expect(whyWaiting(reply(), { ...around, starting: true })).toBe("step.starting_model");
+  expect(whyWaiting(reply([], { model: "ollama/x" }), { ...around, starting: true })).toBe("wait.reading");
   expect(whyWaiting(reply(), { ...around, answering: "m" })).toBe("wait.reading");
   expect(whyWaiting(reply([], { model: "ollama/x" }), { ...around, answering: "other" })).toBe(
     "wait.reading",

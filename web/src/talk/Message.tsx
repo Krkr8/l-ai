@@ -233,6 +233,7 @@ function Waiting({ message }: { message: Message }) {
     return () => clearTimeout(timer);
   }, [now]);
   const answering = useKnown((known) => known.local.answering);
+  const starting = useKnown((known) => known.local.state === "starting");
   const picture = useKnown((known) =>
     known.talks[message.chat]?.messages
       .find((one) => one.id === message.parent)
@@ -241,7 +242,12 @@ function Waiting({ message }: { message: Message }) {
   const source = useSource(message);
   const model = source?.models.find((one) => message.model === `${source.id}/${one.name}`);
   if (slow !== now) return null;
-  const why = whyWaiting(message, { answering, away: !!model?.away, picture: !!picture && !!model?.sees });
+  const why = whyWaiting(message, {
+    answering,
+    starting,
+    away: !!model?.away,
+    picture: !!picture && !!model?.sees,
+  });
   if (!why) return null;
   return <span>{t(why, { name: source?.name ?? "" })}</span>;
 }

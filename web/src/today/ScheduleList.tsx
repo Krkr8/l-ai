@@ -63,7 +63,7 @@ function ScheduleRow({ row }: { row: Row }) {
             {row.next && `. ${t("schedule.next", { when: nextTime(row.next) })}`}
             {row.on && where && `. ${t("schedule.looks_in", { names: where })}`}
           </small>
-          {row.on && off && <small className="careful">{t("schedule.looks_off", { names: off })}</small>}
+          {row.on && off && <small>{t("schedule.looks_off", { names: off })}</small>}
           {row.on && lost && (
             <small className="careful">{t("schedule.looks_nowhere", { names: lost })}</small>
           )}

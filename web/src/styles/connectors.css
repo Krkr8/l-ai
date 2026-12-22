@@ -301,7 +301,8 @@ p.careful {
   overflow-y: auto;
   white-space: pre-wrap;
 }
-.tools small.careful {
+.tools small.careful,
+.schedules small.careful {
   color: var(--danger);
 }
 
