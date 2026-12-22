@@ -113,6 +113,7 @@ export const en = {
   "note.cant_see": "This model can't see pictures, so it doesn't know what “{name}” shows.",
   "note.no_tools": "This model can't use connectors. Choose another one to look things up or change them.",
   "note.nothing_changed": "Nothing was changed in this reply, whatever it says.",
+  "note.switched_off": "“{name}” is switched off. What this chat knows from it is from {time}.",
   "note.left_out": "Parts of this chat stay on this computer, so this model didn't get them.",
 
   "suggest.label": "Suggestion for your main file",
@@ -170,6 +171,7 @@ export const en = {
   "wait.away": "Waiting for {name}",
   "wait.picture": "Looking at the picture",
   "wait.reading": "Reading before it answers",
+  "wait.no_answer": "No answer yet",
   "step.many": "{count} steps",
 
   "note.too_long_to_finish": "The reply got too long for this model and ends here.",
@@ -181,6 +183,7 @@ export const en = {
   "value.comma": ", ",
   "value.nothing": "Nothing",
   "value.empty": "An empty list",
+  "value.entry": "Entry",
   "value.none": "Nothing else is sent along.",
 
   "action.label": "{where}: {title}",
@@ -525,8 +528,8 @@ export const en = {
 
   "files.found": "Found on this computer",
   "files.looking": "Looking for model files…",
-  "files.browse": "Choose a file",
-  "files.browse_folder": "Choose a folder",
+  "files.browse": "Choose a file, or enter its path",
+  "files.browse_folder": "Choose a folder, or enter its path",
   "files.up": "One folder up",
   "files.computer": "This computer",
   "files.path": "Folder or file",

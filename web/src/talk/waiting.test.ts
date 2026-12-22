@@ -13,7 +13,7 @@ const reply = (parts: Partial<Part>[] = [], more: Partial<Message> = {}) =>
     parts,
     ...more,
   }) as Message;
-const around = { answering: null, starting: false, away: false, picture: false };
+const around = { long: false, answering: null, starting: false, away: false, picture: false };
 
 it("says what a reply waits for", () => {
   expect(whyWaiting(reply(), around)).toBe("wait.reading");
@@ -49,5 +49,8 @@ it("is quiet when something says so itself, or nothing is being written", () => 
   ).toBeNull();
   expect(whyWaiting(reply([{ kind: "thought", text: "Hm" }]), around)).toBeNull();
   expect(whyWaiting(reply([{ kind: "action", data: { state: "running" } }]), around)).toBeNull();
+  expect(whyWaiting(reply([{ kind: "action", data: { state: "running" } }]), { ...around, long: true })).toBe(
+    "wait.no_answer",
+  );
   expect(whyWaiting(reply([], { state: "waiting" }), around)).toBeNull();
 });

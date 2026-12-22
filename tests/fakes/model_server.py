@@ -212,8 +212,10 @@ def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
             calls = [(now["call"][0], json.dumps(now["call"][1], ensure_ascii=False))] if now.get("call") else []
             return Script(now.get("say", ""), calls=calls)
         case "suggests":  # whatever it reads, it wants to put into the main file
+            if "that isn't true yet" in asked:
+                return Script(orders if "stubborn" in orders else "The button adds it.")
             if answered:
-                return Script("Shall I keep that?")
+                return Script(orders or "Shall I keep that?")
             line = asked.split("save this: ")[-1]
             return Script(calls=[("suggest_for_main_file", json.dumps({"line": line, "heading": "what i like"}))])
         case "bad-tools":

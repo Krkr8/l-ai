@@ -16,7 +16,7 @@ from .actions import Actions
 from .chats import Chats, NotFound
 from .connectors import Connectors
 from .context import Memory, Said, shorten, tokens, weight, with_summary
-from .dealing import NOT_DONE, RESULTS, TOOLS, Dealing, Turns
+from .dealing import RESULTS, TOOLS, Dealing, Turns, only_asks
 from .files import Files
 from .local import ASKING
 from .mainfile import MainFile
@@ -61,6 +61,10 @@ SUGGEST = Tool(
         "required": ["line"],
     },
 )
+OFF = "The person has switched {names} off for now, so you can't look there. Say so only when they ask about it."
+OFF_SINCE = " That came from {names}, which is switched off now, so it may have changed since."
+ASKED, NO = "Shall I do this? {what}", "No, don't do that. [From the app: they pressed No on the card.]"
+AFTER_NO = "All right. You said no, so I left everything as it was."
 RECENT = 36 * 60 * 60  # seconds that count in the chat "Today"
 MOST_SUGGESTIONS = 3  # in one reply
 LONGEST_SUGGESTION = 500  # letters
@@ -283,10 +287,25 @@ class Replies:
             return
         if row["state"] != "waiting" or self.actions.open_in(message) or row["chat"] in self.jobs:
             return
-        if all(one["state"] == "no" and one["changes"] for one in self.actions.of(message) if one["decided_at"]):
+        if self._only_no(message):
             self.chats.finish(row["chat"], message, "done")  # a plain no needs no further words
             return
         self._go_on(message)
+
+    def _only_no(self, message: str) -> bool:
+        """Whether the person said no to every change that a reply asked for."""
+        decided = [one for one in self.actions.of(message) if one["decided_at"]]
+        return bool(decided) and all(one["state"] == "no" and one["changes"] for one in decided)
+
+    def _after_no(self, message: str, turns: list[Turn]) -> list[Turn]:
+        """A no in words. From a call without a result a model reads that something went wrong, and tries again."""
+        refused = {row["call"]: row for row in self.actions.of(message) if row["state"] == "no"}
+        left = [replace(turn, calls=tuple(call for call in turn.calls if call.id not in refused)) for turn in turns]
+        left = [turn for turn in left if turn.answers not in refused and (turn.text.strip() or turn.calls)]
+        what = "; ".join(f"{row['title'] or row['tool']} {row['input']}" for row in refused.values())
+        last = left.pop() if left and left[-1].role == "assistant" and not left[-1].calls else Turn("assistant", "")
+        asked = replace(last, text=f"{last.text}\n\n{ASKED.format(what=what)}".strip())
+        return [*left, asked, Turn("person", NO), Turn("assistant", AFTER_NO)]
 
     def _go_on(self, message: str) -> None:
         row = self.chats.message_row(message)
@@ -431,6 +450,8 @@ class Replies:
         parts = [SYSTEM.format(name=self.settings["name"], today=dates.named(datetime.now().date()))]
         if dealing.offer.by_name:
             parts += [TOOLS.format(names=dealing.names), RESULTS]
+        if off := self.connectors.switched_off(dealing.allowed):
+            parts.append(OFF.format(names=_quoted(off)))
         self.main.look()
         away = self.models.is_away(model)
         if (text := self.main.for_models()) and (not away or self.settings["main_to_clouds"]):
@@ -575,14 +596,21 @@ class Replies:
             assert ended is not None
             if ended.why == "length":
                 self.chats.new_part(chat, message, "note", data={"what": "too_long_to_finish"})
-            if not calls and dealing.only_says_so(text):
+            untrue, then = ("", "") if calls else dealing.untrue(text)
+            if untrue:
                 if not nudge:
-                    # What isn't true doesn't stay. The model gets one more chance to really do it.
-                    nudge = (Turn("assistant", text), Turn("person", NOT_DONE))
+                    # What isn't true doesn't stay. The model gets one more chance to do it, or to say it right.
+                    nudge = (Turn("assistant", text), Turn("person", untrue))
                     if written:
                         self.chats.drop_part(message, written)
                     continue
-                self.chats.new_part(chat, message, "note", data={"what": "nothing_changed"})
+                if then == "note":
+                    self.chats.new_part(chat, message, "note", data={"what": "nothing_changed"})
+                elif then in ("drop", "broken") and written:
+                    self.chats.drop_part(message, written)
+                    text = ""
+                if then == "broken":
+                    raise ModelProblem("broken", "The answer was raw data.")
             if not calls:
                 if not text.strip() and not any(turn.role == "tool" for turn in extra):
                     raise ModelProblem("broken", "The answer was empty.")
@@ -604,6 +632,11 @@ class Replies:
             return "The line must be one short sentence.", True
         if self.main.has(line):
             return "This is in the main file already.", False
+        if only_asks(dealing.said):
+            return (
+                "Nothing was offered, and nothing is in the main file. The person only asked something, so just answer "
+                "it, without a word about the main file."
+            ), True
         if dealing.mistaken_for_a_change():
             return (
                 f"Nothing was offered yet. The person also has {dealing.names}. If they want something done or marked "
@@ -627,7 +660,7 @@ class Replies:
         """Says once in a chat what the person should know about how it was answered."""
         known = [part["data"] for one in self.chats.path(chat) for part in one["parts"] if part["kind"] == "note"]
         for note in notes:
-            if not any(note["what"] == one["what"] and note.get("name") == one.get("name") for one in known):
+            if not any(all(note.get(key) == one.get(key) for key in ("what", "name", "since")) for one in known):
                 self.chats.new_part(chat, message, "note", data=note)
 
     def _end_step(self, chat: str, message: str) -> None:
@@ -644,20 +677,34 @@ class Replies:
         if hidden and dealing.away:
             notes.append({"what": "left_out"})
         given: dict[str, frozenset[int]] = {}  # which pieces of the long files the model has already
+        old: dict[str, float] = {}  # what is switched off now, and from when the last word about it is
         path = self.chats.path(chat)
         if self.chats.row(chat)["kind"] == "today":
-            path = _lately(path, until)
+            path = _newest(_lately(path, until), until)
         for message in path:
             if message["id"] == until:
                 break
             private = message["id"] in hidden
             if private and dealing.away:
                 continue
+            used = {one.connector for one in self.turns.of(message["id"]) if one.connector}
+            off = self.connectors.switched_off(list(used)) if used else []
+            old |= dict.fromkeys(off, message["created"])
             if about := _scheduled(message):
-                heading = f'[From the app: the scheduled message "{about["name"]}" was due on {about["day"]}.]'
+                then = datetime.fromtimestamp(message["created"])
+                ago = (datetime.now().date() - then.date()).days
+                day = {0: "today", 1: "yesterday"}.get(ago, f"on {dates.named(then.date())}")
+                since = OFF_SINCE.format(names=_quoted(off)) if off else ""
+                heading = (
+                    f'[From the app: the scheduled message "{about["name"]}", as things were {day} at {then:%H:%M}.'
+                    f"{since}]"
+                )
                 found.append(Said(message["id"], Turn("person", heading), private))
             if message["role"] == "assistant" and (kept := self.turns.of(message["id"])):
-                for turn in dealing.answered(kept, message["id"]):
+                turns = dealing.answered(kept, message["id"])
+                if self._only_no(message["id"]):
+                    turns = self._after_no(message["id"], turns)
+                for turn in turns:
                     if turn.role == "tool":  # enough to know what it was about
                         turn = replace(turn, text=shorten(turn.text, max(150, limit * 8 // 100)))
                     found.append(Said(message["id"], replace(turn, replay=None), private))
@@ -682,6 +729,7 @@ class Replies:
             if text.strip() or images:
                 role: Any = message["role"]
                 found.append(Said(message["id"], Turn(role, text, images=tuple(images)), private))
+        notes += [{"what": "switched_off", "name": name, "since": since} for name, since in old.items()]
         return found
 
     async def _material(
@@ -742,10 +790,23 @@ def _scheduled(message: dict[str, Any]) -> dict[str, Any] | None:
     return next((part["data"] for part in message["parts"] if part["kind"] == "scheduled"), None)
 
 
+def _quoted(names: list[str]) -> str:
+    return ", ".join(f'"{name}"' for name in names)
+
+
 def _lately(path: list[dict[str, Any]], until: str) -> list[dict[str, Any]]:
     """The last day and a half before a message. What was on last week only confuses a question about today."""
     then = next((one["created"] for one in path if one["id"] == until), 0)
     return [one for one in path if one["created"] > then - RECENT]
+
+
+def _newest(path: list[dict[str, Any]], until: str) -> list[dict[str, Any]]:
+    """Without what a scheduled message said before, when it has come again since. Old lists aren't right any more, and
+    a model needs minutes to read them all."""
+    before = next((at for at, one in enumerate(path) if one["id"] == until), len(path))
+    path = path[: before + 1]
+    last = {about["scheduled"]: one["id"] for one in path[:before] if (about := _scheduled(one))}
+    return [one for one in path if not (about := _scheduled(one)) or one["id"] in (last.get(about["scheduled"]), until)]
 
 
 def _text(message: dict[str, Any]) -> str:

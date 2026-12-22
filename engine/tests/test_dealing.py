@@ -103,7 +103,9 @@ def test_a_no_is_a_no(live: Live) -> None:
         assert called(here) == [] and len(here.models.log) == asked  # no model has to comment on it
         await here.send(page, "And now?")
         await done(page)
-        assert "The person said no" in sent(here)
+        # In plain words, or a model makes up who refused it and asks for the same again.
+        assert "You said no, so I left everything as it was." in sent(here) and "Water the roses" in sent(here)
+        assert '"tool"' not in json.dumps([one["role"] for one in here.models.log[-1]["body"]["messages"]])
         assert called(here) == []
 
     live(check)
@@ -183,7 +185,7 @@ def test_several_cards_in_one_reply(live: Live) -> None:
         await done(page)
         assert called(here, "complete_task") == [{"id": 11}]
         last = sent(here)
-        assert "The person said no" in last and "Return the library books" in last
+        assert "The person pressed No" in last and "Return the library books" in last
 
     live(check)
 
@@ -555,6 +557,70 @@ def test_nothing_is_called_done_that_was_not_done(live: Live) -> None:
         await stubborn.finished()
         notes = [part["data"]["what"] for part in stubborn.messages[-1]["parts"] if part["kind"] == "note"]
         assert notes == ["nothing_changed"]
+
+    live(check)
+
+
+def test_nothing_is_called_saved_that_waits_for_a_click(live: Live) -> None:
+    async def check(here: World) -> None:
+        for orders, text in (
+            ("I've noted your allergy in your main file. You can add it with the button.", "The button adds it."),
+            ("I've noted that, and I am stubborn.", ""),  # then the card alone says it right
+        ):
+            here.models.orders = orders
+            page = await here.chat("suggests")
+            await here.send(page, "Please remember. save this: Allergic to peanuts")
+            assert (await page.finished())["state"] == "done"
+            kinds = [part["kind"] for part in page.messages[-1]["parts"] if part["kind"] != "step"]
+            assert kinds == ["suggestion", "text"] if text else kinds == ["suggestion"]
+            assert page.text() == text
+
+    live(check)
+
+
+def test_nothing_is_promised_for_later(live: Live) -> None:
+    async def check(here: World) -> None:
+        here.models.orders = "I can't reach it. I'll try again later.\n---\nI can't reach it. You can ask me again."
+        page = await here.chat("speaks")
+        await here.send(page, "Move the plumber to Friday")
+        assert (await page.finished())["state"] == "done"
+        assert page.text() == "I can't reach it. You can ask me again."
+
+    live(check)
+
+
+def test_raw_data_is_no_answer(live: Live) -> None:
+    async def check(here: World) -> None:
+        raw = '{"tasks": [{"id": 11, "title": "Water the tomatoes"}]}\n\n[Worked out by the app: today is Tuesday]'
+        here.models.orders = f"{raw}\n---\nYou still have to water the tomatoes."
+        page = await here.chat("speaks")
+        await here.send(page, "What do I still have to do?")
+        assert (await page.finished())["state"] == "done"
+        assert page.text() == "You still have to water the tomatoes."
+        here.models.orders = raw
+        page = await here.chat("speaks")
+        await here.send(page, "What do I still have to do?")
+        assert (await page.finished())["state"] == "failed"
+        assert "tomatoes" not in page.text()
+        here.models.orders = '[{"name": "Rose"}]'
+        page = await here.chat("speaks")
+        await here.send(page, "Give me an example of JSON")
+        await page.finished()
+        assert page.text() == '[{"name": "Rose"}]'
+
+    live(check)
+
+
+def test_a_question_is_nothing_to_remember(live: Live) -> None:
+    async def check(here: World) -> None:
+        page = await here.chat("doer")
+        await here.send(page, "What is on today?")  # the order comes from the model, not from the person
+        await page.finished()
+        here.models.orders = 'call suggest_for_main_file {"line": "Tasks are switched off"}'
+        await here.send(page, "And what is on tomorrow?")
+        await page.finished()
+        assert not [part for part in page.messages[-1]["parts"] if part["kind"] == "suggestion"]
+        assert "The person only asked something" in sent(here)
 
     live(check)
 

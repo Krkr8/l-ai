@@ -217,7 +217,11 @@ type ValuesProps = {
 export function Values({ input, meant = {}, strange }: ValuesProps) {
   const all = Object.entries(input);
   if (!all.length) return <p className="soft">{t("value.none")}</p>;
-  const names = labels(Object.keys(input));
+  // "Id" says nothing to a person who sees the title of the entry beside it.
+  const names = labels(Object.keys(input)).map((label, at) => {
+    const name = all[at]?.[0] ?? "";
+    return /^ids?$/i.test(name) && meant[name] ? t("value.entry") : label;
+  });
   return (
     <dl className="values">
       {all.map(([name, value], at) => (

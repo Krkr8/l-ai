@@ -7,6 +7,7 @@ come from the lookups. After two bad tries there are no words, only the list.
 
 import json
 import re
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -121,6 +122,8 @@ def ask(material: Material, name: str, limit: int) -> Request:
 def draft(material: Material) -> str:
     """What code can say about the list, in plain words. Small models get the facts right when they only retell them."""
     today, said, number = material.now.date(), [], 0
+    per_day, told = _per_day(material), False
+    fullest = _fullest(material)
     found = {}
     for group in material.groups:
         found[group.what] = list(enumerate(group.entries, number + 1))
@@ -142,23 +145,55 @@ def draft(material: Material) -> str:
             if day := numbered[1].day:
                 days.setdefault(day, []).append(numbered)
         for day, those in days.items() if len(days) < 3 else ():
-            said.append(f"{_when(day, today).capitalize()}: {_some(those)}.")
+            said.append(f"{_at_front(day, today)}: {_some(those)}.")
         if len(days) > 2:
-            most = max(len(those) for those in days.values())
-            fullest = [day for day, those in days.items() if len(those) == most]
             first, those = next(iter(days.items()))
-            said.append(f"{_many(len(entries), 'comes', 'come')} after that. {_when(first, today).capitalize()}: {_some(those)}.")  # fmt: skip  # noqa: E501
-            if len(fullest) == 1 and fullest[0] != first:
-                said.append(f"The fullest day is {_when(fullest[0], today)}, with {_some(days[fullest[0]])}.")
-            elif len(fullest) == 1:
+            said.append(f"{_many(len(entries), 'comes', 'come')} after that. {_at_front(first, today)}: {_some(those)}.")  # fmt: skip  # noqa: E501
+            if fullest == [first] and per_day[first] > per_day[today]:
                 said.append("That is the fullest day.")
+                told = True
     elif material.ahead and material.whole:
         said.append("Nothing comes tomorrow." if material.ahead == 1 else "Nothing comes in the next seven days.")
+    wanted = FULLEST.search(plain(material.wish)) is not None
+    coming = sorted({one.day for _, one in found.get("next", []) if one.day})
+    if not told and (wanted or (len(fullest) == 1 and len(coming) > 2)):
+        # Those of the first days were named already.
+        fresh = [
+            one for one in found.get("next", []) if len(coming) > 2 and one[1].day in fullest and fullest != coming[:1]
+        ]
+        said.append(_about_fullest(material, fresh))
     if entries := found.get("undated"):
         said.append(f"{_many(len(entries), 'has', 'have')} no date: {_some(entries)}.")
     if entries := found.get("done"):
         said.append(f"{_many(len(entries), 'is', 'are')} done: {_some(entries)}.")
-    return " ".join(said)
+    return " ".join(one for one in said if one)
+
+
+def _per_day(material: Material) -> Counter[date]:
+    """How many entries each day has, from today on."""
+    return Counter(one.day for group in material.groups if group.what in ("today", "next")
+                   for one in group.entries if one.day)  # fmt: skip
+
+
+def _fullest(material: Material) -> list[date]:
+    """The day with the most entries, or all of them when several have as many."""
+    per_day = _per_day(material)
+    return sorted(day for day, count in per_day.items() if count == max(per_day.values()))
+
+
+def _about_fullest(material: Material, fresh: list[tuple[int, Entry]]) -> str:
+    fullest, per_day, today = _fullest(material), _per_day(material), material.now.date()
+    if not fullest or not material.whole:
+        return ""
+    names = ["today" if day == today else _when(day, today) for day in fullest]
+    if len(fullest) == 1:
+        count = per_day[fullest[0]]
+        if fresh:
+            return f"The fullest day is {names[0]}, with {_some(fresh)}."
+        return f"The fullest day is {names[0]}, with {'one thing' if count == 1 else f'{count} things'}."
+    if len(fullest) == 2 and per_day[fullest[0]] > 1:
+        return f"No day stands out: {names[0]} and {names[1]} are equally full, with {per_day[fullest[0]]} things each."
+    return "No day stands out as the fullest."
 
 
 def _many(count: int, one: str, more: str) -> str:
@@ -177,6 +212,10 @@ def _when(day: date | None, today: date) -> str:
     if day is None:
         return ""
     return "tomorrow" if day == today + timedelta(1) else f"{dates.DAYS[day.weekday()]}, {day.day} {dates.MONTHS[day.month - 1]}"  # fmt: skip  # noqa: E501
+
+
+def _at_front(day: date, today: date) -> str:
+    return "Tomorrow" if day == today + timedelta(1) else _when(day, today)
 
 
 async def write(model: Model, material: Material, name: str) -> str:
@@ -226,8 +265,12 @@ def tidy(text: str, titles: list[str]) -> str:
     for number, title in enumerate(titles, 1):
         if len(title) > 5 and titles.count(title) == 1:
             text = re.sub(rf"(?<!\w)[\"“„«*]*{re.escape(title)}[\"”“»*]*(?!\w)", f"[{number}]", text, flags=re.I)
+    for number, title in enumerate(titles, 1):  # "you call Call the plumber"
+        text = re.sub(rf"\b{re.escape((title.split() or [title])[0])}\s+\[{number}\]", f"[{number}]", text, flags=re.I)
     text = re.sub(r"[(\[]\s*(\[\d+\])\s*[)\]]", r"\1", text)
-    return re.sub(r"\[(\d+)\](?:[\s:,–-]*\[\1\])+", r"[\1]", text).strip()
+    text = re.sub(r"\[(\d+)\](?:[\s:,–-]*\[\1\])+", r"[\1]", text)
+    text = re.sub(r"(?<=\d\])[ \t]+(?=\[\d)", ", ", text).strip()
+    return re.sub(r"(?<=[.!?؟])\s+[^.!?؟]*:$", "", text)  # "Here is the list:"
 
 
 def filled(text: str, titles: list[str]) -> str:
@@ -269,6 +312,8 @@ def check(text: str, material: Material) -> str:
         or _wrongly_many(bare, source, material)
         or _wrongly_free(bare, material)
         or _wrongly_sure(bare, material)
+        or _wrongly_compared(text, material)
+        or _wrongly_shared_out(bare, material)
         or _wrongly_done(text, material)
     )
 
@@ -306,12 +351,17 @@ def _wrong_days(text: str, bare: str, source: str, material: Material, today: da
 
 def _wrong_numbers(bare: str, source: str, material: Material) -> str:
     sizes = [len(group.entries) for group in material.groups]
+    days_ahead = [one.day for group in material.groups if group.what == "next" for one in group.entries if one.day]
     days = [one.day for group in material.groups for one in group.entries]
     counts = {
         *sizes,
         *(days.count(day) for day in days),
         sum(sizes),
         sum(len(group.entries) for group in material.groups if group.what in ("overdue", "today")),
+        *(
+            sum(group.what == "next" and one.day != min(days_ahead) for one in group.entries)
+            for group in material.groups
+        ),
     }
     numbers = {int(one) for one in re.findall(r"\d+", source)} | counts | {material.now.day, material.now.year}
     clocks = {(int(match[1]), match[2]) for match in CLOCK.finditer(source)}
@@ -352,7 +402,7 @@ LATE = re.compile(
 )
 
 
-NONE = re.compile(r"\b(?:nothing|no|not|none|nicht|nichts|keine?|kein)\b|لا |ليس|لم ")
+NONE = re.compile(r"\b(?:nothing|no|not|none|neither|without|weder|ohne|nicht|nichts|keine?|kein)\b|لا |ليس|لم |دون ")
 NOTHING_AT_ALL = re.compile(
     r"\b(?:nothing|no (?:other |more |further )?(?:tasks?|entries|things)|none|nichts|keine (?:weiteren )?aufgaben?)\b|"
     r"لا شيء|لا يوجد|لا توجد|ليس لديك|ليس عندك"
@@ -380,13 +430,136 @@ THEIR_DAY = re.compile(
 )
 
 
+ASKS_FOR_THEIR_DAY = re.compile(
+    r"\b(?:overdue|due|my tasks?|to do list|to-do list|appointments?|my calendar|agenda|deadlines?|still open|busiest|"
+    r"fullest|what (?:is|s|i have|do i have|have i)(?: got)?(?: still| left)?(?: on| open| planned| up| coming| there|"
+    r" to do)? (?:today|tomorrow|this week|next week)|what comes|(?:coming|next|my) (?:week|day) looks|"
+    r"how (?:is|does|will) my|(?:uber)?fallig|meine aufgaben|termine?|"
+    r"was (?:steht|liegt|kommt|habe ich)\b.{0,30}\b(?:heute|morgen|woche)|wie (?:sieht|wird) (?:mein|meine|die))\b|"
+    r"مهامي|مهام اليوم|موعد|مواعيد|تقويم|متاخر|مطلوب|مستحق|ازدحام|كيف يبدو|ما بقي|ماذا (?:لدي|عندي)"
+)
+HOW_IT_IS = re.compile(
+    r"\byou(?: ve| have| ll have| will have| ve got| have got)\b(?: \w+){0,3} (?:time|moments?|day|evening|week|"
+    r"morning|afternoon|weekend|hours?)\b|"
+    r"\b(?:(?:your|the|this|a)(?: coming| next| whole)? (?:day|evening|week|morning|afternoon|weekend)(?: ahead)?|"
+    r"today|tomorrow) (?:is|looks|will be|seems|feels|has|holds|brings)\b(?! (?:"
+    + "|".join(day for day in dates.WEEKDAYS if day.isascii())
+    + r"|the|\d))|"
+    r"\bdu hast\b(?: \w+){0,3} zeit\b|\b(?:dein|deine|der|die) (?:tag|abend|woche|morgen) (?:ist|wird|sieht)\b|"
+    r"(?:لديك|عندك)(?: \S+){0,2} (?:ال)?وقت|(?:يومك|مساوك|اسبوعك)"
+)
+
+
+def is_about_their_day(wish: str) -> bool:
+    """Whether the person wants to hear what is due. Only a lookup can answer that."""
+    return ASKS_FOR_THEIR_DAY.search(plain(wish)) is not None
+
+
 def _wrongly_knowing(bare: str, material: Material) -> str:
     """Says how the person's day looks although nobody looked."""
     if material.asked:
         return ""
     for part in re.split(r"[.!?؟;,،:\n]+", plain(bare)):
-        if LATE.search(part) or (THEIR_DAY.search(part) and (NOTHING_AT_ALL.search(part) or FREE_DAY.search(part))):
+        if (
+            HOW_IT_IS.search(part)
+            or FULLEST.search(part)
+            or LATE.search(part)
+            or (THEIR_DAY.search(part) and (NOTHING_AT_ALL.search(part) or FREE_DAY.search(part)))
+        ):
             return "nothing was looked up, so nobody knows what there is or whether anything is overdue"
+    return ""
+
+
+FULLEST = re.compile(
+    r"\b(?:fullest|busiest|heaviest|(?:the )?most (?:tasks?|items?|things?|entries|appointments?|to do|full|packed|"
+    r"busy)|the most(?! of\b)|vollste\w*|vollsten|meisten|geschaftigste\w*)\b|الاكثر|اكثر يوم|اكثر الايام|"
+    r"الاكثف|ازدحاما"
+)
+COMPARED = re.compile(
+    r"\b(?:light(?:er|est)|quiet(?:er|est)|calm(?:er|est)|heavier|busier|fuller|empt(?:ier|iest)|fewest|"
+    r"grows?|gets? (?:busy|full|heavy)|picks up|slows down|winds down|"
+    r"increases?|ruhiger|ruhigste\w*|voller|leerer|leichter|"
+    r"wenigsten)\b|\b(?:اخف|اهدا|اقل|تزداد|يزداد|تزيد|تقل|يخف)\b"
+)
+EQUAL = re.compile(r"\b(?:equal|equally|same|each|even|evenly|alike|gleich\w*|jeweils)\b|متساو|بالتساوي|نفس")
+CLAUSES = re.compile(r"[,;،؛:]\s|\b(?:and|but|while|und|aber|wahrend)\b|\sو(?=\w)")
+
+
+def _days_in(part: str, material: Material) -> set[date]:
+    """The days that a part of a sentence is about, by name or by what is named."""
+    entries = [one for group in material.groups for one in group.entries]
+    named = {entries[int(match[1]) - 1].day for match in MARK.finditer(part)}
+    return {day for day in named if day} | _days_said(MARK.sub(" ◆ ", part), material)
+
+
+def _days_said(text: str, material: Material) -> set[date]:
+    """On a Tuesday, "Tuesday" is today, unless the list has something for the next one."""
+    today, listed = material.now.date(), _per_day(material)
+    said = {one.first for one in dates.find(text, today) if one.exact}
+    return {today if day == today + timedelta(7) and day not in listed else day for day in said}
+
+
+def _wrongly_compared(text: str, material: Material) -> str:
+    """Says which day is the fullest, or fuller than another, and it isn't so."""
+    if not material.groups:
+        return ""
+    fullest, today, before = _fullest(material), material.now.date(), ""
+    for sentence in re.split(r"(?<=[.!?؟])\s+|\n+", text):
+        if not material.texts and COMPARED.search(plain(sentence)):
+            return "it compares days with each other, and only which one is the fullest is known"
+        for clause in CLAUSES.split(sentence):
+            if not FULLEST.search(plain(clause)):
+                continue
+            if len(fullest) != 1:
+                named = _days_in(sentence, material)
+                if not (NONE.search(plain(sentence)) or (EQUAL.search(plain(sentence)) and named <= set(fullest))):
+                    return "no day has more than all others"
+                continue
+            days = _days_in(clause, material) or _days_in(sentence, material) or _days_in(before, material)
+            if days != set(fullest) or NONE.search(plain(clause)):
+                return f"the fullest day is {'today' if fullest[0] == today else _when(fullest[0], today)}"
+        before = sentence
+    return ""
+
+
+ELSEWHERE = re.compile(
+    r"\b(?:after|since|until|before|by|from|in all|altogether|nach|seit|bis|vor|ab|insgesamt)\b|بعد|منذ|حتي|حتى|قبل"
+)
+
+
+THINGS = r"(?:tasks?|things?|items?|entry|entries|appointments?|aufgaben?|termine?|dinge?|sachen?|auftrage?)"
+SOME = re.compile(rf"\b{THINGS}\b|مهام|مهمه|امور|مواعيد|موعد")
+JUST_ONE = re.compile(
+    rf"\b(?:one|single|just a|only a|ein|eine|einen)(?: (?!or\b)\w+)? {THINGS}\b|(?:مهمه|امر|شيء|موعد) واحد"
+)
+
+
+def _wrongly_shared_out(bare: str, material: Material) -> str:
+    """Says how many things a day has, and it has another number."""
+    if not material.groups or material.texts:
+        return ""
+    per_day, today = _per_day(material), material.now.date()
+    late = sum(len(group.entries) for group in material.groups if group.what == "overdue")
+    known = {
+        int(one) for group in material.groups for one in re.findall(r"\d+", " ".join(x.details for x in group.entries))
+    }
+    for clause in re.split(rf"[.!?؟]\s|\n|{CLAUSES.pattern}", bare):
+        words = plain(clause)
+        days = _days_said(clause, material)
+        if len(days) != 1 or LATE.search(words) or DONE.search(words) or ELSEWHERE.search(words):
+            continue
+        (day,) = days
+        rest = plain(_without_times(clause, material))
+        said = {
+            COUNTS.get(word) or int(word) for word in re.findall(r"\w+", rest) if word in COUNTS or word.isdecimal()
+        }
+        right = {per_day[day], per_day[day] + late} if day == today else {per_day[day]}
+        said -= known
+        if JUST_ONE.search(words):
+            said.add(1)
+        none = not per_day[day] and SOME.search(words) and not NONE.search(words)
+        if none or (said and not said & right):
+            return f"{'today' if day == today else _when(day, today)} has {per_day[day] or 'nothing'} on the list"
     return ""
 
 
@@ -469,5 +642,8 @@ def as_text(groups: list[Group], texts: list[tuple[str, str]], missing: Iterable
         lines.append(f"{GROUPS[group.what]}:")
         lines += [f"- {one.title}" + (f" ({one.day} {one.time})".replace(" )", ")") if one.day else "")
                   for one in group.entries]  # fmt: skip
-    lines += [f"{where} couldn't be looked up, so what is due there isn't known." for where in missing]
+    lines += [
+        f"{where} couldn't be looked up, so what is due there now isn't known. An older list may be wrong."
+        for where in missing
+    ]
     return "\n".join([*lines, *(f"{where}: {json.dumps(text[:300], ensure_ascii=False)}" for where, text in texts)])

@@ -3,8 +3,13 @@
 import re
 
 NAMES = ("result", "file", "main_file")
-MARK = re.compile(rf"</?(?:{'|'.join(NAMES)})(?:\s[^<>\n]{{0,300}})?/?>", re.I)
-SIGN = re.compile(r"`+|<|\n")
+NOTES = ("[Worked out by the app", "[From the app")  # how remarks of the app to a model begin
+MARK = re.compile(
+    rf"</?(?:{'|'.join(NAMES)})(?:\s[^<>\n]{{0,300}})?/?>|"
+    rf"(?:{'|'.join(map(re.escape, NOTES))})[,:][^\]\n]{{0,2000}}\]",
+    re.I,
+)
+SIGN = re.compile(r"`+|<|\[|\n")
 BEGUN = re.compile(r"</?([a-z_]*)(\s[^<>\n]{0,300})?", re.I)
 
 
@@ -61,6 +66,9 @@ class Marks:
 
 
 def _may_be_one(text: str) -> bool:
+    if text.startswith("["):
+        known = any(one.startswith(text) or text.startswith(one) for one in NOTES)
+        return known and "\n" not in text and len(text) < 2050
     begun = BEGUN.fullmatch(text)
     if not begun:
         return False

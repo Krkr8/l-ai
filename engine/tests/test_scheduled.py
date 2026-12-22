@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
@@ -313,6 +314,93 @@ def test_nobody_knows_the_day_when_nothing_was_looked_up() -> None:
     assert "nobody knows" not in wording.check("There is nothing overdue.", material(groups=[]))
 
 
+def test_how_a_day_is_isnt_guessed() -> None:
+    alone = material(groups=[], asked=False)
+    for text in ("You have time to tend to your greenhouse and spend a quiet moment with Biscuit.",
+                 "You have a quiet moment today.", "The coming week looks like a gentle rhythm.",
+                 "The fullest day will be the one where you feel most settled.", "Today is quiet.",
+                 "Du hast heute etwas Zeit.", "لديك بعض الوقت اليوم."):  # fmt: skip
+        assert "nobody knows" in wording.check(text, alone), text
+    assert wording.check("Good morning. Today is Wednesday, March 18.", alone) == ""
+
+
+def test_who_wants_to_hear_about_their_day() -> None:
+    words = Path(__file__).parents[2] / "web/src/words"
+    wishes = [wish for name in ("en.ts", "ar.ts")
+              for wish in re.findall(r'"schedule.(?:morning|evening|weekly)_wish": "(.+)"', (words / name).read_text("utf-8"))]  # fmt: skip
+    assert len(wishes) == 6
+    for wish in (*wishes, "What is on today, and what is overdue", "Was steht heute an?", "How is my week?"):
+        assert wording.is_about_their_day(wish), wish
+    for wish in (
+        "A short poem",
+        "Tell me a joke",
+        "A word of Spanish with an example",
+        "What happened today in history?",
+    ):
+        assert not wording.is_about_their_day(wish), wish
+
+
+def things_on(*days: int) -> wording.Material:
+    """One entry for each of these days from now on, for someone who wants to know the fullest day."""
+    entries = [facts.Entry(f"Thing {n}", "x", TODAY + timedelta(day)) for n, day in enumerate(days)]
+    wish = "What the coming week looks like, and which day is the fullest."
+    return material(groups=facts.groups(entries, TODAY, 7), ahead=7, wish=wish)
+
+
+def test_the_fullest_day() -> None:
+    flat = things_on(0, 1, 2, 4, 6)  # Wednesday, Thursday, Friday, Sunday, Tuesday: one thing each
+    assert wording.draft(flat).endswith("No day stands out as the fullest.")
+    for text in ("The day with the most tasks is the one with four items coming up.",
+                 "The day with the most tasks is tomorrow.", "The day with the most items is the one after that.",
+                 "The coming week is fullest on Friday.", "Am vollsten ist der Freitag.",
+                 "The week is lightest today with one task, then grows heavier tomorrow with two.",
+                 "اليوم الأكثر ازدحامًا هو الجمعة.", "ثم تزداد المهام في الأيام التالية."):  # fmt: skip
+        assert wording.check(text, flat), text
+    for text in ("No day stands out as the fullest.", "Kein Tag ist der vollste.", "لا يوجد يوم هو الأكثر ازدحامًا.",
+                 "Neither tomorrow nor Friday is the fullest.", "Tomorrow brings one thing, and three more come later.",
+                 "Today there is [1], and four things come after that."):  # fmt: skip
+        assert wording.check(text, flat) == "", text
+    one = things_on(0, 1, 4, 4, 4)
+    assert "Sunday, 22 March: [3], [4] and [5]. The fullest day is Sunday, 22 March, with 3 things." in wording.draft(
+        one
+    )
+    for text in ("The fullest day is Sunday, with [3], [4] and [5].", "Sunday has three things. That is the fullest day.",
+                 "Sunday, with three things, is the busiest day."):  # fmt: skip
+        assert wording.check(text, one) == "", text
+    for text in (
+        "The fullest day is tomorrow.",
+        "No day is the fullest.",
+        "Tomorrow is the busiest day, Sunday has three.",
+    ):
+        assert "the fullest day is Sunday" in wording.check(text, one), text
+    two = things_on(1, 1, 3, 3, 5)
+    assert "equally full, with 2 things each" in wording.draft(two)
+    assert "no day has more" in wording.check("The fullest day is tomorrow.", two)
+    assert wording.check("Tomorrow and Saturday are equally full, no day has the most.", two) == ""
+    now = things_on(0, 0, 0, 1)
+    assert wording.draft(now).endswith("The fullest day is today, with 3 things.")
+    assert wording.check("The week is busiest on Wednesday, with three things.", now) == ""  # that is today
+    for about in (flat, one, two):
+        assert wording.check(wording.draft(about), about) == "", wording.draft(about)
+
+
+def test_how_many_things_a_day_has() -> None:
+    about = things_on(0, 1, 4, 4, 4)
+    for text in ("Tomorrow has two things.", "You have three things today.", "Am Sonntag sind es zwei Dinge.",
+                 "Friday has one task.", "Sunday has a single task.", "Am Samstag steht eine Aufgabe an.",
+                 "Some tasks are waiting on Saturday.", "يوم السبت لديك مهمة واحدة."):  # fmt: skip
+        assert "on the list" in wording.check(text, about), text
+    for text in (
+        "Sunday has three things.",
+        "Three things come on Sunday.",
+        "Four things come after today.",
+        "Tomorrow brings one small thing.",
+        "There are no tasks on Friday.",
+        "One of the things on Sunday is [3].",
+    ):
+        assert wording.check(text, about) == "", text
+
+
 def test_what_is_due_today_is_not_overdue() -> None:
     assert "isn't overdue" in wording.check("Good morning. [2] is still open from before.", material())
     assert wording.check("[2] is today. [1] is still open from before.", material()) == ""
@@ -350,6 +438,9 @@ def test_what_a_small_model_gets_wrong_is_put_right() -> None:
     assert wording.tidy("Today you clean the oven, and then “Call Sam”.", titles) == "Today you [1], and then [2]."
     assert wording.tidy("First **Clean the oven** [1], then [2].", titles) == "First [1], then [2]."
     assert wording.tidy("[2]", titles) == "[2]"
+    assert wording.tidy("Today: [1] [2].", titles) == "Today: [1], [2]."
+    assert wording.tidy("Tomorrow, you will call [2].", titles) == "Tomorrow, you will [2]."
+    assert wording.tidy("Two things today. Here is the full list:", titles) == "Two things today."
     assert wording.tidy('Two things.\n\n<result from="x">\n[1], Friday\n</result>', titles) == "Two things."
     assert wording.tidy("Tomorrow there is ([1]) and [[2]].", titles) == "Tomorrow there is [1] and [2]."
     for text in ("[1] ist bereits erledigt.", "[1] is already done.", "All of it is finished."):
@@ -584,8 +675,9 @@ def test_a_message_that_looks_nowhere_says_so(live: Live) -> None:
         assert part(page, "text") is None
         data = part(page, "facts")["data"]
         assert data["why"] == "nowhere" and data["looked"] is False
+        assert not here.models.log  # what a model would say about the day is a guess
         here.models.orders = "Good morning! Nothing is overdue today."
-        await add(here, morning(time="07:50"))
+        await add(here, morning(time="07:50", wish="Something kind to begin with."))
         page = await today(here)
         assert part(page, "text")["text"] == "Good morning!" and part(page, "facts")["data"]["why"] == ""
 
@@ -652,6 +744,54 @@ def test_questions_about_today(live: Live) -> None:
         roles = [one["role"] for one in here.models.log[-1]["body"]["messages"]]
         assert all(one != other or one == "tool" for one, other in pairwise(roles)), roles
         assert "Water the tomatoes" in json.dumps(here.models.log[-1]["body"])
+
+    live(check)
+
+
+def test_old_lists_dont_pass_for_new_ones(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        here.models.orders = "Start with [1]."
+        id = await add(here, morning(found))
+        page = await today(here)
+        for _ in range(2):
+            (await here.http.post(f"/api/scheduled/{id}/send", json={})).raise_for_status()
+            await page.finished()
+        (await here.http.patch(f"/api/connectors/{found['id']}", json={"on": False})).raise_for_status()
+        (await here.http.post(f"/api/scheduled/{id}/send", json={})).raise_for_status()
+        await page.finished()
+        await here.send(page, "What do I still have to do today?")
+        await page.finished()
+        body = json.dumps(here.models.log[-1]["body"])
+        assert body.count("the scheduled message") == 1  # only the newest, which says what isn't known
+        assert "Water the tomatoes" not in body and "An older list may be wrong" in body
+        assert "has switched" in body and "off for now, so you can't look there" in body
+
+    live(check)
+
+
+def test_a_list_from_before_the_switch_is_called_old(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        here.models.orders = "Start with [1]."
+        await add(here, morning(found))
+        page = await today(here)
+        old = "which is switched off now, so it may have changed since"
+        await here.send(page, "What do I still have to do today?")
+        await page.finished()
+        assert old not in json.dumps(here.models.log[-1]["body"])
+        (await here.http.patch(f"/api/connectors/{found['id']}", json={"on": False})).raise_for_status()
+        await here.send(page, "And what do I still have to do today?")
+        await page.finished()
+        body = json.dumps(here.models.log[-1]["body"])
+        assert old in body and "Water the tomatoes" in body
+        note = part(page, "note")["data"]  # the app says it itself: a model may forget it
+        assert (note["what"], note["name"], note["since"]) == ("switched_off", "tasks", page.messages[0]["created"])
+        await here.send(page, "And tomorrow?")
+        await page.finished()
+        assert part(page, "note") is None  # once is enough
 
     live(check)
 

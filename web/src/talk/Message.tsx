@@ -11,7 +11,7 @@ import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import type { FileBrief, Message, Part, ScheduledData } from "../state/types";
 import { Facts, Heading, Trouble } from "../today/Facts";
-import { problem, t, type Word } from "../words";
+import { problem, t, type Word, when } from "../words";
 import { useArrival } from "./arrival";
 import { Sent } from "./Files";
 import { opened } from "./found";
@@ -159,6 +159,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
                 {t(`note.${first.data?.what}` as Word, {
                   name: first.data?.name ?? "",
                   percent: first.data?.percent ?? "",
+                  time: first.data?.since ? when(Number(first.data.since), true) : "",
                 })}
               </p>
             );
@@ -222,15 +223,20 @@ function Pen({ on, told, children }: { on: boolean; told: ReactNode; children: R
 }
 
 const PATIENCE = 3000; // ms without anything new
+const VERY_PATIENT = 12_000; // ms after which somebody asks whether the other side is there at all
 
 /** Why nothing comes. It stands beside the pen, so that it never moves anything. */
 function Waiting({ message }: { message: Message }) {
   const last = message.parts.at(-1);
   const now = `${message.parts.length} ${last?.text.length} ${last?.data?.state}`;
-  const [slow, setSlow] = useState("");
+  // Who comes back to a chat that has been waiting for a while doesn't wait once more to hear why.
+  const [slow, setSlow] = useState(() =>
+    last?.kind !== "text" && Date.now() - message.created * 1000 > PATIENCE ? now : "",
+  );
+  const [long, setLong] = useState("");
   useEffect(() => {
-    const timer = setTimeout(() => setSlow(now), PATIENCE);
-    return () => clearTimeout(timer);
+    const timers = [setTimeout(() => setSlow(now), PATIENCE), setTimeout(() => setLong(now), VERY_PATIENT)];
+    return () => timers.forEach(clearTimeout);
   }, [now]);
   const answering = useKnown((known) => known.local.answering);
   const starting = useKnown((known) => known.local.state === "starting");
@@ -243,6 +249,7 @@ function Waiting({ message }: { message: Message }) {
   const model = source?.models.find((one) => message.model === `${source.id}/${one.name}`);
   if (slow !== now) return null;
   const why = whyWaiting(message, {
+    long: long === now,
     answering,
     starting,
     away: !!model?.away,

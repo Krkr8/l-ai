@@ -396,6 +396,8 @@ class Scheduled:
             if came and not (material.asked and (material.whole or material.groups or material.texts)):
                 # Nothing is known, or only that some of it holds nothing. A model would call that a free day.
                 raise Speechless("" if given == came else "private")
+            if not came and wording.is_about_their_day(row["wish"]):
+                raise Speechless("nowhere")  # nobody looked, so whatever a model says about the day is a guess
             found = self.replies.models.find(model)
             step = self.chats.new_part(chat, message, "step", data={"what": "wording", "state": "busy"})
             try:

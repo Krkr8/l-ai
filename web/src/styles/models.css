@@ -457,8 +457,12 @@
   gap: 8px;
   margin-block-end: 4px;
   padding: 4px;
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--bg);
+}
+.files .where:focus-within:has(input:focus) {
+  border-color: var(--soft);
 }
 .files .where input {
   width: 100%;

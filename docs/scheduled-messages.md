@@ -37,6 +37,8 @@ The model only writes the sentences above the list. Code does the rest: it looks
 
 If a connector can't be reached, L-Ai tries again a few times. Then the message says what is missing.
 
+A message that looks nowhere, because you switched it on before adding a connector, can't know what is due. It says so, and **Choose where it looks** opens its settings.
+
 ## Notifications
 
 With **Tell me on the desktop**, a quiet notification appears when a message has arrived and L-Ai isn't in front.

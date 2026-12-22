@@ -7,7 +7,7 @@ import pytest
 
 from connector_server import MANY, TASKS
 from l_ai import dates, toolbox
-from l_ai.dealing import claims_a_change
+from l_ai.dealing import claims_a_change, claims_it_saved, claims_it_wrote, is_raw, only_asks, promises_more
 from l_ai.models.base import strict_json
 from l_ai.origins import asks_for_search
 from l_ai.toolbox import Usable
@@ -185,6 +185,40 @@ def test_who_says_that_something_was_done(text: str, claims: bool) -> None:
     assert claims_a_change(text) == claims
 
 
+@pytest.mark.parametrize(
+    ("text", "claims"),
+    [
+        ("I've noted your peanut allergy in your main file. You can add it with the button.", True),
+        ("Got it, I'll remember that.", True),
+        ("Noted! That's saved now.", True),
+        ("Ich habe das notiert.", True),
+        ("لقد حفظت ذلك.", True),
+        ("You can add this to your main file with the button.", False),
+        ("I haven't saved it yet, the button adds it.", False),
+        ("If you press the button, it is added.", False),
+        ("Das kannst du mit dem Knopf hinzufügen.", False),
+    ],
+)
+def test_who_says_that_something_was_saved(text: str, claims: bool) -> None:
+    assert claims_it_saved(text) == claims
+
+
+@pytest.mark.parametrize(
+    ("text", "promises"),
+    [
+        ("Your list can't be reached right now. I'll try again later.", True),
+        ("I will let you know when it works.", True),
+        ("Ich versuche es später noch einmal.", True),
+        ("سأحاول مرة أخرى لاحقا.", True),
+        ("Try again later.", False),
+        ("I won't try again by myself.", False),
+        ("Let me know when it works, and I'll look again.", False),
+    ],
+)
+def test_who_promises_to_do_something_later(text: str, promises: bool) -> None:
+    assert promises_more(text) == promises
+
+
 def test_an_empty_result() -> None:
     for text in ("", "[]", '{"tasks": []}', '{"tasks": [], "more": false}'):
         assert toolbox.found_nothing(text), text
@@ -197,3 +231,54 @@ def test_an_endless_answer_is_not_empty() -> None:
     assert not toolbox.found_nothing(endless)
     with pytest.raises(ValueError):
         strict_json(endless)
+
+
+@pytest.mark.parametrize(
+    ("text", "only"),
+    [
+        ("What do I still have to do today?", True),
+        ("Thanks. What is next?", False),
+        ("Do I have anything tomorrow, or am I free?", True),
+        ("I'm vegetarian, what can I cook tonight?", False),
+        ("Can you remember that I live in Basel?", False),
+        ("I grow roses", False),
+        ("ماذا لدي اليوم؟", True),
+        ("أنا نباتي، ماذا أطبخ اليوم؟", False),
+        ("Ich bin Vegetarier, was kann ich kochen?", False),
+    ],
+)
+def test_who_only_asks(text: str, only: bool) -> None:
+    assert only_asks(text) is only
+
+
+@pytest.mark.parametrize(
+    ("text", "raw"),
+    [
+        ('{"tasks": []}', True),
+        ('[{"id": 1}] is what I found', True),
+        ("[1] is the first one.", False),
+        ("{name} is a placeholder.", False),
+        ('```json\n{"a": 1}\n```', False),
+    ],
+)
+def test_what_is_raw(text: str, raw: bool) -> None:
+    assert is_raw(text) is raw
+
+
+@pytest.mark.parametrize(
+    ("text", "wrote"),
+    [
+        ("No, I did not move it. I have added this note to the main file to remember it.", True),
+        ("I will add a note to the main file for our future chats.", True),
+        ("I've just noted it in your main file.", True),
+        ("Ich habe es in deiner Hauptdatei notiert.", True),
+        ("لقد أضفت ذلك إلى الملف الرئيسي.", True),
+        ("Your main file says that you live in Basel.", False),
+        ("I can add it to your main file if you want.", False),
+        ("I haven't added anything to the main file.", False),
+        ("It is in your main file already.", False),
+        ("I added two examples to the list.", False),
+    ],
+)
+def test_who_says_it_wrote_into_the_main_file(text: str, wrote: bool) -> None:
+    assert claims_it_wrote(text) is wrote

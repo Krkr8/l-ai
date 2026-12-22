@@ -112,6 +112,7 @@ export const ar: Words = {
   "note.cant_see": "هذا النموذج لا يرى الصور، لذلك لا يعرف ما في «{name}».",
   "note.no_tools": "هذا النموذج لا يستطيع استخدام الموصلات. اختر نموذجًا آخر للبحث فيها أو لتغيير شيء.",
   "note.nothing_changed": "لم يتغيّر شيء في هذا الرد، مهما قال.",
+  "note.switched_off": "«{name}» متوقف. ما تعرفه هذه المحادثة منه يعود إلى {time}.",
   "note.left_out": "أجزاء من هذه المحادثة تبقى على هذا الحاسوب، لذلك لم يحصل عليها هذا النموذج.",
 
   "suggest.label": "اقتراح لملفك الرئيسي",
@@ -178,6 +179,7 @@ export const ar: Words = {
   "wait.away": "ينتظر {name}",
   "wait.picture": "ينظر إلى الصورة",
   "wait.reading": "يقرأ قبل أن يجيب",
+  "wait.no_answer": "لا إجابة بعد",
   "step.many": { two: "خطوتان", few: "{count} خطوات", other: "{count} خطوة" },
 
   "note.too_long_to_finish": "صار الرد أطول مما يستطيع هذا النموذج، وينتهي هنا.",
@@ -189,6 +191,7 @@ export const ar: Words = {
   "value.comma": "، ",
   "value.nothing": "لا شيء",
   "value.empty": "قائمة فارغة",
+  "value.entry": "العنصر",
   "value.none": "لا يُرسل شيء آخر معه.",
 
   "action.label": "{where}: {title}",
@@ -548,8 +551,8 @@ export const ar: Words = {
 
   "files.found": "موجودة على هذا الحاسوب",
   "files.looking": "جارٍ البحث عن ملفات النماذج…",
-  "files.browse": "اختيار ملف",
-  "files.browse_folder": "اختيار مجلد",
+  "files.browse": "اختر ملفًا أو اكتب مساره",
+  "files.browse_folder": "اختر مجلدًا أو اكتب مساره",
   "files.up": "إلى المجلد الأعلى",
   "files.computer": "هذا الحاسوب",
   "files.path": "المجلد أو الملف",

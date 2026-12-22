@@ -33,6 +33,10 @@ pub fn toggle(app: &AppHandle, token: Option<String>) {
         if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
             hide(app);
         } else {
+            // It lies behind another window. Wayland lets only a window that opens come to the front by itself.
+            if cfg!(target_os = "linux") && window.is_visible().unwrap_or(false) {
+                let _ = window.hide();
+            }
             show(&window, token);
         }
         return;

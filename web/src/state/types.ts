@@ -13,6 +13,7 @@ export type PartData = {
   state?: "busy" | "done" | "failed" | "open" | "added" | "declined" | ActionState;
   name?: string;
   percent?: number;
+  since?: number; // when what is said was looked up
   from?: string; // where a suggested line comes from, when it isn't what the person said
   heading?: string | null;
 } & Partial<FileBrief>;

@@ -4,6 +4,7 @@ The model only asks. Whether something happens is decided here and in `actions`,
 """
 
 import asyncio
+import contextlib
 import json
 import re
 from collections.abc import Iterable
@@ -64,9 +65,48 @@ CLAIMS = re.compile(
 )
 
 
+NOT_SAVED = (
+    "[From the app, not from the person: that isn't true yet. Nothing is in the main file: the person sees a card with "
+    "the line and decides. Answer once more, and only say that they can add it with the button.]"
+)
+NOT_OFFERED = (
+    "[From the app, not from the person: that isn't true. Nothing was put into the main file. Answer once more, and "
+    "don't speak of the main file.]"
+)
+MAIN_FILE = re.compile(r"\b(?:main file|hauptdatei)\b|ملفك? ?(?:ال)?ر[ئءي]يسي")
+WROTE = re.compile(
+    r"\bi(?: ve| have| ll| will)? (?:now |just |also )*(?:add(?:ed)?|note[d]?|save[d]?|store[d]?|record(?:ed)?|put|"
+    r"wr[io]te|written|ma[dk]e a note|remember(?:ed)?)\b|\bhabe\b.{0,80}\b(?:notiert|gespeichert|hinzugefugt|"
+    r"eingetragen|vermerkt)\b|\b(?:سجلت|حفظت|اضفت|دونت|ساضيف|ساسجل|ساحفظ)"
+)
+SAVED = re.compile(
+    r"\b(?:i|i ve|i have|i ll|i will|it s|it is|that s)\s+(?:now |just |already |also |been |successfully )*"
+    r"(?:noted|saved|added|remembered|remember|stored|recorded|written|put|made a note|keep (?:it|that|this) in mind)\b"
+    r"|\b(?:habe|hab)\b.{0,80}\b(?:notiert|gespeichert|gemerkt|hinzugefugt|eingetragen|vermerkt)\b|\bmerke ich mir\b|"
+    r"\b(?:سجلت|حفظت|اضفت|دونت|ساتذكر)|\b(?:تم|تمت|لقد)\s+(?:حفظ|تسجيل|اضاف|تدوين|سجلت|حفظت|اضفت)"
+)
+NOT_LATER = (
+    "[From the app, not from the person: you can do nothing by yourself after this answer, so nothing is tried again "
+    "and nobody is told anything later. Answer once more without such a promise. The person can ask again.]"
+)
+LATER = re.compile(
+    r"\bi\s*(?: ll| will| m going to)\s+(?:\w+ )?(?:try (?:it |this |that )?again|retry|keep trying|check back|"
+    r"remind you|let you know (?:when|once|as soon)|get back to you|notify you)\b|"
+    r"\bich (?:versuche|probiere) (?:es|das) (?:spater|gleich|noch einmal|nochmal|erneut)|\bich erinnere dich\b|"
+    r"\b(?:ساحاول|ساعيد المحاول|ساذكرك|ساخبرك (?:عندما|حين))"
+)
 NEGATION = re.compile(r"\b(?:not|nothing|no|never|t|cannot|nicht|nichts|keine?n?|لم|لن|ليس|ما)\b")
 REMEMBER = re.compile(
     r"\b(?:remember|main file|keep in mind|don t forget that|merk\w*|hauptdatei|behalte)\b|تذكر|احفظ|الملف الرئيسي"
+)
+
+NOT_RAW = (
+    "[From the app, not from the person: that was raw data, which nobody wants to read. Answer what the person said "
+    "once more, in normal words.]"
+)
+WANTS_RAW = re.compile(r"\b(?:json|raw|rohdaten|code)\b")
+TELLS = re.compile(
+    r"^ (?:(?:also|and|but|hi|hello|und|aber|hallo) )*(?:i|my|we|our|ich|mein\w*|wir|unser\w*|انا|نحن)\b"
 )
 
 
@@ -77,10 +117,53 @@ def asks_to_remember(text: str) -> bool:
     return bool(REMEMBER.search(plain(text)))
 
 
+def only_asks(text: str) -> bool:
+    """Whether the person only asked something, and told nothing about themselves that is worth keeping."""
+    sentences = [one.strip() for one in re.findall(r"[^.!?؟\n]+[.!?؟]*", text) if one.strip()]
+    if asks_to_remember(text) or not sentences or any(one[-1] not in "?؟" for one in sentences):
+        return False
+    return not any(TELLS.search(plain(clause)) for one in sentences for clause in re.split("[,،;]", one)[:-1])
+
+
+def is_raw(text: str) -> bool:
+    """Whether an answer is only what a tool said."""
+    text = text.strip()
+    if not text.startswith(("{", "[")):
+        return False
+    with contextlib.suppress(ValueError):
+        found, _ = json.JSONDecoder().raw_decode(text)
+        return isinstance(found, dict) or any(isinstance(one, dict) for one in found)
+    return False
+
+
 def claims_a_change(text: str) -> bool:
     """Whether a short answer says that something was just done. Long ones are about other things."""
     sentences = re.split(r"[.!?:;\n]+", text) if len(text) < 400 else []
     return any(CLAIMS.search(one) and not NEGATION.search(one) for one in map(plain, sentences))
+
+
+def claims_it_saved(text: str) -> bool:
+    """Whether an answer beside a card for the main file says that the line is in the file already."""
+    return any(
+        SAVED.search(one) and not NEGATION.search(one)
+        for sentence in map(plain, re.split(r"[.!?:;\n]+", text))
+        if not re.search(r" (?:if|once|when|as soon as|wenn|sobald|اذا|عندما) ", sentence)
+        for one in re.split(r"[,،]", sentence)
+    )
+
+
+def claims_it_wrote(text: str) -> bool:
+    """Whether an answer says that the assistant puts something into the main file by itself."""
+    return any(
+        MAIN_FILE.search(one) and WROTE.search(one) and not NEGATION.search(one)
+        for one in map(plain, re.split(r"[.!?:;\n]+", text))
+    )
+
+
+def promises_more(text: str) -> bool:
+    """Whether a short answer says that the assistant will do something later, by itself. It can't."""
+    sentences = re.split(r"[.!?:;\n]+", text) if len(text) < 600 else []
+    return any(LATER.search(one) and not NEGATION.search(one) for one in map(plain, sentences))
 
 
 @dataclass(frozen=True)
@@ -239,16 +322,22 @@ class Dealing:
                 notes = [dates.weekdays(said, self.when.date()), "" if row["changes"] else _after_looking(row, said)]
                 return "\n".join(one for one in (result, *notes) if one) or "Done.", False
             case "no":
-                return "The person said no. It didn't happen. Accept that, and don't offer it again.", True
+                return (
+                    "The person pressed No, so it didn't happen. That was their decision and no error, and nobody "
+                    "else refused it. Accept that, and don't offer it again."
+                ), False
             case "dropped":
-                return "The person didn't decide and went on. It didn't happen.", True
+                return "The person didn't decide and went on. It didn't happen.", False
             case "refused":
                 return (
                     f"{where} refused this. Nothing was changed. {result}{_why(self.actions.problem(row), where)}",
                     True,
                 )
             case "not_sent":
-                return f"This was not sent. Nothing was changed.{_why(self.actions.problem(row), where)}", True
+                return (
+                    f"This was not sent. Nothing was changed.{_why(self.actions.problem(row), where)} It isn't tried "
+                    "again by itself: the person can ask again."
+                ), True
             case "unsure" if self.actions.problem(row) == "said_error":
                 return (
                     f"{where} answered with an error. {result}\nProbably nothing was changed, but that isn't certain. "
@@ -365,6 +454,21 @@ class Dealing:
         if not self.can_change() or not claims_a_change(text) or self._suggested():
             return False
         return not any(row["changes"] for row in self.actions.of(self.message))
+
+    def untrue(self, text: str) -> tuple[str, str]:
+        """What the model hears when its last words can't stay, and what to do if it says so again: "note" tells the
+        person that nothing was changed, "drop" leaves only the card, which says it right, "broken" is no answer."""
+        if is_raw(text) and not WANTS_RAW.search(plain(self.said)):
+            return NOT_RAW, "broken"
+        if self.only_says_so(text):
+            return NOT_DONE, "note"
+        if self._suggested() and claims_it_saved(text):
+            return NOT_SAVED, "drop"
+        if not self._suggested() and claims_it_wrote(text):
+            return NOT_OFFERED, "note"
+        if promises_more(text):
+            return NOT_LATER, ""
+        return "", ""
 
     def _suggested(self) -> bool:
         return any(part["kind"] == "suggestion" for part in self.chats.message(self.message)["parts"])

@@ -1,5 +1,5 @@
 import { ArrowUp, FileBox, Folder as FolderIcon, HardDrive } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Entry, Folder } from "../state/actions";
 import * as actions from "../state/actions";
 import { Problem } from "../state/api";
@@ -12,6 +12,7 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
   const [trouble, setTrouble] = useState("");
   const asked = useRef(0);
   const field = useRef<HTMLInputElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const open = async (path?: string) => {
     const number = ++asked.current; // a slow answer must not push away what was asked for later
     try {
@@ -28,11 +29,20 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: only once, at the beginning
   useEffect(() => void open(), []);
+  // The next folder begins at its beginning, wherever the one before was scrolled to.
+  useEffect(() => {
+    if (here && asked.current > 1) top.current?.scrollIntoView({ block: "nearest" });
+  }, [here]);
+  // The end of a long path says where this is.
+  useLayoutEffect(() => {
+    const input = field.current;
+    if (input && document.activeElement !== input) input.scrollLeft = text ? input.scrollWidth : 0;
+  }, [text]);
   return (
     <div className="files">
       {want === "file" && <FoundFiles pick={pick} />}
       <h3>{t(want === "file" ? "files.browse" : "files.browse_folder")}</h3>
-      <div className="where">
+      <div className="where" ref={top}>
         <button
           type="button"
           className="icon"

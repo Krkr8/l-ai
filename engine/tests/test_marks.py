@@ -21,3 +21,9 @@ def test_marks_are_taken_out(size: int) -> None:
     assert same("Write `<result>` or:\n\n```xml\n<result>\n\n<file>\n```\nDone")
     assert cleaned("A lone ` here\n\n<result>x</result>", size).endswith("\n\nx")
     assert cleaned("```\n<file>\n```\n<file>", size) == "```\n<file>\n```\n"
+    assert cleaned("Two.\n[Worked out by the app: 2026-12-22 is today, Tuesday]", size) == "Two.\n"
+    assert cleaned("[From the app, not from the person: say it again.] Yes, [1] and [From here](a).", size) == (
+        " Yes, [1] and [From here](a)."
+    )
+    assert same("- [ ] Buy milk\n- [x] [From the app")
+    assert same("Write `[From the app: a]`")
