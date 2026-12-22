@@ -3,7 +3,7 @@
 //   npm run build && npx playwright install chromium && npm run screenshots
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { root, world } from "../tests/page/world.mjs";
+import { choose, root, world } from "../tests/page/world.mjs";
 
 const out = join(root, "docs/images");
 mkdirSync(out, { recursive: true });
@@ -132,7 +132,7 @@ I can put the bread on your list too:`;
   await page.getByRole("dialog").getByText("List tasks").first().waitFor();
   await w.orders(JSON.stringify([{ say: "Good morning! Today it is [1]. Tomorrow comes [2]." }]));
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByLabel("Days it should cover").selectOption("1");
+  await choose(page, page.getByLabel("Days it should cover"), "The day after too");
   await page.getByRole("button", { name: "Save and send one now", exact: true }).click();
   await page.locator(".facts li").first().waitFor();
   await w.finished();
