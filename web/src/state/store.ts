@@ -74,7 +74,7 @@ let known: Known = {
   scheduled: [],
   sources: [],
   places: [],
-  local: { state: "off", model: null, paused: false, on_card: "", limit: 0 },
+  local: { state: "off", model: null, paused: false, on_card: "", limit: 0, answering: null },
   downloads: [],
   backup: null,
   damaged: null,

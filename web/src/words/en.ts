@@ -125,6 +125,7 @@ export const en = {
 
   "project.new": "New project",
   "project.why": "A project keeps chats together and gives them the same instructions.",
+  "project.missing_name": "Give the project a name first.",
   "project.name": "Name of the project",
   "project.example": "For example: Balcony garden",
   "project.make": "Create",
@@ -165,6 +166,7 @@ export const en = {
   "step.wording": "Putting it into words",
   "step.worded": "Put it into words",
   "wait.other": "Waiting until your other chat is answered",
+  "wait.looking": "Looking things up",
   "wait.away": "Waiting for {name}",
   "wait.picture": "Looking at the picture",
   "wait.reading": "Reading before it answers",
@@ -210,6 +212,8 @@ export const en = {
   "action.again": "The same was already done: {when}.",
   "action.why_not_asked": "You didn't ask for a search, so nothing is sent before you say yes.",
   "action.why_elsewhere": "The marked words come from {from}, not from you.",
+  "action.why_unnamed":
+    "L-Ai doesn't know the name of this entry. If you aren't sure, say no and ask what it is.",
   "action.why_unknown": "L-Ai hasn't seen this entry, so it can't tell you what it is.",
   "action.a_file": "a file",
   "action.why_signs":
@@ -426,6 +430,7 @@ export const en = {
   "find.main": "In the main file",
   "find.messages": "In chats",
   "find.files": "Attached files are found by their names, not by what is inside.",
+  "find.failed": "The search didn't work. Try it once more.",
   "find.nothing": "Nothing matches “{text}”.",
   "find.style": "Style: {style}",
 
@@ -494,6 +499,7 @@ export const en = {
   "add.get_program": "Get {name}",
   "add.looking_for": "Looking for {name}…",
   "add.empty_program": "{name} is running, but it has no models yet. Download one there, then try again.",
+  "add.missing_key": "Enter the key first.",
   "add.key": "Key",
   "add.key_optional": "Key, if it needs one",
   "add.get_key": "Get a key from {name}",
@@ -590,6 +596,10 @@ export const en = {
   "schedule.name_hint": "Morning",
   "schedule.days": "Days",
   "schedule.time": "Time",
+  "schedule.missing_name": "Give the message a name first.",
+  "schedule.missing_days": "Choose at least one day.",
+  "schedule.missing_time": "Write a time, such as {time}.",
+  "schedule.missing_wish": "Write what it should tell you.",
   "schedule.wish": "What should it tell you?",
   "schedule.wish_hint": "What is on today and what is overdue",
   "schedule.from": "Where it looks",
@@ -632,6 +642,7 @@ export const en = {
   "schedule.why_private":
     "What was found stays with local models, and the chosen model is a cloud. So this is only the list.",
   "schedule.trouble_off": "{name} is switched off, so nothing was looked up there.",
+  "schedule.looks_off": "{names} is switched off, so nothing is looked up there.",
   "schedule.looks_nowhere": "{names} can't be used any more. Choose where it looks.",
   "schedule.trouble_removed": "{name} was removed, so nothing was looked up there.",
   "schedule.trouble_error": "{name} answered with an error.",

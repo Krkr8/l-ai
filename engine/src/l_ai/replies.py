@@ -18,7 +18,9 @@ from .connectors import Connectors
 from .context import Memory, Said, shorten, tokens, weight, with_summary
 from .dealing import NOT_DONE, RESULTS, TOOLS, Dealing, Turns
 from .files import Files
+from .local import ASKING
 from .mainfile import MainFile
+from .marks import Marks
 from .material import choose
 from .models import Ended, Image, Model, ModelProblem, Request, Text, Thought, Tool, ToolCall, Turn
 from .models.base import whole
@@ -359,6 +361,7 @@ class Replies:
     async def _write(
         self, chat: str, message: str, name: str | None, work: Callable[[], Awaitable[None]] | None = None
     ) -> None:
+        ASKING.set(message)
         writer = Writer(self.chats, chat, message)
         state, problem = "done", None
         try:
@@ -399,6 +402,7 @@ class Replies:
         )
 
         async def find() -> None:
+            ASKING.set(None)
             try:
                 model = self.models.find(name)
                 title = await titles.make(model, question, answer)
@@ -538,12 +542,14 @@ class Replies:
                 whole, (*fitted.turns, *extra, *nudge), tools, writing, think, careful=bool(dealing.offer.by_name)
             )
             text, calls, ended = "", [], None
+            marks = Marks()
             try:
                 async for piece in model.answer(request):
                     match piece:
                         case Text(words):
-                            text += words
-                            writer.add("text", words)
+                            if words := marks.without(words):
+                                text += words
+                                writer.add("text", words)
                         case Thought(words):
                             writer.add("thought", words)
                         case ToolCall():
@@ -562,6 +568,9 @@ class Replies:
                     prepared = 0
                     continue
                 raise
+            if rest := marks.end():
+                text += rest
+                writer.add("text", rest)
             written = writer.end()
             assert ended is not None
             if ended.why == "length":

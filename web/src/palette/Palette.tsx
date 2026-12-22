@@ -198,7 +198,7 @@ function Find() {
     ],
     [local, paused, connectors, here],
   );
-  const { answer, asked } = useAnswer(text);
+  const { answer, asked, failed } = useAnswer(text);
   const found = useMemo(() => {
     const words = simple(text).split(/\s+/).filter(Boolean);
     if (!words.length)
@@ -295,7 +295,12 @@ function Find() {
             </div>
           </div>
         ))}
-        {!found.length && loaded && asked === text.trim() && (
+        {failed && loaded && current && (
+          <p className="none" role="alert">
+            {t("find.failed")}
+          </p>
+        )}
+        {!found.length && !failed && loaded && current && (
           <p className="none">
             {t("find.nothing", { text: text.trim() })}
             <small>{t("find.files")}</small>
@@ -366,9 +371,11 @@ function lines(answer: Answer): Found[] {
   ];
 }
 
+type Answered = { answer: Answer | null; asked: string; failed: boolean };
+
 /** Asks the engine while somebody types. What was found last stays until there is something newer. */
-function useAnswer(text: string): { answer: Answer | null; asked: string } {
-  const [state, setState] = useState<{ answer: Answer | null; asked: string }>({ answer: null, asked: "" });
+function useAnswer(text: string): Answered {
+  const [state, setState] = useState<Answered>({ answer: null, asked: "", failed: false });
   const latest = useRef("");
   const busy = useRef(false);
   useEffect(() => {
@@ -380,12 +387,12 @@ function useAnswer(text: string): { answer: Answer | null; asked: string } {
       for (let asked = ""; asked !== latest.current; ) {
         asked = latest.current;
         const answer = asked ? await actions.search(asked).catch(() => null) : null;
-        setState({ answer, asked });
+        setState({ answer, asked, failed: Boolean(asked) && !answer });
       }
       busy.current = false;
     };
     if (latest.current) void ask();
-    else setState({ answer: null, asked: "" });
+    else setState({ answer: null, asked: "", failed: false });
   }, [text]);
   return state;
 }

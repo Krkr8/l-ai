@@ -63,6 +63,7 @@ class Sources:
         self.addresses = {kind: place.address for kind, place in PLACES.items()} | addresses
         self.used_here: set[str] = set()  # models we asked Ollama or LM Studio to load
         self._work: set[asyncio.Task[Any]] = set()
+        self.server.moved = lambda: self.hub.tell("sources", sources=self.as_data())
 
     # --- what there is
 

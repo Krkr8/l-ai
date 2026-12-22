@@ -263,6 +263,9 @@
 .trouble .buttons:not(:empty) {
   margin-block-start: 10px;
 }
+.buttons > .refused {
+  flex-basis: 100%;
+}
 .trouble .button {
   margin-block-start: 0;
 }

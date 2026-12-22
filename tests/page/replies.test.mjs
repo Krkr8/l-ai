@@ -64,6 +64,12 @@ describe("live replies", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await until(async () => (await still(".settings")) < 4, "the end of the settings");
     await page.keyboard.press("Home");
     await until(async () => (await top(".settings")) < 4, "the beginning of the settings");
+    // Also right after a click in the sidebar, which keeps the focus.
+    await page.evaluate(() => (location.hash = "#/today"));
+    await page.locator(".side").getByRole("button", { name: "Settings" }).click();
+    await page.locator(".settings h1").waitFor();
+    await page.keyboard.press("PageDown");
+    await until(async () => (await top(".settings")) > 200, "a page down after a click in the sidebar");
   });
 
   it("stay in view until the person scrolls up, by wheel or by key", async (t) => {

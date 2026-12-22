@@ -53,7 +53,7 @@ export function Box({
     setTrouble("");
   }
   useEffect(() => {
-    if (keyboard.matches && place !== undefined) area.current?.focus({ preventScroll: true });
+    if (keyboard.matches && place !== undefined) goOn(area.current);
   }, [place]);
   useEffect(() => {
     if (!writing) setTrouble("");
@@ -65,7 +65,7 @@ export function Box({
       const plain = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
       const at = document.activeElement;
       const quiet = at === document.body || (at?.closest(".conversation") && !at.matches("input, textarea"));
-      if (plain && event.key !== " " && quiet && !finding.get()) area.current?.focus({ preventScroll: true });
+      if (plain && event.key !== " " && quiet && !finding.get()) goOn(area.current);
     };
     addEventListener("keydown", typed);
     return () => removeEventListener("keydown", typed);
@@ -214,6 +214,13 @@ export function Box({
       {!plain && <Below chat={chat} project={project} />}
     </form>
   );
+}
+
+/** Brings the cursor to where writing goes on. Text that was put there by itself leaves it at the start. */
+function goOn(area: HTMLTextAreaElement | null) {
+  if (!area) return;
+  area.focus({ preventScroll: true });
+  if (!area.selectionEnd) area.setSelectionRange(area.value.length, area.value.length);
 }
 
 /** Files can be dropped anywhere in the window while there is a message box. Says whether some are held over it. */

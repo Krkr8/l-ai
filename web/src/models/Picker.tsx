@@ -198,7 +198,7 @@ function List({ chat, project, plain, chosen, close }: ListProps) {
         {!found.length && <p className="none">{t("model.nothing", { text })}</p>}
       </div>
       {project && <AsUsual project={project} close={close} />}
-      {!plain && !chat && !project && <AsHabit chosen={chosen} close={close} />}
+      {!plain && !project && <AsHabit chosen={chosen} close={close} />}
       {!plain && <Think chat={chat} project={project} />}
       {!plain && (
         <button

@@ -122,6 +122,14 @@ class Actions:
         part = self.store.one("SELECT text FROM parts WHERE id = ?", row["part"])
         return str(part["text"]) if part else ""
 
+    def said_by(self, connector: str) -> list[str]:
+        """What a connector answered lately, in all chats, the newest first."""
+        rows = self.store.all(
+            "SELECT parts.text FROM actions JOIN parts ON parts.id = actions.part WHERE connector = ? "
+            "AND state = 'done' ORDER BY actions.created_at DESC LIMIT 60", connector,
+        )  # fmt: skip
+        return [str(row["text"]) for row in rows]
+
     def problem(self, row: Any) -> str:
         part = self.store.one("SELECT data FROM parts WHERE id = ?", row["part"])
         return str(json.loads(part["data"]).get("problem") or "") if part else ""
@@ -184,8 +192,9 @@ class Actions:
 
     def activity(self, before: float | None = None, most: int = 60) -> list[dict[str, Any]]:
         rows = self.store.all(
-            "SELECT actions.*, chats.title AS chat_title, chats.deleted_at FROM actions LEFT JOIN chats "
-            "ON chats.id = chat WHERE actions.created_at < ? ORDER BY actions.created_at DESC LIMIT ?",
+            "SELECT actions.*, chats.title AS chat_title, chats.deleted_at, parts.data FROM actions "
+            "LEFT JOIN chats ON chats.id = chat LEFT JOIN parts ON parts.id = actions.part "
+            "WHERE actions.created_at < ? ORDER BY actions.created_at DESC LIMIT ?",
             before or time.time() + 1, most,
         )  # fmt: skip
         return [
@@ -194,6 +203,7 @@ class Actions:
                 "changes": bool(row["changes"]), "input": exact(json.loads(row["input"])), "state": row["state"],
                 "created": row["created_at"], "message": row["message"],
                 "chat": None if row["deleted_at"] else row["chat"], "chat_title": row["chat_title"],
+                "meant": (json.loads(row["data"]) if row["data"] else {}).get("meant") or {},
             }
             for row in rows
         ]  # fmt: skip

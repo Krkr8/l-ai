@@ -62,6 +62,15 @@ def test_it_ends_when_the_shell_is_gone(start: Start) -> None:
     assert engine.wait(10) == 0
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows keeps the folders of people apart by itself")
+def test_nobody_else_on_the_computer_can_read_it(start: Start, tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir(mode=0o755)
+    start()
+    assert (tmp_path / "data").stat().st_mode & 0o777 == 0o700
+    for one in ("l-ai.db", "logs/engine.log"):
+        assert (tmp_path / "data" / one).stat().st_mode & 0o777 == 0o600
+
+
 def test_the_shell_can_ask_for_another_ticket(start: Start) -> None:
     engine, _ = start()
     assert engine.stdin

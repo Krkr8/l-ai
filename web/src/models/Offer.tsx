@@ -23,7 +23,12 @@ export function OfferCard({ offer, computer, main }: { offer: Offer; computer: C
   const download = useKnown((known) => known.downloads.find((one) => one.id === offer.id));
   const here = useKnown((known) =>
     known.sources.some(
-      (source) => source.id === "here" && source.models.some((one) => one.name === offer.id),
+      (source) =>
+        source.id === "here" &&
+        source.models.some(
+          (one) =>
+            one.name === offer.id || (one.label.toLowerCase() === offer.name.toLowerCase() && !one.missing),
+        ),
     ),
   );
   if (download)

@@ -136,7 +136,11 @@ const PAGES: Record<string, number> = { PageDown: 0.9, PageUp: -0.9, End: Infini
 /** Moves through the page with the keys, also when nothing in it has the focus or the message box is empty. */
 function leaf(event: KeyboardEvent) {
   const at = document.activeElement;
-  const idle = at === document.body || (at?.matches(".box textarea") && !(at as HTMLTextAreaElement).value);
+  // A click on an entry of the sidebar leaves the focus there, and the page is what the keys are for.
+  const idle =
+    at === document.body ||
+    (at?.closest(".side") && !at.matches("input")) ||
+    (at?.matches(".box textarea") && !(at as HTMLTextAreaElement).value);
   if (!idle || event.defaultPrevented || busyWith()) return;
   const page = document.querySelector("main :is(.conversation, .settings, .paper, .project)");
   if (!page) return;

@@ -26,6 +26,8 @@ fn main() {
     if hand_over() {
         return;
     }
+    #[cfg(target_os = "linux")]
+    let packed = own_look();
     let (hidden, box_only) = (wants("--hidden") || wants("--quick"), wants("--quick"));
     let quitting = wants("--quit");
     let app = tauri::Builder::default()
@@ -39,6 +41,13 @@ fn main() {
             if quitting {
                 app.handle().exit(0); // nothing was running
                 return Ok(());
+            }
+            #[cfg(target_os = "linux")]
+            if packed {
+                use gtk::prelude::GtkSettingsExt;
+                if let Some(look) = gtk::Settings::default() {
+                    look.set_gtk_theme_name(Some("Adwaita"));
+                }
             }
             app.state::<Desk>().hidden.store(hidden, Ordering::SeqCst);
             let handle = app.handle().clone();
@@ -68,6 +77,18 @@ fn main() {
         }
         _ => {}
     });
+}
+
+/// An AppImage brings a look of its own for the frame around the page, and sets it in a way that no later choice of
+/// light or dark can change. Without that it follows what is chosen.
+#[cfg(target_os = "linux")]
+fn own_look() -> bool {
+    let packed = std::env::var_os("APPDIR").is_some() && std::env::var_os("GTK_THEME").is_some();
+    if packed {
+        // Nothing else runs yet that could be reading it.
+        unsafe { std::env::remove_var("GTK_THEME") };
+    }
+    packed
 }
 
 /// What lets us come forward, when we were started by a click or a key on Wayland.

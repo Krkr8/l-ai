@@ -36,7 +36,11 @@ export type ActionData = {
   /** What the connector says about the tool. */
   about?: string;
   /** Why a lookup doesn't just happen. */
-  why?: { what: "not_asked" | "words" | "signs" | "elsewhere" | "unknown"; words?: string[]; from?: string };
+  why?: {
+    what: "not_asked" | "words" | "signs" | "elsewhere" | "unknown" | "unnamed";
+    words?: string[];
+    from?: string;
+  };
   /** When the same change was made the last time, if that isn't long ago. */
   again?: number;
   /** What some numbers stand for. */
@@ -91,7 +95,7 @@ export type Schedule = {
   next: string | null;
 };
 
-export type Activity = Omit<ActionData, "action" | "connector" | "why" | "again" | "meant" | "problem"> & {
+export type Activity = Omit<ActionData, "action" | "connector" | "why" | "again" | "problem"> & {
   id: string;
   created: number;
   chat: string | null;
@@ -352,6 +356,8 @@ export type Local = {
   paused: boolean;
   on_card: "" | "all" | "part" | "none";
   limit: number;
+  /** The message that it writes now. The others wait. */
+  answering: string | null;
 };
 export type Offer = {
   id: string;

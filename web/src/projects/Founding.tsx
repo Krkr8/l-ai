@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Sheet } from "../pieces/Sheet";
 import * as actions from "../state/actions";
 import { attempt, drawer, founding } from "../state/page";
@@ -18,7 +18,13 @@ export function Founding() {
 function Form({ chat }: { chat: string | null }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   const make = async () => {
+    if (!name.trim()) {
+      setMissing(true);
+      return field.current?.focus();
+    }
     setBusy(true);
     const project = await attempt(actions.createProject(name.trim()));
     setBusy(false);
@@ -41,16 +47,25 @@ function Form({ chat }: { chat: string | null }) {
         <span>{t("project.name")}</span>
         <input
           className="input"
+          ref={field}
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value);
+            setMissing(false);
+          }}
           maxLength={80}
           placeholder={t("project.example")}
           autoComplete="off"
           dir="auto"
         />
       </label>
+      {missing && (
+        <p className="refused" role="alert">
+          {t("project.missing_name")}
+        </p>
+      )}
       <div className="buttons">
-        <button type="submit" className="button main" disabled={!name.trim() || busy}>
+        <button type="submit" className="button main" disabled={busy}>
           {t("project.make")}
         </button>
       </div>

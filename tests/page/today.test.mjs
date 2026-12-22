@@ -48,7 +48,20 @@ describe("today", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await to(page, "#/today");
     await button(page, "New scheduled message").click();
     const sheet = page.getByRole("dialog");
-    assert.equal(await button(sheet, "Save").isDisabled(), true);
+    // What is missing is said, one after the other, and the cursor goes there.
+    await button(sheet, "Save").click();
+    await sheet.getByText("Give the message a name first.").waitFor();
+    assert.equal(await sheet.getByLabel("Name").evaluate((one) => one === document.activeElement), true);
+    await sheet.getByLabel("Name").fill("Garden");
+    assert.equal(await sheet.getByRole("alert").count(), 0);
+    await sheet.getByLabel("Time").fill("soon");
+    await button(sheet, "Save").click();
+    await sheet.getByText(/^Write a time, such as 7:30\sAM/).waitFor();
+    await sheet.getByLabel("Time").fill("0205p");
+    await sheet.getByLabel("Name").focus();
+    assert.match(await sheet.getByLabel("Time").inputValue(), /^2:05\sPM$/);
+    await button(sheet, "Save").click();
+    await sheet.getByText("Write what it should tell you.").waitFor();
     await sheet.getByLabel("Name").fill("Garden");
     await sheet.getByLabel("What should it tell you?").fill("What is to be done in the garden");
     const tasks = sheet.getByRole("switch", { name: "Tasks" });

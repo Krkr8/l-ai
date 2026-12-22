@@ -110,6 +110,19 @@ def test_a_model_that_ends_says_why(live: Live, tmp_path: Path) -> None:
     live(check)
 
 
+def test_a_file_that_is_gone_is_marked(live: Live, tmp_path: Path) -> None:
+    async def check(world: World) -> None:
+        page = await chat_with(world, tmp_path)
+        file = tmp_path / "Robin.gguf"
+        file.rename(tmp_path / "away.gguf")
+        await world.send(page, "Hello")
+        assert (await page.finished())["problem"]["kind"] == "no_file"
+        here = next(one for one in page.events if one["kind"] == "sources")["sources"][0]
+        assert here["models"][0]["missing"] is True
+
+    live(check)
+
+
 def test_an_unused_model_rests(live: Live, tmp_path: Path) -> None:
     async def check(world: World) -> None:
         page = await chat_with(world, tmp_path)
@@ -136,5 +149,18 @@ def test_two_chats_share_one_model(live: Live, tmp_path: Path) -> None:
         await asyncio.gather(*(world.send(page, "Hello") for page in pages))
         replies: list[dict[str, Any]] = [await page.finished() for page in pages]
         assert [reply["state"] for reply in replies] == ["done", "done"]
+
+        await world.send(pages[0], "Tell me slowly")
+        await pages[0].until(pages[0].text)
+        first = pages[0].messages[-1]["id"]
+        await world.send(pages[1], "And me")
+        await asyncio.sleep(0.1)
+        local = (await world.http.get("/api/state")).json()["local"]
+        assert local["answering"] == first and not pages[1].text(), "so the page can say who waits"
+        await world.http.post(f"/api/chats/{pages[0].chat}/stop")
+        await pages[1].until(lambda: pages[1].text() == "You said: And me")
+        while world.engine.replies.titles:
+            await asyncio.sleep(0.01)
+        assert (await world.http.get("/api/state")).json()["local"]["answering"] is None
 
     live(check)

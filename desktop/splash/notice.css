@@ -7,6 +7,14 @@
   color: light-dark(#1b1d21, #eceef1);
 }
 
+/* What the person chose for all of L-Ai comes along with the address. */
+:root:target {
+  color-scheme: light;
+}
+:root:has(body:target) {
+  color-scheme: dark;
+}
+
 body {
   min-height: 90vh;
   display: grid;

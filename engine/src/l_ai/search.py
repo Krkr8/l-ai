@@ -66,7 +66,8 @@ class Search:
         row = self.store.one(
             "SELECT messages.chat, messages.role, messages.created_at, chats.title, group_concat(parts.text, char(10) "
             "ORDER BY parts.position) AS text FROM messages JOIN chats ON chats.id = messages.chat "
-            "JOIN parts ON parts.message = messages.id AND parts.kind IN ('text', 'file') WHERE messages.id = ?",
+            "JOIN parts ON parts.message = messages.id AND parts.kind IN ('text', 'file', 'facts') "
+            "WHERE messages.id = ?",
             id,
         )
         assert row is not None

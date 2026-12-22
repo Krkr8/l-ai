@@ -96,7 +96,7 @@ const STATES: Record<ActionState, Word> = {
 
 function Row({ one }: { one: Activity }) {
   const [open, setOpen] = useState(false);
-  const sent = inOneLine(one.input);
+  const sent = inOneLine(one.input, one.meant);
   const time = new Intl.DateTimeFormat(language(), { hour: "numeric", minute: "2-digit" });
   return (
     <li data-state={one.state}>
@@ -122,7 +122,7 @@ function Row({ one }: { one: Activity }) {
       </button>
       {open && (
         <div className="unfolded">
-          <Values input={one.input} />
+          <Values input={one.input} meant={one.meant} />
           {one.chat && (
             <button
               type="button"

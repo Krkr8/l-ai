@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { speak } from "../words";
 import { clock, dayFrom, daysInWords, nextTime, readTime } from "./times";
 
 describe("days and times of scheduled messages", () => {
@@ -11,13 +12,29 @@ describe("days and times of scheduled messages", () => {
   });
   it("reads a time however it is written", () => {
     const same = { "07:30": "07:30", "7:30": "07:30", " 7.30 ": "07:30", "0730": "07:30", "7h30": "07:30" };
-    const half = { "7 am": "07:00", "12 am": "00:00", "12:15pm": "12:15", "7:30 PM": "19:30", "19": "19:00" };
+    const half = {
+      "7 am": "07:00",
+      "12 am": "00:00",
+      "12:15pm": "12:15",
+      "7:30 PM": "19:30",
+      "19": "19:00",
+      "0205p": "14:05",
+      "9a": "09:00",
+      "9 a.m.": "09:00",
+    };
     for (const [text, time] of Object.entries({ ...same, ...half })) expect(readTime(text)).toBe(time);
     for (const text of ["", "24:00", "7:60", "13 pm", "0 am", "noon", "7:30:15", "-7"])
       expect(readTime(text)).toBeUndefined();
   });
   it("writes a time like the language does", () => {
     expect(clock("19:05")).toMatch(/^7:05\sPM$/);
+  });
+  it("reads what it wrote itself, in both languages", async () => {
+    for (const one of ["en", "ar"] as const) {
+      await speak(one);
+      for (const time of ["00:00", "07:30", "12:15", "19:05"]) expect(readTime(clock(time))).toBe(time);
+    }
+    await speak("en");
   });
   it("says a day as it is seen from another one", () => {
     const seen = (day: string) => dayFrom(day, "2026-03-28");

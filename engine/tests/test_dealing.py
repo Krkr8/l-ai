@@ -55,7 +55,8 @@ def test_lookups_run_at_once_and_show_what_was_sent(live: Live) -> None:
         assert (card["where"], card["tool"]) == ("tasks", "list_tasks")
         assert "Water the tomatoes" in card["text"]
         assert called(here) == [{"category": "Garden"}]
-        assert "<result from=" in page.text()
+        assert "<result from=" in json.loads(sent(here))["messages"][-1]["content"]
+        assert "result>" not in page.text(), "a mark that the model copied"
         assert "Today is" in sent(here)
 
     live(check)
@@ -607,6 +608,25 @@ def test_a_number_says_what_it_stands_for(live: Live) -> None:
         await here.send(page, 'call tasks_list_tasks {}\ncall tasks_complete_task {"id": 13}')
         await page.finished()
         assert cards(page)[1]["meant"] == {"id": "Call the plumber"}
+
+        # Another chat has looked it up, so this one can say it too.
+        other = await here.chat("doer")
+        await here.send(other, 'call tasks_delete_task {"id": 13}')
+        await other.finished()
+        assert (cards(other)[0]["meant"], cards(other)[0].get("why")) == ({"id": "Call the plumber"}, None)
+        (newest, *_) = (await here.http.get("/api/activity")).json()["activity"]
+        assert newest["meant"] == {"id": "Call the plumber"}
+
+    live(check)
+
+
+def test_nobody_deletes_a_bare_number_without_a_word(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks")
+        page = await here.chat("doer")
+        await here.send(page, 'call tasks_delete_task {"id": 13} and\ncall tasks_complete_task {"id": 13}')
+        await page.finished()
+        assert [(one["meant"], one.get("why")) for one in cards(page)] == [({}, {"what": "unnamed"}), ({}, None)]
 
     live(check)
 

@@ -103,7 +103,7 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
       )}
       <Values input={data.input} meant={data.meant} strange={why?.words} />
       {asking && why && (
-        <p className={["unknown", "signs"].includes(why.what) ? "careful" : "soft"}>
+        <p className={["unknown", "unnamed", "signs"].includes(why.what) ? "careful" : "soft"}>
           {t(`action.why_${why.what}`, { where, from: source(why.from) })}
         </p>
       )}

@@ -1,12 +1,12 @@
 import { Check, ChevronRight, Cloud, FileBox, Link2, Search, Terminal } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Sheet } from "../pieces/Sheet";
 import * as actions from "../state/actions";
 import { Problem } from "../state/api";
 import { adding, say } from "../state/page";
 import { useKnown } from "../state/store";
 import type { Computer, Model, Place, Source } from "../state/types";
-import { problem, size, t } from "../words";
+import { problem, size, t, type Word } from "../words";
 import { Files } from "./Files";
 import { OfferCard } from "./Offer";
 
@@ -180,7 +180,20 @@ function Connect({ place }: { place: Place }) {
   const [name, setName] = useState("");
   const [doing, setDoing] = useState<Doing>({ state: program ? "busy" : "asking" });
   const [added, setAdded] = useState<{ source: Source; available: Model[] }>();
+  const [missing, setMissing] = useState<Word>();
+  const form = useRef<HTMLFormElement>(null);
 
+  const start = () => {
+    const lacks =
+      place.kind === "address" && !address.trim()
+        ? "connect.missing_address"
+        : cloud && !key.trim()
+          ? "add.missing_key"
+          : undefined;
+    setMissing(lacks);
+    if (lacks) form.current?.querySelector("input")?.focus();
+    else void connect();
+  };
   const connect = async () => {
     setDoing({ state: "busy" });
     try {
@@ -238,9 +251,11 @@ function Connect({ place }: { place: Place }) {
   return (
     <form
       className="form"
+      ref={form}
+      onChange={() => setMissing(undefined)}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) void connect();
+        if (!busy) start();
       }}
     >
       {cloud && <p className="soft">{t("add.cloud_why")}</p>}
@@ -305,14 +320,16 @@ function Connect({ place }: { place: Place }) {
         </label>
       )}
       {program && busy && <p className="soft">{t("add.looking_for", { name: place.name })}</p>}
-      {doing.state === "trouble" && <Trouble place={place} doing={doing} />}
+      {missing ? (
+        <p className="refused" role="alert">
+          {t(missing)}
+        </p>
+      ) : (
+        doing.state === "trouble" && <Trouble place={place} doing={doing} />
+      )}
       {(!program || doing.state === "trouble") && (
         <div className="buttons">
-          <button
-            type="submit"
-            className="button main"
-            disabled={busy || (cloud && !key.trim()) || (place.kind === "address" && !address.trim())}
-          >
+          <button type="submit" className="button main" disabled={busy}>
             {t(program ? "add.again" : "add.connect")}
           </button>
         </div>

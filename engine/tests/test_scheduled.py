@@ -558,6 +558,8 @@ def test_no_model_calls_a_day_free_when_nothing_was_looked_up(live: Live, how: s
         assert data["trouble"] == [{"from": "tasks", "problem": how}] and data["why"] == ""
         assert "couldn't be looked up" in part(page, "facts")["text"]
         assert here.noticed == [("Morning", "tasks couldn't be looked up.", page.chat)]
+        found = (await here.http.get("/api/search", params={"q": "tasks looked"})).raise_for_status().json()
+        assert "couldn't be looked up" in "".join(text for text, _ in found["messages"][0]["pieces"])
 
     live(check)
 

@@ -521,7 +521,10 @@ const checks = {
   "an engine that keeps ending can be started again": async () => {
     await look("stopped", async (run) => {
       await until("the page", () => run("return document.querySelector('h1, textarea') !== null"));
-      await run(`${API} await api("/settings", { welcomed: true }, "PATCH")`);
+      const mode = (await run("return matchMedia('(prefers-color-scheme: dark)').matches"))
+        ? "light"
+        : "dark";
+      await run(`${API} await api("/settings", { welcomed: true, mode: "${mode}" }, "PATCH")`);
       await run("location.hash = '#/settings/desktop'");
       const text = () => run("return document.body?.innerText ?? ''");
       const stop = async () => {
@@ -533,6 +536,8 @@ const checks = {
       await stop();
       await sleep(1500);
       assert.equal(engines().length, 0, "it was started again by nobody");
+      const behind = await run("return getComputedStyle(document.documentElement).backgroundColor");
+      assert.equal(behind, mode === "light" ? "rgb(251, 251, 252)" : "rgb(23, 24, 27)", `it is ${mode} too`);
       await run("document.querySelector('a.main').click()");
       await until("the page again", () => run("return document.querySelector('.settings') !== null"));
       assert.equal(await run("return location.hash"), "#/settings/desktop", "the place where it was");

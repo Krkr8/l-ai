@@ -175,7 +175,7 @@ function Restore({ file, close }: { file: File; close: () => void }) {
       <div className="restore">
         <p>{t(nothing ? "backup.nothing_new" : "backup.done")}</p>
         {!nothing && <Counts counts={step.added} />}
-        {step.added.connectors > 0 && <p className="careful">{t("backup.sign_in_again")}</p>}
+        {step.added.connectors > 0 && <p className="soft">{t("backup.sign_in_again")}</p>}
         <div className="buttons">
           <button type="button" className="button main" onClick={close}>
             {t("backup.fine")}

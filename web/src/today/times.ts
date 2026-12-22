@@ -38,14 +38,17 @@ export function clock(time: string): string {
 /** What somebody typed as a time. Some systems have no field for it, so it can be written in many ways. */
 export function readTime(text: string): string | undefined {
   // Arabic keyboards have numbers of their own.
-  const typed = text.replace(/[٠-٩]/g, (one) => String("٠١٢٣٤٥٦٧٨٩".indexOf(one)));
-  const found = /^\s*(\d{1,2})(?:\s*[:.\sh]?\s*(\d{2}))?\s*(am|pm|ص|م|صباح[اً]+|مساء[ً]?)?\s*$/i.exec(typed);
+  const typed = text
+    .replace(/[\u200e\u200f\u061c]/g, "")
+    .replace(/[٠-٩]/g, (one) => String("٠١٢٣٤٥٦٧٨٩".indexOf(one)));
+  const found =
+    /^\s*(\d{1,2})(?:\s*[:.\sh]?\s*(\d{2}))?\s*([ap](?:\.?m\.?)?|ص|م|صباح[اً]+|مساء[ً]?)?\s*$/i.exec(typed);
   if (!found) return undefined;
   let hour = Number(found[1]);
   const minute = Number(found[2] ?? 0);
   const half = found[3]?.toLowerCase();
   if (half && (hour < 1 || hour > 12)) return undefined;
-  if (half) hour = (hour % 12) + (half === "pm" || half.startsWith("م") ? 12 : 0);
+  if (half) hour = (hour % 12) + (half.startsWith("p") || half.startsWith("م") ? 12 : 0);
   if (hour > 23 || minute > 59) return undefined;
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }

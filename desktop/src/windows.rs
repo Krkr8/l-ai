@@ -221,6 +221,9 @@ pub fn show(app: &AppHandle, target: WebviewUrl) {
             }
             WebviewUrl::External(address)
         }
+        WebviewUrl::App(page) => {
+            WebviewUrl::App(in_mode(&page.to_string_lossy(), &chosen(app, "mode")).into())
+        }
         target => target,
     };
     if let Some(window) = window {
@@ -319,6 +322,14 @@ pub fn remember(app: &AppHandle) {
     }
 }
 
+/// A small page has no engine to ask what was chosen, so it is told.
+fn in_mode(page: &str, mode: &Value) -> String {
+    match mode.as_str() {
+        Some(mode @ ("light" | "dark")) => format!("{page}#{mode}"),
+        _ => page.to_owned(),
+    }
+}
+
 /// One of the small pages that need no engine.
 fn own_page(name: &str) -> Url {
     let home = if cfg!(windows) { "http://tauri.localhost/" } else { "tauri://localhost/" };
@@ -345,6 +356,7 @@ mod tests {
         assert!(ours("http://127.0.0.1:8750/"));
         assert!(ours("tauri://localhost/failed.html"));
         assert!(ours(own_page("failed.html").as_str()));
+        assert!(ours(own_page(&in_mode("failed.html", &json!("dark"))).as_str()));
         assert!(!ours("http://127.0.0.1:8751/"));
         assert!(!ours("https://example.com/"));
         assert!(!ours("http://tauri.localhost.example.com/"));

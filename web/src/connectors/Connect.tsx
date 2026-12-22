@@ -149,7 +149,7 @@ function Address({ first, done }: AddressProps) {
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState("");
   const exa = address.includes(EXA.host);
-  const offered = !address && !connectors.some((one) => one.address.includes(EXA.host));
+  const offered = !exa && !connectors.some((one) => one.address.includes(EXA.host));
   const form = useRef<HTMLFormElement>(null);
   const connect = async () => {
     const missing = address.trim() ? (name.trim() ? "" : "name") : "address";

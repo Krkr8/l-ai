@@ -459,6 +459,12 @@
   max-width: 84%;
   padding-block-end: 8px;
 }
+.sent li {
+  max-width: 100%;
+}
+.sent li:has(.chip) {
+  max-width: min(19rem, 100%); /* a long name doesn't make its place wider than what is seen of it */
+}
 .sent .chip {
   background: var(--card);
 }

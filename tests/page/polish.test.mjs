@@ -224,4 +224,74 @@ describe("polish", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await page.getByRole("heading", { name: "Connectors" }).waitFor();
     assert.deepEqual(w.problems, []);
   });
+
+  it("says what is missing and what went wrong, instead of a grey button or nothing", async (t) => {
+    const w = await world(t, { model: "echo", chats: [2] });
+    const { page } = w;
+    const sheet = page.getByRole("dialog");
+    await button(page, "New project").first().click();
+    await button(sheet, "Create").click();
+    await sheet.getByText("Give the project a name first.").waitFor();
+    await page.keyboard.type("Garden"); // the cursor is there already
+    assert.equal(await sheet.getByRole("alert").count(), 0);
+    await page.keyboard.press("Escape");
+
+    await to(page, "#/settings/models");
+    await button(page, "Add a model").click();
+    await sheet.getByRole("button", { name: /^Another address/ }).click();
+    await button(sheet, "Connect").click();
+    await sheet.getByText("Enter the address first.").waitFor();
+    await page.keyboard.press("Escape");
+
+    await to(page, "#/settings/connectors");
+    await button(page, "Add a connector").first().click();
+    await sheet.getByRole("button", { name: /Web search with Exa/ }).waitFor();
+    await page.waitForTimeout(400); // until it stands still
+    const tall = (await sheet.boundingBox()).height;
+    await sheet.getByLabel("Address").fill("http://local");
+    assert.equal((await sheet.boundingBox()).height, tall, "nothing moves at the first letter");
+    await page.keyboard.press("Escape");
+
+    await sheet.waitFor({ state: "detached" });
+    await page.route(/\/api\/search/, (route) => route.fulfill({ status: 500, body: "" }));
+    await page.keyboard.press("Control+K");
+    await page.keyboard.type("balcony");
+    await page.getByText("The search didn't work. Try it once more.").waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("goes on in a kept draft where it ended", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    await box(page).fill("Water the");
+    await page.waitForTimeout(700); // drafts are kept a moment later
+    await page.reload();
+    await until(async () => (await box(page).inputValue()) === "Water the", "the draft");
+    await page.keyboard.type(" plants");
+    assert.equal(await box(page).inputValue(), "Water the plants");
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("puts a file with a long name at the edge, like the words", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    const name = `${"notes about the balcony and everything on it ".repeat(4).trim()}.txt`;
+    await page
+      .locator(".box input[type=file]")
+      .setInputFiles([{ name, mimeType: "text/plain", buffer: Buffer.from("Basil") }]);
+    await page.getByRole("button", { name: /^Remove / }).waitFor();
+    await w.say("Read it");
+    await w.finished();
+    const [file, words] = await Promise.all(
+      [".sent .chip", ".said .bubble"].map((one) => page.locator(one).first().boundingBox()),
+    );
+    assert.ok(Math.abs(file.x + file.width - words.x - words.width) < 2, "both end at the same edge");
+    // Each chat has its own model, and the way to make it the usual one is there too.
+    await page.locator(".picker-button").click();
+    await page.getByRole("option", { name: "rich", exact: true }).click();
+    await page.locator(".picker-button").click();
+    await page.getByRole("button", { name: "Use it for all new chats" }).click();
+    await until(async () => /rich$/.test((await settings(page)).model), "the usual model");
+    assert.deepEqual(w.problems, []);
+  });
 });

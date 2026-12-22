@@ -9,13 +9,16 @@ import { attempt, say, scheduling } from "../state/page";
 import { go } from "../state/route";
 import { get, useKnown } from "../state/store";
 import type { Connector, Schedule, WhatToLookUp } from "../state/types";
-import { language, t } from "../words";
+import { language, t, type Word } from "../words";
 import { type Example, wishOf } from "./examples";
 import { Lookup } from "./Lookup";
 import { whereItFits } from "./ScheduleList";
-import { readTime, week, weekday } from "./times";
+import { clock as inWords, readTime, week, weekday } from "./times";
 
 type Draft = Omit<Schedule, "id" | "next">;
+
+/** With a keyboard a time is quickest to type, in any way people write it. A phone has a wheel for it. */
+const typed = matchMedia("(hover: hover) and (pointer: fine)");
 
 const FRESH: Draft = {
   name: "",
@@ -68,14 +71,14 @@ const AHEAD = [0, 1, 7] as const;
 
 function Form({ id, first }: { id: string | null; first: Draft }) {
   const [draft, setDraft] = useState(first);
-  const [time, setTime] = useState(first.time);
+  const [time, setTime] = useState(typed.matches ? inWords(first.time) : first.time);
+  const [missing, setMissing] = useState<Word>();
   const [more, setMore] = useState(false);
   const base = useId();
   const choices = useChoices();
   const connectors = useKnown((known) => known.connectors);
   const change = (values: Partial<Draft>) => setDraft((before) => ({ ...before, ...values }));
   const clock = readTime(time);
-  const fine = draft.name.trim() && draft.days.length > 0 && draft.wish.trim() && clock;
   const away = choices.find((one) => one.id === (draft.model ?? get().settings.model))?.model.away;
   const hidden = away
     ? connectors.filter((one) => one.local_only && draft.lookups.some((other) => other.connector === one.id))
@@ -88,7 +91,18 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
   }, [id]);
 
   const save = async () => {
-    if (!fine) return undefined;
+    const lacks: [Word, string] | undefined = !draft.name.trim()
+      ? ["schedule.missing_name", "input"]
+      : !draft.days.length
+        ? ["schedule.missing_days", ".days input"]
+        : !clock
+          ? ["schedule.missing_time", ".time input"]
+          : !draft.wish.trim()
+            ? ["schedule.missing_wish", "textarea"]
+            : undefined;
+    setMissing(lacks?.[0]);
+    if (lacks) form.current?.querySelector<HTMLElement>(lacks[1])?.focus();
+    if (lacks || !clock) return undefined;
     const wish = { ...draft, name: draft.name.trim(), time: clock };
     const { example, ...others } = wish;
     if (!id) return (await attempt(actions.addSchedule(wish)))?.id;
@@ -119,7 +133,13 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
   const gone = draft.lookups.filter((one) => !connectors.some((other) => other.id === one.connector));
 
   return (
-    <form className="form scheduling" ref={form} onSubmit={submit}>
+    <form
+      className="form scheduling"
+      ref={form}
+      onSubmit={submit}
+      onChange={() => setMissing(undefined)}
+      noValidate
+    >
       <label className="line">
         <span>{t("schedule.name")}</span>
         <input
@@ -156,12 +176,12 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
           <span>{t("schedule.time")}</span>
           <input
             className="input"
-            type="time"
+            type={typed.matches ? "text" : "time"}
             value={time}
-            required
+            autoComplete="off"
             aria-invalid={!clock || undefined}
             onChange={(event) => setTime(event.target.value)}
-            onBlur={() => clock && setTime(clock)}
+            onBlur={() => clock && setTime(typed.matches ? inWords(clock) : clock)}
           />
         </label>
       </div>
@@ -294,6 +314,11 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
       </div>
 
       <div className="buttons">
+        {missing && (
+          <p className="refused" role="alert">
+            {t(missing, { time: inWords("07:30") })}
+          </p>
+        )}
         {id && (
           <button type="button" className="button danger" onClick={remove}>
             <Trash2 size={16} />
@@ -301,10 +326,10 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
           </button>
         )}
         <span className="space" />
-        <button type="button" className="button" disabled={!fine} onClick={sendNow}>
+        <button type="button" className="button" onClick={sendNow}>
           {t("schedule.send_now")}
         </button>
-        <button type="submit" className="button main" disabled={!fine}>
+        <button type="submit" className="button main">
           {t("schedule.save")}
         </button>
       </div>

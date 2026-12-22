@@ -295,8 +295,8 @@ kbd {
   border-radius: inherit;
   text-align: start;
 }
-.chat .open:focus-visible,
-.project-row .fold:focus-visible {
+.chat :is(.open, .icon):focus-visible,
+.project-row :is(.fold, .icon):focus-visible {
   outline-offset: -2px; /* what is outside the row is cut */
 }
 .chat .icon {

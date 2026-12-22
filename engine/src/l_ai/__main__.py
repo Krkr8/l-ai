@@ -7,6 +7,7 @@ engine ends.
 
 import argparse
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -143,6 +144,8 @@ def main() -> int:
         print("The page isn't built yet. Run `npm run build` first.", file=sys.stderr)
         return 2
     folder = places.data_folder()
+    if sys.platform != "win32":
+        os.umask(0o077)  # chats, logs and backups are for nobody else on this computer
     try:
         held = lock(folder)
     except AlreadyRunning:
@@ -151,6 +154,9 @@ def main() -> int:
         else:
             print("L-Ai is already running with this data folder.", file=sys.stderr)
         return 3
+    if sys.platform != "win32":
+        with contextlib.suppress(OSError):  # some disks know no permissions
+            folder.chmod(0o700)
     (folder / "logs").mkdir(exist_ok=True)
     handlers: list[logging.Handler] = [
         RotatingFileHandler(folder / "logs" / "engine.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")

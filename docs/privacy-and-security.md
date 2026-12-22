@@ -21,7 +21,7 @@ Usage numbers and error reports aren't sent anywhere, because L-Ai doesn't make 
 ## How your things are kept
 
 - **Keys and sign-ins** are encrypted. On Windows, your Windows account protects them; on Linux, the keyring of your desktop does. Where there is no keyring, L-Ai asks before it keeps them in a file that only your account can open.
-- **Chats, files and the main file** are not encrypted by L-Ai. Whoever can use your account on this computer can read them. Turn on the disk encryption of your system if you want protection from theft.
+- **Chats, files and the main file** are not encrypted by L-Ai. Other people with their own account on this computer can't open the folder, but whoever can use your account can read everything in it. Turn on the disk encryption of your system if you want protection from theft.
 - **Backups** are not encrypted either. They hold your chats, but no keys and no sign-ins.
 - **Logs** hold no chats and no keys. They can hold names of folders and models.
 - **What you typed but didn't send** stays on the device where you typed it, so that it's still there after a restart. It isn't in backups.

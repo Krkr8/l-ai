@@ -13,6 +13,7 @@ import tarfile
 import time
 import zipfile
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Coroutine
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,7 @@ log = logging.getLogger(__name__)
 PROGRAM = "llama-server.exe" if sys.platform == "win32" else "llama-server"
 PATIENCE = 300  # seconds for a large model on a slow disk
 Step = Callable[[str], Awaitable[None]]
+ASKING: ContextVar[str | None] = ContextVar("asking", default=None)  # the message that work is done for
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,9 @@ class LocalServer:
         self.key = ""
         self.users = 0
         self.paused = False
+        self.answering: str | None = None  # the message it writes now, or nothing for other work such as a title
+        self.moved: Callable[[], None] = lambda: None  # told when a file is gone, or back
+        self._turn = asyncio.Lock()
         self._change = asyncio.Condition()
         self._sleep: asyncio.TimerHandle | None = None
         self._background: set[asyncio.Task[None]] = set()
@@ -69,7 +74,7 @@ class LocalServer:
     def as_data(self) -> dict[str, Any]:
         return {
             "state": self.state, "model": self.file.id if self.file else None, "paused": self.paused,
-            "on_card": self.on_card, "limit": self.limit,
+            "on_card": self.on_card, "limit": self.limit, "answering": self.answering,
         }  # fmt: skip
 
     def _tell(self) -> None:
@@ -107,6 +112,18 @@ class LocalServer:
             self.users -= 1
             self.rest_later()
             self._later(self._wake_waiting())
+
+    @contextlib.asynccontextmanager
+    async def turn(self) -> AsyncIterator[None]:
+        """One answer after the other. llama-server would do the same, but nobody could say who waits for whom."""
+        async with self._turn:
+            self.answering = ASKING.get()
+            self._tell()
+            try:
+                yield
+            finally:
+                self.answering = None
+                self._tell()
 
     async def _has_ended(self) -> bool:
         """The connection breaks a moment before the end of the program is known."""
@@ -209,6 +226,7 @@ class LocalServer:
                 await asyncio.to_thread(shutil.rmtree, old, True)
 
     async def _start(self, file: ModelFile, step: Step | None) -> None:
+        self.moved()
         if not file.path.is_file():
             raise ModelProblem("no_file", str(file.path))
         program = await self.program(step)
@@ -309,7 +327,11 @@ class LocalModel:
             self.limit = model.limit
 
     async def answer(self, request: Request) -> AsyncGenerator[Piece]:
-        async with self.server.using(self.file) as model, contextlib.aclosing(model.answer(request)) as pieces:
+        async with (
+            self.server.using(self.file) as model,
+            self.server.turn(),
+            contextlib.aclosing(model.answer(request)) as pieces,
+        ):
             async for piece in pieces:
                 yield piece
 

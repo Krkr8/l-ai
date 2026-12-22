@@ -124,7 +124,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
   const own = parts[0]?.kind === "scheduled" ? (parts[0].data as unknown as ScheduledData) : undefined;
   const paused = useKnown((known) => known.local.paused);
   // What was looked up for a message that came by itself is worth knowing, but not the first thing to read.
-  const lookups = (part: Part) => Number(own !== undefined && part.kind === "action");
+  const lookups = (part: Part) => (part.kind === "action" ? 1 : part.kind === "step" ? 2 : 0);
   const groups = together(own ? [...parts].sort((one, other) => lookups(one) - lookups(other)) : parts);
   const found = message.parts.find((part) => part.kind === "facts");
   const text = arriving ? "" : [textOf(message.parts), found?.text].filter(Boolean).join("\n\n");
@@ -162,7 +162,9 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
                 })}
               </p>
             );
-          return <Steps key={first.id} parts={group} busy={arriving && last} />;
+          return (
+            <Steps key={first.id} parts={group} busy={arriving && (last || first.data?.state === "busy")} />
+          );
         })}
       </Pen>
       {!arriving && <Ending message={message} free={free} />}
@@ -230,8 +232,7 @@ function Waiting({ message }: { message: Message }) {
     const timer = setTimeout(() => setSlow(now), PATIENCE);
     return () => clearTimeout(timer);
   }, [now]);
-  const chats = useKnown((known) => known.chats);
-  const standard = useKnown((known) => known.settings.model);
+  const answering = useKnown((known) => known.local.answering);
   const picture = useKnown((known) =>
     known.talks[message.chat]?.messages
       .find((one) => one.id === message.parent)
@@ -240,7 +241,7 @@ function Waiting({ message }: { message: Message }) {
   const source = useSource(message);
   const model = source?.models.find((one) => message.model === `${source.id}/${one.name}`);
   if (slow !== now) return null;
-  const why = whyWaiting(message, { chats, standard, away: !!model?.away, picture: !!picture });
+  const why = whyWaiting(message, { answering, away: !!model?.away, picture: !!picture && !!model?.sees });
   if (!why) return null;
   return <span>{t(why, { name: source?.name ?? "" })}</span>;
 }

@@ -32,7 +32,11 @@ export function Lookup({ connector, ahead, chosen, change }: Props) {
   }, [connector.id, ahead, state]);
   if (!found) return <p className="soft looks">&nbsp;</p>;
   if (!found.tools.length)
-    return <p className="soft looks">{t("schedule.no_tools", { name: connector.name })}</p>;
+    return (
+      <p className="soft looks">
+        {t(connector.on ? "schedule.no_tools" : "connector.why_switched_off", { name: connector.name })}
+      </p>
+    );
 
   const name = chosen.tool ?? found.tool;
   const tool = found.tools.find((one) => one.name === name);
