@@ -159,8 +159,18 @@ function Shown({ chat, messages, handle }: { chat: string; messages: Message[]; 
 
   return (
     <>
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it has to be scrollable from the keyboard */}
-      <section className="conversation" ref={scroller} tabIndex={0} aria-label={t("chat.label")}>
+      <section
+        className="conversation"
+        ref={scroller}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: it has to be scrollable from the keyboard
+        tabIndex={0}
+        aria-label={t("chat.label")}
+        // Whoever clicked into it knows where they are, and needs no frame around it after the next key.
+        onPointerDown={(event) => event.currentTarget.setAttribute("data-pointed", "")}
+        onBlur={(event) =>
+          event.target === event.currentTarget && event.target.removeAttribute("data-pointed")
+        }
+      >
         <div className="column" ref={content}>
           {from > 0 && <div key={`above ${from}`} className="edge" ref={above} />}
           {shown.map((message) => (

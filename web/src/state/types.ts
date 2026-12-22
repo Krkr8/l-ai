@@ -31,6 +31,10 @@ export type ActionData = {
   changes: boolean;
   input: Record<string, unknown>;
   state: ActionState;
+  /** Whether something is gone afterwards. */
+  removes?: boolean;
+  /** What the connector says about the tool. */
+  about?: string;
   /** Why a lookup doesn't just happen. */
   why?: { what: "not_asked" | "words" | "signs" | "elsewhere" | "unknown"; words?: string[]; from?: string };
   /** When the same change was made the last time, if that isn't long ago. */

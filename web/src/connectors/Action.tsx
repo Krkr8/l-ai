@@ -1,5 +1,6 @@
-import { Check, ChevronDown, CircleAlert, CircleHelp, PencilLine, Search, X } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, CircleHelp, PencilLine, Search, Trash2, X } from "lucide-react";
 import { Fragment, type MouseEvent, type ReactNode, useId, useMemo, useState } from "react";
+import { meant } from "../pieces/click";
 import * as actions from "../state/actions";
 import { attempt, connecting } from "../state/page";
 import { go } from "../state/route";
@@ -60,6 +61,11 @@ const ICONS: Partial<Record<ActionState, ReactNode>> = {
   stopped: <X size={16} />,
 };
 
+function waiting({ changes, removes }: ActionData) {
+  const Icon = removes ? Trash2 : changes ? PencilLine : Search;
+  return <Icon size={16} />;
+}
+
 function Card({ data, answer }: { data: ActionData; answer: string }) {
   const [busy, setBusy] = useState(false);
   const [chosen, setOpen] = useState<boolean>();
@@ -68,8 +74,7 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
   const open = chosen ?? data.problem === "said_error";
   const asking = state === "asking";
   const decide = async (yes: boolean, event: MouseEvent) => {
-    // The second click of a double click belongs to the card that stood here before this one moved up.
-    if (event.detail > 1) return;
+    if (!meant(event)) return;
     setBusy(true);
     await attempt(actions.answerAction(data.action, yes));
     setBusy(false);
@@ -78,6 +83,7 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
     <section
       className="suggestion action"
       data-state={state}
+      data-removes={data.removes || undefined}
       aria-label={t("action.label", { where, title: titleOfTool(data) })}
       onMouseDown={(event) => {
         // It would select whatever lies there now.
@@ -86,10 +92,15 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
       }}
     >
       <p className="question" role={asking ? undefined : "status"}>
-        {ICONS[state] ?? (changes ? <PencilLine size={16} /> : <Search size={16} />)}
+        {ICONS[state] ?? waiting(data)}
         <span>{outcome(data)}</span>
       </p>
       <h3 dir="auto">{titleOfTool(data)}</h3>
+      {asking && data.about && (
+        <p className="soft about" dir="auto">
+          {t("action.about", { where, text: seen(data.about) })}
+        </p>
+      )}
       <Values input={data.input} meant={data.meant} strange={why?.words} />
       {asking && why && (
         <p className={["unknown", "signs"].includes(why.what) ? "careful" : "soft"}>
@@ -107,7 +118,7 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
             disabled={busy}
             onClick={(event) => decide(true, event)}
           >
-            {t(changes ? "action.yes" : "action.yes_look")}
+            {t(data.removes ? "action.yes_remove" : changes ? "action.yes" : "action.yes_look")}
           </button>
           <button type="button" className="button" disabled={busy} onClick={(event) => decide(false, event)}>
             {t("action.no")}
@@ -132,10 +143,10 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
 export const source = (name: string | undefined) => name || t("action.a_file");
 
 /** How it stands, in words. */
-function outcome({ state, where, changes, problem }: ActionData): string {
+function outcome({ state, where, changes, removes, problem }: ActionData): string {
   const what = changes ? "change" : "look";
   const words: Record<ActionState, Word> = {
-    asking: `action.ask_${what}`,
+    asking: removes ? "action.ask_remove" : `action.ask_${what}`,
     running: `action.running_${what}`,
     done: `action.done_${what}`,
     refused: `action.refused_${what}`,
@@ -159,6 +170,9 @@ export function whyNot(code: string, where: string): string {
     "sign_in_ended",
     "more_access",
     "sign_in_away",
+    "removed",
+    "switched_off",
+    "tool_off",
     "tool_changed",
     "not_there",
     "broken",

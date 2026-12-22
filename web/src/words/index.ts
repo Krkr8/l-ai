@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
+import { later } from "../state/later";
 import { en } from "./en";
 
 export type Word = keyof typeof en;
@@ -13,7 +14,7 @@ type Spoken = keyof typeof LANGUAGES;
 export type Language = Spoken | "system";
 const load: Record<Spoken, () => Promise<Words>> = {
   en: async () => en,
-  ar: async () => (await import("./ar")).ar,
+  ar: async () => (await later(() => import("./ar"))).ar,
 };
 
 let words: Words = en;

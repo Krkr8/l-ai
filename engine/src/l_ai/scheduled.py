@@ -49,6 +49,10 @@ class CantSchedule(Exception):
     pass
 
 
+class Speechless(Exception):
+    """There is nothing that a model could say. It holds the reason for the page, if that isn't told anyway."""
+
+
 @dataclass(frozen=True)
 class Came:
     """What one lookup brought."""
@@ -386,13 +390,16 @@ class Scheduled:
         away = self.replies.models.is_away(model)
         shown = self._material(row, list(came), now)
         why, words = "", ""
+        given = [one for one in came if not (away and one.private)]
+        material = self._material(row, given, now, whole=len(given) == len(came))
         try:
+            if came and not (material.asked and (material.whole or material.groups or material.texts)):
+                # Nothing is known, or only that some of it holds nothing. A model would call that a free day.
+                raise Speechless("" if given == came else "private")
             found = self.replies.models.find(model)
             step = self.chats.new_part(chat, message, "step", data={"what": "wording", "state": "busy"})
             try:
                 await found.prepare(_no_step)
-                given = [one for one in came if not (away and one.private)]
-                material = self._material(row, given, now)
                 if not away or self.settings["main_to_clouds"]:
                     material = replace(material, main=self.main.for_models())
                 words = await wording.write(found, material, self.settings["name"])
@@ -403,6 +410,8 @@ class Scheduled:
             why = problem.kind
         except NoModel:
             why = "no_model"
+        except Speechless as speechless:
+            why = str(speechless)
         if words:
             self.chats.new_part(chat, message, "text", words)
         data = {
@@ -410,13 +419,19 @@ class Scheduled:
             "texts": [{"from": where, "text": text[:1500]} for where, text in shown.texts] if not words else [],
             "trouble": [{"from": one.where, "problem": one.problem} for one in came if one.problem],
         }  # fmt: skip
-        listed = wording.as_text(shown.groups, shown.texts)
+        missing = [one.where for one in came if one.problem]
+        listed = wording.as_text(shown.groups, shown.texts, missing)
         self.chats.new_part(chat, message, "facts", listed, data)
         if came:
             self.replies.turns.keep(message, Turn("assistant", f"{words}\n\n{listed}".strip()))
-        return words.replace("**", "").replace("\\", "") or ", ".join(shown.numbered[:4])
+        if words or shown.numbered:
+            return words.replace("**", "").replace("\\", "") or ", ".join(shown.numbered[:4])
+        if missing:
+            return self.settings.say("today.trouble", names=", ".join(missing))
+        return self.settings.say("today.nothing") if came and not shown.texts else ""
 
-    def _material(self, row: sqlite3.Row, came: list[Came], now: datetime) -> wording.Material:
+    def _material(self, row: sqlite3.Row, came: list[Came], now: datetime, whole: bool = True) -> wording.Material:
+        """[whole] says that nothing was held back from the model."""
         found: list[facts.Entry] = []
         texts = []
         for one in came:
@@ -430,7 +445,8 @@ class Scheduled:
                 found += entries
         groups = facts.groups(found, now.date(), row["ahead"])
         asked = any(not one.problem for one in came)
-        return wording.Material(row["wish"], now, groups, texts, asked, row["ahead"])
+        whole = whole and not any(one.problem for one in came)
+        return wording.Material(row["wish"], now, groups, texts, asked, row["ahead"], whole=whole)
 
     async def _look_up(self, chat: str, message: str, row: sqlite3.Row, number: int, about: dict[str, Any]) -> Came:
         """One lookup. Only tools that look things up, whatever stands in the database."""
@@ -446,8 +462,9 @@ class Scheduled:
         else:
             chosen = next(((one, about["values"]) for one in tools if one.name == about["tool"]), None)
         if chosen is None:
-            problem = self.connectors.row(id)["problem"]
-            return Came(where, private, problem=problem or "nothing_fits")
+            why = self.connectors.why_not(id)
+            problem = why if why == "switched_off" else self.connectors.row(id)["problem"] or "nothing_fits"
+            return Came(where, private, problem=problem)
         usable, values = chosen
         values, wrong = lookups.ready(values, usable.inputs, self.now().date())
         if wrong:

@@ -7,6 +7,7 @@ switched on for the network), `peers` (the person's other computers), `denied` (
 """
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -97,7 +98,9 @@ def main(state: Path, ask: list[str]) -> int:
     else:
         print(f"unknown: {ask}", file=sys.stderr)
         return 2
-    state.write_text(json.dumps(now))
+    fresh = state.with_name(f"{os.getpid()}.json")
+    fresh.write_text(json.dumps(now))
+    fresh.replace(state)  # in one go: the tests read it while this runs
     return 0
 
 

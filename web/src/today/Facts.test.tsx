@@ -2,7 +2,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import type { FactsData, Part, ScheduledData } from "../state/types";
-import { Facts, Heading } from "./Facts";
+import { Facts, Heading, Trouble } from "./Facts";
 
 const shown = (what: React.ReactNode) => {
   const box = document.createElement("div");
@@ -14,6 +14,8 @@ const facts = (data: Partial<FactsData>, paused = false) => {
   const part = { id: 1, kind: "facts", text: "", data: all } as unknown as Part;
   return shown(<Facts part={part} today="2026-03-18" paused={paused} />);
 };
+const stuck = (trouble: FactsData["trouble"]) =>
+  shown(<Trouble part={{ id: 1, kind: "facts", text: "", data: { trouble } } as unknown as Part} />);
 const entry = (title: string, more = {}) => ({ title, from: "Tasks", day: "2026-03-18", time: "", ...more });
 
 describe("a message that came by itself", () => {
@@ -53,8 +55,11 @@ describe("a message that came by itself", () => {
     );
     expect(facts({ why: "paused" }).textContent).toContain("AI was paused");
     expect(facts({ looked: false }).textContent).toBe("");
-    const trouble = facts({ trouble: [{ from: "Tasks", problem: "unreachable" }] }).textContent;
-    expect(trouble).toContain("Tasks can't be reached");
-    expect(trouble).not.toContain("Nothing is due");
+    const trouble = [{ from: "Tasks", problem: "unreachable" }];
+    expect(stuck(trouble).textContent).toContain("Tasks can't be reached");
+    expect(stuck([{ from: "Tasks", problem: "switched_off" }]).textContent).toBe(
+      "Tasks is switched off, so nothing was looked up there.",
+    );
+    expect(facts({ trouble }).textContent).not.toContain("Nothing is due");
   });
 });

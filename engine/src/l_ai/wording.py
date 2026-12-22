@@ -7,6 +7,7 @@ come from the lookups. After two bad tries there are no words, only the list.
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -34,6 +35,10 @@ NOTHING = (
     "The list is empty: {draft}\nSay just that in one or two short, plain and friendly sentences, in the language of "
     "what the person wants to hear. Don't invent anything to do, don't say what kind of day it is, and don't name any "
     "date, time or number."
+)
+PARTLY = (
+    "Not everything could be looked up, so there may be more. Never say or hint that there is nothing else, that "
+    "nothing is overdue, or that a day is free. The app tells the person what is missing."
 )
 READ = (
     "Sum up what matters for the person in at most five short sentences. Say only what stands in the results. Copy "
@@ -72,6 +77,7 @@ class Material:
     asked: bool  # whether anything was looked up at all
     ahead: int = 0
     main: str = ""  # what the person wrote for all chats
+    whole: bool = True  # whether everything could be looked up, and may be told
 
     @property
     def numbered(self) -> list[str]:
@@ -98,6 +104,8 @@ def ask(material: Material, name: str, limit: int) -> Request:
     parts.append(f"What the person wants in this message: {material.wish}")
     told = LISTED if lines else READ if material.texts else NOTHING if material.asked else FREE
     parts.append(told.replace("{draft}", draft(material)))
+    if not material.whole:
+        parts.append(PARTLY)
     if lines and material.texts:
         parts.append("Say first, from the other results, what answers the person, and then what is on the list.")
     system = SYSTEM.format(name=name)
@@ -117,12 +125,12 @@ def draft(material: Material) -> str:
         said.append(
             f"Today there {'is one thing' if len(entries) == 1 else f'are {len(entries)} things'}: {_some(entries)}."
         )
-    else:
+    elif material.whole:
         said.append("There is nothing for today.")
     if entries := found.get("overdue"):
         one = f"[{entries[0][0]}] is overdue." if len(entries) == 1 else ""
         said.append(one or f"{_many(len(entries), 'is', 'are')} overdue: {_some(entries)}.")
-    elif not material.ahead:
+    elif not material.ahead and material.whole:
         said.append("Nothing is overdue.")
     if entries := found.get("next"):
         days: dict[date, list[tuple[int, Entry]]] = {}
@@ -140,7 +148,7 @@ def draft(material: Material) -> str:
                 said.append(f"The fullest day is {_when(fullest[0], today)}, with {_some(days[fullest[0]])}.")
             elif len(fullest) == 1:
                 said.append("That is the fullest day.")
-    elif material.ahead:
+    elif material.ahead and material.whole:
         said.append("Nothing comes tomorrow." if material.ahead == 1 else "Nothing comes in the next seven days.")
     if entries := found.get("undated"):
         said.append(f"{_many(len(entries), 'has', 'have')} no date: {_some(entries)}.")
@@ -255,6 +263,7 @@ def check(text: str, material: Material) -> str:
         or _wrongly_late(text, material)
         or _wrongly_many(bare, source, material)
         or _wrongly_free(bare, material)
+        or _wrongly_sure(bare, material)
         or _wrongly_done(text, material)
     )
 
@@ -339,6 +348,11 @@ LATE = re.compile(
 
 
 NONE = re.compile(r"\b(?:nothing|no|not|none|nicht|nichts|keine?|kein)\b|لا |ليس|لم ")
+NOTHING_AT_ALL = re.compile(
+    r"\b(?:nothing|no (?:other |more |further )?(?:tasks?|entries|things)|none|nichts|keine (?:weiteren )?aufgaben?)\b|"
+    r"لا شيء|لا يوجد|لا توجد|ليس لديك|ليس عندك"
+)
+FREE_DAY = re.compile(r"\b(?:free|frei|all clear|that is all|that's all)\b|(?:يوم|وقت) حر|فارغ")
 NOTHING_TODAY = re.compile(
     r"\b(?:nothing|no tasks?|no entries|nichts|keine aufgaben?)\b(?! (?:else|more|weiter))|"
     r"لا شيء|لا يوجد|لا توجد|ليس لديك|ليس عندك"
@@ -352,6 +366,16 @@ def _wrongly_free(bare: str, material: Material) -> str:
     for part in re.split(r"[.!?؟;,،:\n]+", plain(bare)):
         if NOTHING_TODAY.search(part) and re.search(r"today|heute|اليوم", part):
             return "there is something today"
+    return ""
+
+
+def _wrongly_sure(bare: str, material: Material) -> str:
+    """Says that there is nothing, or nothing more, when some of it couldn't be looked up."""
+    if material.whole:
+        return ""
+    for part in re.split(r"[.!?؟;,،:\n]+", plain(bare)):
+        if NOTHING_AT_ALL.search(part) or FREE_DAY.search(part):
+            return "not everything could be looked up, so nobody knows whether there is nothing"
     return ""
 
 
@@ -417,11 +441,12 @@ def _telling(text: str) -> set[str]:
     return {word for word in re.findall(r"\w{4,}", plain(text)) if word not in usual and word not in COUNTS}
 
 
-def as_text(groups: list[Group], texts: list[tuple[str, str]]) -> str:
+def as_text(groups: list[Group], texts: list[tuple[str, str]], missing: Iterable[str] = ()) -> str:
     """The list for a later question in the same chat."""
     lines = []
     for group in groups:
         lines.append(f"{GROUPS[group.what]}:")
         lines += [f"- {one.title}" + (f" ({one.day} {one.time})".replace(" )", ")") if one.day else "")
                   for one in group.entries]  # fmt: skip
+    lines += [f"{where} couldn't be looked up, so what is due there isn't known." for where in missing]
     return "\n".join([*lines, *(f"{where}: {json.dumps(text[:300], ensure_ascii=False)}" for where, text in texts)])

@@ -41,7 +41,11 @@ export function ScheduleList() {
 
 function ScheduleRow({ row }: { row: Row }) {
   const id = useId();
-  const where = row.lookups.map((one) => one.name).join(", ");
+  const there = useKnown((known) => known.connectors);
+  const names = (ones: WhatToLookUp[]) => ones.map((one) => one.name).join(t("value.comma"));
+  const usable = (one: WhatToLookUp) => there.some((other) => other.id === one.connector && other.on);
+  const where = names(row.lookups.filter(usable));
+  const lost = names(row.lookups.filter((one) => !usable(one)));
   return (
     <li data-off={!row.on || undefined}>
       <button
@@ -58,6 +62,9 @@ function ScheduleRow({ row }: { row: Row }) {
             {row.next && `. ${t("schedule.next", { when: nextTime(row.next) })}`}
             {row.on && where && `. ${t("schedule.looks_in", { names: where })}`}
           </small>
+          {row.on && lost && (
+            <small className="careful">{t("schedule.looks_nowhere", { names: lost })}</small>
+          )}
         </span>
       </button>
       <Toggle id={`${id}-on`} label={id} on={row.on} change={(on) => turn(row, on)} />

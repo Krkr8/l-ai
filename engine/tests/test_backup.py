@@ -80,6 +80,7 @@ def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> Non
             await here.http.post(f"/api/chats/{other.chat}/messages", json=body)
             first = await other.finished()
             await here.http.post(f"/api/messages/{first['id']}/retry")
+            await other.until(lambda: len(other.messages[-1]["versions"]) == 2)
             await other.finished()
             await here.http.put("/api/main", json={"text": "# About me\n\nI grow tomatoes.\n",
                                                    "base": here.engine.main.base})  # fmt: skip

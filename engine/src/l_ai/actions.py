@@ -159,11 +159,11 @@ class Actions:
                 return
             usable = self.connectors.find_usable(row["connector"], row["tool"])
             if usable is None or usable.print != row["print"]:
-                self.save(id, "not_sent", problem="tool_changed")
+                self.save(id, "not_sent", problem=self.connectors.why_not(row["connector"], row["tool"]))
                 return
             outcome = await self.connectors.call(usable, json.loads(row["input"]))
         except NotFound:
-            self.save(id, "not_sent", problem="tool_changed")
+            self.save(id, "not_sent", problem="removed")
             return
         except Exception as error:
             outcome = Outcome("unsure", "", LinkProblem("broken", type(error).__name__))

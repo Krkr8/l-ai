@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "../pieces/Copy";
+import { later } from "../state/later";
 import { t } from "../words";
 
 type Highlight = (code: string, language: string) => string | undefined;
 
 let ready: Highlight | undefined;
 const loading = () =>
-  import("./highlight").then((module) => {
+  later(() => import("./highlight")).then((module) => {
     ready = module.highlight;
     return ready;
   });

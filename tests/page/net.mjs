@@ -1,6 +1,6 @@
 // A pretend Tailscale: the command that the engine asks, and the network behind it with the person's other devices.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
@@ -45,7 +45,10 @@ export async function tailnet(test, changes = {}) {
     env: { L_AI_TAILSCALE: command },
     user: "kim@example.com",
     asleep: false,
-    set: (what) => writeFileSync(file, JSON.stringify({ ...it.read(), ...what })),
+    set: (what) => {
+      writeFileSync(`${file}.new`, JSON.stringify({ ...it.read(), ...what }));
+      renameSync(`${file}.new`, file); // in one go: the engine reads it at any time
+    },
     read: () => JSON.parse(readFileSync(file, "utf8")),
   };
   writeFileSync(file, JSON.stringify(changes));

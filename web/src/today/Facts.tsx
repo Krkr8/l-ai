@@ -29,6 +29,17 @@ export function Heading({ data, created }: { data: ScheduledData; created: numbe
 }
 const LATE = 10 * 60;
 
+/** What couldn't be looked up. It comes before everything else, because the rest isn't the whole truth without it. */
+export function Trouble({ part }: { part: Part }) {
+  const { trouble } = part.data as unknown as FactsData;
+  return trouble.map((one, index) => (
+    <p key={index} className="stuck-line">
+      <CircleAlert size={17} />
+      {why(one.problem, one.from)}
+    </p>
+  ));
+}
+
 /** What was found, exactly as it stands there. No model has touched it. */
 export function Facts({ part, today, paused }: { part: Part; today: string; paused: boolean }) {
   const data = part.data as unknown as FactsData;
@@ -73,12 +84,6 @@ export function Facts({ part, today, paused }: { part: Part; today: string; paus
         </section>
       ))}
       {nothing && <p className="aside">{t("schedule.nothing_due")}</p>}
-      {data.trouble.map((one, index) => (
-        <p key={index} className="aside stuck-line">
-          <CircleAlert size={15} />
-          {trouble(one.problem, one.from)}
-        </p>
-      ))}
     </div>
   );
 }
@@ -86,13 +91,15 @@ export function Facts({ part, today, paused }: { part: Part; today: string; paus
 function whyNoWords(why: string, paused: boolean): string {
   if (why === "paused") return t(paused ? "schedule.why_paused" : "schedule.why_was_paused");
   if (why === "untrue") return t("schedule.why_untrue");
+  if (why === "private") return t("schedule.why_private");
   if (why === "no_model") return t("schedule.why_no_model");
   return t("schedule.why_other", { why: problem(why) });
 }
 
-function trouble(code: string, name: string): string {
+function why(code: string, name: string): string {
   const own: Record<string, Word> = {
     removed: "schedule.trouble_removed",
+    switched_off: "schedule.trouble_off",
     nothing_fits: "schedule.nothing_fits",
     said_error: "schedule.trouble_error",
   };

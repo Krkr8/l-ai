@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, CircleAlert, NotebookPen, Pencil, RotateCw } from "lucide-react";
-import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Action } from "../connectors/Action";
 import { Markdown } from "../markdown/Markdown";
 import { Suggestion } from "../notes/Suggestion";
@@ -10,7 +10,7 @@ import { attempt, noting } from "../state/page";
 import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import type { FileBrief, Message, Part, ScheduledData } from "../state/types";
-import { Facts, Heading } from "../today/Facts";
+import { Facts, Heading, Trouble } from "../today/Facts";
 import { problem, t, type Word } from "../words";
 import { useArrival } from "./arrival";
 import { Sent } from "./Files";
@@ -125,8 +125,8 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
   // What was looked up for a message that came by itself is worth knowing, but not the first thing to read.
   const lookups = (part: Part) => Number(own !== undefined && part.kind === "action");
   const groups = together(own ? [...parts].sort((one, other) => lookups(one) - lookups(other)) : parts);
-  const facts = message.parts.find((part) => part.kind === "facts")?.text;
-  const text = arriving ? "" : [textOf(message.parts), facts].filter(Boolean).join("\n\n");
+  const found = message.parts.find((part) => part.kind === "facts");
+  const text = arriving ? "" : [textOf(message.parts), found?.text].filter(Boolean).join("\n\n");
   return (
     <article
       className="reply"
@@ -141,7 +141,12 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
           if (first.kind === "text")
             return <Markdown key={first.id} text={first.text} arriving={arriving && last} />;
           if (own && first.kind === "scheduled")
-            return <Heading key={first.id} data={own} created={message.created} />;
+            return (
+              <Fragment key={first.id}>
+                <Heading data={own} created={message.created} />
+                {found && <Trouble part={found} />}
+              </Fragment>
+            );
           if (own && first.kind === "facts")
             return <Facts key={first.id} part={first} today={own.day} paused={paused} />;
           if (first.kind === "suggestion")

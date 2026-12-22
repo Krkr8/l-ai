@@ -43,6 +43,21 @@
 .action[data-state="asking"] {
   border-color: color-mix(in srgb, var(--tone) 45%, var(--line));
 }
+/* Something would be gone afterwards, so it doesn't look like any other card. */
+.action[data-removes][data-state="asking"] {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--line));
+}
+.action[data-removes][data-state="asking"] .question,
+.action[data-removes][data-state="asking"] .question svg {
+  color: var(--danger);
+}
+.action[data-removes] .button.main {
+  background: var(--danger);
+  color: var(--card);
+}
+.action .about {
+  margin-block: -4px 10px;
+}
 .action:is([data-state="no"], [data-state="dropped"], [data-state="stopped"]) :is(h3, .values) {
   color: var(--soft);
 }

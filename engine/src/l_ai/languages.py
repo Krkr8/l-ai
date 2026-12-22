@@ -22,6 +22,9 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Open L-Ai again to see its window. To end it, choose Quit in Settings. You can change this there.",
         "افتح L-Ai من جديد لترى نافذته. لإنهائه اختر «إنهاء» في الإعدادات. ويمكنك تغيير هذا هناك.",
     ),
+    # On the desktop, when a scheduled message has no words.
+    "today.trouble": ("{names} couldn't be looked up.", "تعذّر البحث في {names}."),
+    "today.nothing": ("Nothing is due.", "لا شيء مطلوب."),
     # The page in the browser after signing in to a connector.
     "callback.failed": ("The sign-in didn't work", "لم ينجح تسجيل الدخول"),
     "callback.why": (

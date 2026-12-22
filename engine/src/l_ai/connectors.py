@@ -281,6 +281,18 @@ class Connectors:
         )  # fmt: skip
         return _usable(row) if row else None
 
+    def why_not(self, id: str, tool: str | None = None) -> str:
+        """Why a connector, or one of its tools, can't be used, as a word for the page."""
+        row = self.store.one("SELECT * FROM connectors WHERE id = ?", id)
+        if row is None:
+            return "removed"
+        if not row["enabled"]:
+            return "switched_off"
+        known = self.store.one("SELECT * FROM tools WHERE connector = ? AND name = ?", id, tool)
+        if known and not known["enabled"] and not known["gone"] and known["confirmed"] == known["print"]:
+            return "tool_off"
+        return "tool_changed"
+
     def private(self) -> set[str]:
         """The connectors whose words stay with the models on this computer."""
         return {row["id"] for row in self.store.all("SELECT id FROM connectors WHERE local_only")}

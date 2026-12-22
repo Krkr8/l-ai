@@ -84,6 +84,9 @@
   outline-offset: -2px;
   contain: strict;
 }
+.conversation[data-pointed] {
+  outline: none;
+}
 /* Text fades out above the message box instead of being cut. */
 .stage::after {
   content: "";

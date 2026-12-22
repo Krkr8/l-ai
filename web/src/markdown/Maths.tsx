@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { later } from "../state/later";
 
 type Render = typeof import("./katex").render;
 let ready: Render | undefined;
@@ -7,7 +8,7 @@ export function Maths({ text, display }: { text: string; display: boolean }) {
   const [render, setRender] = useState(() => ready);
   useEffect(() => {
     if (!render)
-      void import("./katex").then((module) => {
+      void later(() => import("./katex")).then((module) => {
         ready = module.render;
         setRender(() => ready);
       });

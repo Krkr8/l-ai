@@ -8,6 +8,7 @@ import { go } from "../state/route";
 import { useHere, useKnown } from "../state/store";
 import { t } from "../words";
 
+const keyboard = matchMedia("(hover: hover) and (pointer: fine)");
 const simple = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** Shows the model of a chat, or of new chats, and lets the person choose another one. */
@@ -25,6 +26,7 @@ export function Picker({
   const any = useKnown((known) => known.sources.some((source) => source.models.length > 0));
   const here = useHere();
   const name = choice?.model.label ?? t(id ? "model.gone" : "model.choose");
+  const button = useRef<HTMLButtonElement>(null);
   const inside = (
     <>
       {choice?.model.away && <Cloud size={15} className="away" />}
@@ -46,6 +48,7 @@ export function Picker({
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         <button
+          ref={button}
           type="button"
           className="picker-button"
           data-plain={plain || undefined}
@@ -62,6 +65,13 @@ export function Picker({
           sideOffset={8}
           collisionPadding={10}
           aria-label={t("model.choose")}
+          onCloseAutoFocus={(event) => {
+            // The next thing is to write. On a phone that would bring up the keyboard.
+            const area = button.current?.closest(".box")?.querySelector("textarea");
+            if (!area || !keyboard.matches) return;
+            event.preventDefault();
+            area.focus();
+          }}
         >
           <List chat={chat} project={project} plain={plain} chosen={id} close={() => setOpen(false)} />
         </Popover.Content>

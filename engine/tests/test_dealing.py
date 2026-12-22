@@ -221,6 +221,30 @@ def test_a_deleted_chat_takes_its_question_along(live: Live) -> None:
     live(check)
 
 
+@pytest.mark.parametrize("how", ["switched_off", "tool_off", "removed"])
+def test_a_yes_that_comes_too_late_says_why(live: Live, how: str) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        page = await here.chat("doer")
+        await here.send(page, 'call tasks_create_task {"title": "Roses"}')
+        await page.finished()
+        place = f"/api/connectors/{found['id']}"
+        if how == "switched_off":
+            await here.http.patch(place, json={"on": False})
+        elif how == "removed":
+            await here.http.delete(place)
+        else:
+            (tool,) = [one for one in found["tools"] if one["name"] == "create_task"]
+            await here.http.put(
+                f"{place}/tools", json={"tools": {"create_task": {"print": tool["print"], "on": False}}}
+            )
+        await here.http.post(f"/api/actions/{cards(page)[0]['action']}", json={"yes": True})
+        await page.until(lambda: cards(page)[0]["state"] == "not_sent")
+        assert cards(page)[0]["problem"] == how and called(here) == []
+
+    live(check)
+
+
 def test_orders_in_a_web_page_change_nothing(live: Live) -> None:
     """The worst model there is: it does whatever it reads."""
 

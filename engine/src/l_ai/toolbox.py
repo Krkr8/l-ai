@@ -33,6 +33,7 @@ _LOOKING = """
 browse check compare count crawl describe download explain export fetch filter find get inspect list look lookup ping
 preview query read retrieve search show status summarize view whoami
 """
+REMOVING = frozenset(["clear", "delete", "destroy", "drop", "erase", "purge", "remove", "trash", "uninstall", "wipe"])
 CHANGING, LOOKING = frozenset(_CHANGING.split()), frozenset(_LOOKING.split())
 FIND = Tool(
     "find_tools",
@@ -76,6 +77,11 @@ def seems_to_change(name: str, claims: dict[str, Any]) -> bool:
     if claims.get("readOnlyHint") is False or verb in CHANGING:
         return True
     return not (verb in LOOKING or claims.get("readOnlyHint") is True)
+
+
+def removes(name: str) -> bool:
+    """Whether something is gone afterwards, going by the first verb in the name."""
+    return next((part for part in parts_of(name) if part in CHANGING or part in REMOVING), None) in REMOVING
 
 
 def print_of(*about: Any) -> str:

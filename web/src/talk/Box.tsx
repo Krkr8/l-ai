@@ -10,10 +10,9 @@ import { useChosen } from "../state/models";
 import { attempt, finding, say } from "../state/page";
 import { get, Problem, useKnown } from "../state/store";
 import { problem, t } from "../words";
+import { draftOf, keepDraft } from "./drafts";
 import { Blind, Chips } from "./Files";
 
-/** What was typed but not sent, for each chat. */
-const drafts = new Map<string, string>();
 const keyboard = matchMedia("(hover: hover) and (pointer: fine)");
 
 export function Box({
@@ -31,8 +30,8 @@ export function Box({
   plain?: boolean;
   sent: (chat: string) => void;
 }) {
-  const place = chat ?? (project ? `project ${project}` : "");
-  const [text, setText] = useState(() => drafts.get(place) ?? "");
+  const place = chat ?? (project ? `project ${project}` : plain ? "quick" : "");
+  const [text, setText] = useState(() => draftOf(place));
   const [trouble, setTrouble] = useState("");
   const [sending, setSending] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -50,7 +49,7 @@ export function Box({
   const [shownFor, setShownFor] = useState(place);
   if (shownFor !== place) {
     setShownFor(place);
-    setText(drafts.get(place) ?? "");
+    setText(draftOf(place));
     setTrouble("");
   }
   useEffect(() => {
@@ -64,8 +63,8 @@ export function Box({
   useEffect(() => {
     const typed = (event: KeyboardEvent) => {
       const plain = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
-      const quiet =
-        document.activeElement === document.body || document.activeElement?.closest(".conversation");
+      const at = document.activeElement;
+      const quiet = at === document.body || (at?.closest(".conversation") && !at.matches("input, textarea"));
       if (plain && event.key !== " " && quiet && !finding.get()) area.current?.focus({ preventScroll: true });
     };
     addEventListener("keydown", typed);
@@ -73,8 +72,7 @@ export function Box({
   }, []);
 
   const change = (value: string) => {
-    if (value) drafts.set(place, value);
-    else drafts.delete(place);
+    keepDraft(place, value);
     setText(value);
     setTrouble("");
   };
@@ -105,10 +103,10 @@ export function Box({
       const to = chat ?? (await actions.startChat(writes, project));
       if (chat) await actions.send(chat, writes);
       key.current = { text: "", key: "" };
-      const since = drafts.get(place);
+      const since = draftOf(place);
       if (!chat && since) {
-        drafts.set(to, since); // it goes along into the new chat
-        drafts.delete(place);
+        keepDraft(to, since); // it goes along into the new chat
+        keepDraft(place, "");
       }
       sent(to);
       // Sending it means having read what is said above.
@@ -116,10 +114,10 @@ export function Box({
         void attempt(actions.changeSettings({ cloud_known: true }));
     } catch (error) {
       put(place, [...along, ...attachedAt(place)]);
-      const since = drafts.get(place);
-      if (message) drafts.set(place, since ? `${message}\n${since}` : message);
+      const since = draftOf(place);
+      if (message) keepDraft(place, since ? `${message}\n${since}` : message);
       if (at.current === place) {
-        setText(drafts.get(place) ?? "");
+        setText(draftOf(place));
         setTrouble(problem(error instanceof Problem ? error.code : "unknown"));
       }
     }

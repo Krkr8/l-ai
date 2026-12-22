@@ -1,6 +1,7 @@
 import { Check, NotebookPen } from "lucide-react";
-import { useState } from "react";
+import { type MouseEvent, useState } from "react";
 import { source } from "../connectors/Action";
+import { meant } from "../pieces/click";
 import * as actions from "../state/actions";
 import { save } from "../state/mainfile";
 import { attempt } from "../state/page";
@@ -12,7 +13,8 @@ import { sayAdded } from "./AddToMain";
 export function Suggestion({ message, part }: { message: string; part: Part }) {
   const [busy, setBusy] = useState(false);
   const { heading, state, from } = part.data ?? {};
-  const decide = async (add: boolean) => {
+  const decide = async (add: boolean, event: MouseEvent) => {
+    if (!meant(event)) return;
     setBusy(true);
     const done = await attempt(save().then(() => actions.decide(message, part.id, add)));
     setBusy(false);
@@ -37,10 +39,15 @@ export function Suggestion({ message, part }: { message: string; part: Part }) {
       )}
       {state === "open" && (
         <div className="buttons">
-          <button type="button" className="button main" disabled={busy} onClick={() => decide(true)}>
+          <button
+            type="button"
+            className="button main"
+            disabled={busy}
+            onClick={(event) => decide(true, event)}
+          >
             {t("suggest.yes")}
           </button>
-          <button type="button" className="button" disabled={busy} onClick={() => decide(false)}>
+          <button type="button" className="button" disabled={busy} onClick={(event) => decide(false, event)}>
             {t("suggest.no")}
           </button>
         </div>

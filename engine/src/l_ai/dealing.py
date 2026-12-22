@@ -307,9 +307,10 @@ class Dealing:
         if usable.changes:
             if sum(row["changes"] for row in mine) >= MOST_CARDS:
                 return self._answer(call, "That is enough for one reply. Tell the person what is left.", True)
+            names = meant(values, reversed(own))
             self.actions.add(
                 usable, values, self.chat, self.message, call.id, "asking",
-                meant=meant(values, reversed(own)), **self._worth_knowing(usable, values),
+                meant=names, **self._about(usable, values, names), **self._worth_knowing(usable, values),
             )  # fmt: skip
             return None
         why, spent = self._reason_to_ask(usable, values)
@@ -372,6 +373,13 @@ class Dealing:
             return False
         self.doubted.add("main file")
         return True
+
+    def _about(self, usable: Usable, values: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
+        """What the connector itself says about the tool, when something gets lost or the values are only a number."""
+        gone = toolbox.removes(usable.name)
+        unnamed = any(ID.search(name) and name not in names for name in values)
+        about = toolbox.clipped(" ".join(usable.description.split()), 200) if gone or unnamed else ""
+        return {**({"removes": True} if gone else {}), **({"about": about} if about else {})}
 
     def _worth_knowing(self, usable: Usable, values: dict[str, Any]) -> dict[str, Any]:
         """What a person should know before saying yes to a change, because it can't be seen from the values."""
@@ -485,6 +493,9 @@ def _why(problem: str, where: str) -> str:
         "more_access": f" The sign-in to {where} doesn't allow this. The person can sign in again in the settings.",
         "unreachable": f" {where} can't be reached right now.",
         "slow": f" {where} didn't answer in time.",
+        "removed": f" {where} was removed from L-Ai.",
+        "switched_off": f" The person has switched {where} off.",
+        "tool_off": f" The person has switched this tool of {where} off.",
         "tool_changed": f" {where} has changed this tool. The person has to look at it in the settings first.",
     }
     return said.get(problem, "")

@@ -7,12 +7,14 @@ from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from conftest import Check, Page, World, world
 from l_ai import facts, lookups, wording
+from l_ai.link import LinkProblem, Outcome
 from l_ai.models import ModelProblem
 from l_ai.scheduled import coming, slots
 from l_ai.toolbox import Usable
@@ -288,6 +290,18 @@ def test_the_draft_is_true() -> None:
         assert wording.check(wording.draft(about), about) == ""
 
 
+def test_nothing_is_only_said_when_everything_was_seen() -> None:
+    partly = material(groups=[], whole=False)
+    assert wording.draft(partly) == ""
+    one = material(groups=facts.groups([facts.Entry("Roses", "x", TODAY)], TODAY, 0), whole=False)
+    assert wording.draft(one) == "Today there is one thing: [1]."
+    for text in ("[1] is on today. Nothing is overdue.", "Only [1], the rest of the day is free.", "[1] und sonst nichts.",
+                 "[1] and no other tasks.", "[1]. لا يوجد شيء متأخر."):  # fmt: skip
+        assert "nobody knows" in wording.check(text, one)
+        assert "nobody knows" not in wording.check(text, material(groups=one.groups))
+    assert wording.check("Good morning! [1] is on today.", one) == ""
+
+
 def test_what_is_due_today_is_not_overdue() -> None:
     assert "isn't overdue" in wording.check("Good morning. [2] is still open from before.", material())
     assert wording.check("[2] is today. [1] is still open from before.", material()) == ""
@@ -507,8 +521,6 @@ def test_a_connector_that_is_away_for_a_moment(live: Live) -> None:
         usual, tries = here.engine.connectors.call, []
 
         async def call(usable: Any, values: Any) -> Any:
-            from l_ai.link import LinkProblem, Outcome
-
             tries.append(1)
             return await usual(usable, values) if len(tries) > 2 else Outcome("not_sent", "", LinkProblem("unreachable"))  # fmt: skip
 
@@ -521,6 +533,46 @@ def test_a_connector_that_is_away_for_a_moment(live: Live) -> None:
         page = await today(here)
         assert part(page, "facts")["data"]["trouble"] == [{"from": "tasks", "problem": "unreachable"}]
         assert part(page, "text") is None or "[" not in part(page, "text")["text"]
+
+    live(check)
+
+
+@pytest.mark.parametrize("how", ["removed", "switched_off", "unreachable"])
+def test_no_model_calls_a_day_free_when_nothing_was_looked_up(live: Live, how: str) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        here.models.orders = "Good morning! Nothing is overdue."
+        await add(here, morning(found))
+        if how == "removed":
+            (await here.http.delete(f"/api/connectors/{found['id']}")).raise_for_status()
+        elif how == "switched_off":
+            (await here.http.patch(f"/api/connectors/{found['id']}", json={"on": False})).raise_for_status()
+        else:
+            answer = Outcome("not_sent", "", LinkProblem("unreachable"))
+            here.engine.connectors.call = AsyncMock(return_value=answer)  # type: ignore[method-assign]
+        asked = len(here.models.log)
+        page = await today(here)
+        assert part(page, "text") is None and len(here.models.log) == asked
+        data = part(page, "facts")["data"]
+        assert data["trouble"] == [{"from": "tasks", "problem": how}] and data["why"] == ""
+        assert "couldn't be looked up" in part(page, "facts")["text"]
+        assert here.noticed == [("Morning", "tasks couldn't be looked up.", page.chat)]
+
+    live(check)
+
+
+def test_words_about_a_part_dont_pass_for_the_whole(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        gone = await here.connect("notes")
+        at(here, "08:00")
+        here.models.orders = "Start with [1]. Nothing is overdue."
+        await add(here, morning(found, lookups=[{"connector": found["id"]}, {"connector": gone["id"]}]))
+        (await here.http.delete(f"/api/connectors/{gone['id']}")).raise_for_status()
+        page = await today(here)
+        assert part(page, "text")["text"] == "Start with **Water the tomatoes**."
+        assert "Not everything could be looked up" in json.dumps(here.models.log[-1]["body"])
 
     live(check)
 

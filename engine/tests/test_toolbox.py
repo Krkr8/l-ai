@@ -37,6 +37,13 @@ def test_what_seems_to_change_things(name: str, claims: dict[str, Any], changes:
     assert toolbox.seems_to_change(name, claims) is changes
 
 
+def test_which_tools_remove_something() -> None:
+    gone = ["delete_task", "deleteTask", "remove-member", "bulk_delete", "clearList", "purge"]
+    stays = ["create_task", "restore_deleted_task", "update_task", "list_removed", "complete_task", "tidy"]
+    assert [toolbox.removes(one) for one in gone] == [True] * len(gone)
+    assert [toolbox.removes(one) for one in stays] == [False] * len(stays)
+
+
 def test_tools_fit_into_the_room_there_is() -> None:
     many = [usable(one, "many") for one in MANY]
     for room in (900, 2000, 6000):

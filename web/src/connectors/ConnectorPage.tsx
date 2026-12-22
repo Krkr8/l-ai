@@ -249,6 +249,8 @@ function ToolList({ connector }: { connector: Connector }) {
 function Ways({ connector }: { connector: Connector }) {
   const here = useHere();
   const { id, name, signed, state } = connector;
+  const scheduled = useKnown((known) => known.scheduled);
+  const using = scheduled.filter((one) => one.lookups.some((other) => other.connector === id));
   const [token, setToken] = useState(false);
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -299,7 +301,17 @@ function Ways({ connector }: { connector: Connector }) {
       <NewToken connector={connector} open={token} close={() => setToken(false)} />
       <Sheet open={sure} close={() => setSure(false)} title={t("connector.remove_title", { name })}>
         <div className="form">
-          <p>{t("connector.remove_why")}</p>
+          <p>
+            {signed && signed !== "no" && `${t("connector.remove_sign_in")} `}
+            {t("connector.remove_why")}
+          </p>
+          {using.length > 0 && (
+            <p className="careful">
+              {t("connector.remove_scheduled", {
+                names: using.map((one) => one.name).join(t("value.comma")),
+              })}
+            </p>
+          )}
           <div className="buttons">
             <button type="button" className="button" onClick={() => setSure(false)}>
               {t("message.cancel")}

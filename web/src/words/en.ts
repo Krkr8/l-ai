@@ -180,6 +180,7 @@ export const en = {
   "action.looking": "Looking in {where}:",
   "action.looked": "Looked in {where}:",
   "action.ask_change": "Do this in {where}?",
+  "action.ask_remove": "Remove this from {where}?",
   "action.ask_look": "Look this up in {where}?",
   "action.running_change": "Doing this in {where}…",
   "action.running_look": "Looking this up in {where}…",
@@ -196,6 +197,8 @@ export const en = {
   "action.dropped_look": "Not looked up. The chat went on without it.",
   "action.stopped": "Stopped before anything was sent.",
   "action.yes": "Do it",
+  "action.yes_remove": "Remove it",
+  "action.about": "{where} says about this: {text}",
   "action.yes_look": "Look it up",
   "action.no": "No",
   "action.answer": "What {where} answered",
@@ -216,6 +219,9 @@ export const en = {
   "connector.why_sign_in_ended": "Your sign-in to {name} has ended. Sign in again to go on using it.",
   "connector.why_more_access": "{name} wants you to allow more for this. Sign in again to do that.",
   "connector.why_sign_in_away": "The place where you sign in to {name} can't be reached.",
+  "connector.why_removed": "{name} was removed.",
+  "connector.why_switched_off": "{name} is switched off.",
+  "connector.why_tool_off": "This tool of {name} is switched off.",
   "connector.why_tool_changed": "{name} changed this tool. Look at it before it is used again.",
   "connector.why_not_there": "There is no connector at the address of {name} any more.",
   "connector.why_said_error": "{name} answered with an error, but some of it may have happened.",
@@ -268,8 +274,10 @@ export const en = {
   "connector.use_token": "Use this token",
   "connector.token_changed": "The new token works",
   "connector.remove_title": "Remove {name}?",
-  "connector.remove_why":
-    "Its sign-in is deleted from this computer. What it was used for stays in your chats and under Activity.",
+  "connector.remove_why": "What it was used for stays in your chats and under Activity.",
+  "connector.remove_sign_in": "Its sign-in is deleted from this computer.",
+  "connector.remove_scheduled":
+    "Scheduled messages that look there won't find anything in it any more: {names}",
   "connector.activity": "See what was looked up and changed",
 
   "connect.title": "Add a connector",
@@ -611,6 +619,10 @@ export const en = {
   "schedule.why_untrue": "The model's words didn't match what was found, so this is only the list.",
   "schedule.why_no_model": "No model is chosen, so this is only the list.",
   "schedule.why_other": "This is only the list. {why}",
+  "schedule.why_private":
+    "What was found stays with local models, and the chosen model is a cloud. So this is only the list.",
+  "schedule.trouble_off": "{name} is switched off, so nothing was looked up there.",
+  "schedule.looks_nowhere": "{names} can't be used any more. Choose where it looks.",
   "schedule.trouble_removed": "{name} was removed, so nothing was looked up there.",
   "schedule.trouble_error": "{name} answered with an error.",
 

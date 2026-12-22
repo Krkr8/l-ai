@@ -4,12 +4,13 @@ import { CopyText } from "../pieces/Copy";
 import { Sheet } from "../pieces/Sheet";
 import * as actions from "../state/actions";
 import { Problem } from "../state/api";
+import { later } from "../state/later";
 import { attempt } from "../state/page";
 import { useKnown } from "../state/store";
 import type { Remote } from "../state/types";
 import { problem, t, type Word } from "../words";
 
-const Code = lazy(() => import("./Code"));
+const Code = lazy(() => later(() => import("./Code")));
 const ALLOW = "sudo tailscale set --operator=$USER";
 const GET = "https://tailscale.com/download";
 
