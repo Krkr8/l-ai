@@ -36,6 +36,10 @@ const run = (program, ...rest) =>
   execFileSync(program, rest, { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }).trim();
 const powershell = (script) => run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script);
 
+/** xdotool gives up when any window closes while it looks through them, so it may look again. */
+const search = (...rest) =>
+  until("xdotool to find it", () => run("xdotool", "search", "--onlyvisible", "--name", ...rest), 5);
+
 async function until(what, check, seconds = 20) {
   const end = Date.now() + seconds * 1000;
   for (;;) {
@@ -391,7 +395,7 @@ const checks = {
     const sizes = async () => {
       const found = windows
         ? powershell(`${WINDOWS}; [W.N]::Place("L-Ai")`)
-        : run("xdotool", "search", "--onlyvisible", "--name", "^L-Ai$", "getwindowgeometry", "--shell");
+        : await search("^L-Ai$", "getwindowgeometry", "--shell");
       const [x, y, w, h] = ["X", "Y", "WIDTH", "HEIGHT"].map((one) =>
         Number(found.match(new RegExp(`${one}=(-?\\d+)`))[1]),
       );
@@ -400,7 +404,7 @@ const checks = {
     const first = await open();
     if (windows) powershell(`${WINDOWS}; [W.N]::Move("L-Ai", 60, 40, 900, 620)`);
     else {
-      const window = run("xdotool", "search", "--onlyvisible", "--name", "^L-Ai$");
+      const window = await search("^L-Ai$");
       run("xdotool", "windowmove", window, "60", "60", "windowsize", window, "900", "620");
     }
     await sleep(700);

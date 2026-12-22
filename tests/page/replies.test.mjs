@@ -66,6 +66,36 @@ describe("live replies", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("a long chat opens at its end and stays there while older messages are added above", async (t) => {
+    const { page } = await world(t, { model: "echo", chats: [40, 30, 300] });
+    await page.locator(".side .chat .open").nth(2).waitFor();
+    for (const row of [1, 0, 2]) {
+      const seen = await page.evaluate(
+        (row) =>
+          new Promise((done) => {
+            document.querySelectorAll(".side .chat .open")[row].click();
+            const start = performance.now();
+            const all = [];
+            const look = () => {
+              const box = document.querySelector(".conversation");
+              const replies = box?.querySelectorAll("[data-message]").length;
+              const gap = box ? box.scrollHeight - box.clientHeight - box.scrollTop : 0;
+              if (replies) all.push({ replies, gap, above: box.scrollTop });
+              if (performance.now() - start < 900) requestAnimationFrame(look);
+              else done(all);
+            };
+            requestAnimationFrame(look);
+          }),
+        row,
+      );
+      assert.ok(seen.at(-1).replies > seen[0].replies, "older messages were added");
+      // They are added until 1600 pixels are ready above, twelve messages at a time.
+      assert.ok(seen.at(-1).above < 3200, `more than needed: ${seen.at(-1).above} pixels`);
+      const worst = Math.max(...seen.map((one) => one.gap));
+      assert.ok(worst < 2, `chat ${row} was ${Math.round(worst)} pixels away from its end`);
+    }
+  });
+
   it("end at the model when they are stopped", async (t) => {
     const w = await world(t, { model: "steady" });
     await w.say("Tell me something long");

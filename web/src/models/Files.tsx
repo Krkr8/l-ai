@@ -11,15 +11,18 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
   const [text, setText] = useState("");
   const [trouble, setTrouble] = useState("");
   const asked = useRef(0);
+  const field = useRef<HTMLInputElement>(null);
   const open = async (path?: string) => {
     const number = ++asked.current; // a slow answer must not push away what was asked for later
     try {
       const found = await actions.folder(path);
       if (number !== asked.current) return;
       setHere(found);
-      setText(found.path);
+      // Who is already in the field at the beginning is about to type or paste a path of their own.
+      if (path !== undefined || document.activeElement !== field.current) setText(found.path);
       setTrouble("");
     } catch (error) {
+      if (number !== asked.current) return;
       setTrouble(problem(error instanceof Problem ? error.code : "unknown"));
     }
   };
@@ -50,6 +53,7 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
           }}
         >
           <input
+            ref={field}
             value={text}
             dir="ltr"
             aria-label={t("files.path")}

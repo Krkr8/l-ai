@@ -89,7 +89,7 @@ function Shown({ chat, messages, handle }: { chat: string; messages: Message[]; 
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the range has changed
   useLayoutEffect(() => {
-    if (!following.current) hold(anchor.current);
+    hold(anchor.current);
     anchor.current = undefined;
     const found = goal.current;
     goal.current = undefined;

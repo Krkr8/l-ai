@@ -223,6 +223,21 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await page.keyboard.press("Escape");
   });
 
+  it("a path typed while the first folder is still being read stays as it was typed", async (t) => {
+    const w = await world(t, { model: "echo" });
+    let answer;
+    const held = new Promise((done) => (answer = done));
+    await w.page.route("**/api/folders", (route) => held.then(() => route.continue()));
+    await add(w, "A model file");
+    const dialog = w.page.getByRole("dialog");
+    const field = dialog.getByLabel("Folder or file");
+    await field.focus();
+    answer();
+    await dialog.locator(".rows button").first().waitFor();
+    await w.page.keyboard.insertText(w.engine.data);
+    assert.equal(await field.inputValue(), w.engine.data);
+  });
+
   it("a model file is used where it is, and missed when it is gone", async (t) => {
     const w = await world(t, { model: "echo" });
     const { page } = w;
