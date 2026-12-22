@@ -115,6 +115,7 @@ export const en = {
   "note.nothing_changed": "Nothing was changed in this reply, whatever it says.",
   "note.out_of_reach": "Nothing new came from “{name}”. What this chat knows from it is from {time}.",
   "note.from_before": "Tried again, but nothing came from “{name}”. This is still the message from {time}.",
+  "note.waits": "“{name}” waits until you have looked at its tools. Until then, nothing is looked up there.",
   "note.switched_off": "“{name}” is switched off. What this chat knows from it is from {time}.",
   "note.left_out": "Parts of this chat stay on this computer, so this model didn't get them.",
 
@@ -217,7 +218,7 @@ export const en = {
   "action.no": "No",
   "action.answer": "What {where} answered",
   "action.again": "The same was already done: {when}.",
-  "action.why_not_asked": "You didn't ask for a search, so nothing is sent before you say yes.",
+  "action.why_not_asked": "You want to be asked before a search. Nothing is sent before you say yes.",
   "action.why_elsewhere": "The marked words come from {from}, not from you.",
   "action.why_unnamed":
     "L-Ai doesn't know the name of this entry. If you aren't sure, say no and ask what it is.",
@@ -244,6 +245,8 @@ export const en = {
   "connector.why_broken": "{name} sent something that can't be read.",
   "connector.looks": "Looks things up",
   "connector.looks_why": "Used without asking. You always see what was sent.",
+  "connector.looks_asked":
+    "Used without asking only when you asked for a search. You always see what was sent.",
   "connector.changes": "Can change things",
   "connector.changes_why": "Asks you every time, with the exact values.",
   "connector.to_looks": "{name}: only looks things up",
@@ -663,6 +666,7 @@ export const en = {
   "schedule.looks_nowhere": "{names} can't be used any more. Choose where it looks.",
   "schedule.trouble_unseen": "Look at the tools of {name} first. Until then, nothing is looked up there.",
   "schedule.looks_unseen": "Nothing is looked up in {names} until you have looked at its tools.",
+  "schedule.looks_sign_in": "Nothing is looked up in {names} until you sign in again.",
   "schedule.why_partly": "This may not answer all you asked. It says what is due up to {day}.",
   "schedule.why_live": "Nothing this message looks in knows the weather or the news, so it leaves them out.",
   "schedule.day_today": "today",

@@ -254,6 +254,9 @@ describe("connectors", { concurrency: process.env.CI ? 2 : 7 }, () => {
     await name.fill("To do");
     await name.press("Enter");
     await page.getByRole("switch", { name: /Only with local models/ }).click();
+    await page.getByText("Used without asking. You always").waitFor();
+    await page.getByRole("switch", { name: /Ask before searching/ }).click();
+    await page.getByText("Used without asking only when you asked for a search.").waitFor();
     await page.getByRole("switch", { name: /^On / }).click();
     await to(page, "#/settings/connectors");
     await page.getByRole("button", { name: /To do.*Switched off.*Local only/ }).waitFor();

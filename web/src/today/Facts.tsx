@@ -40,21 +40,21 @@ export function Trouble({ part }: { part: Part }) {
       <CircleAlert size={17} />
       <span>
         {why(one.problem, one.from)}
-        {one.problem === "unseen" && one.connector && <Look id={one.connector} />}
+        {one.connector && <WayOut id={one.connector} />}
       </span>
     </p>
   ));
 }
 
-/** The way to the tools that wait for the person. */
-function Look({ id }: { id: string }) {
+/** The way to what the person can do about it: look at the tools that wait, or sign in again. */
+export function WayOut({ id }: { id: string }) {
   const there = useKnown((known) => known.connectors.find((one) => one.id === id));
-  if (there?.state !== "unseen") return null;
+  if (!there?.on || (there.state !== "unseen" && there.state !== "sign_in")) return null;
   return (
     <>
       {" "}
       <button type="button" className="link" onClick={() => go({ at: "connector", connector: id })}>
-        {t("connector.look_at_tools")}
+        {t(there.state === "unseen" ? "connector.look_at_tools" : "connector.sign_in")}
       </button>
     </>
   );
@@ -138,7 +138,7 @@ function whyNoWords(why: string, paused: boolean, until: string): string {
   return t("schedule.why_other", { why: problem(why) });
 }
 
-function why(code: string, name: string): string {
+export function why(code: string, name: string): string {
   const own: Record<string, Word> = {
     removed: "schedule.trouble_removed",
     switched_off: "schedule.trouble_off",

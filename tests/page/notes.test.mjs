@@ -106,6 +106,8 @@ describe("the main file", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await until(() => readFileSync(main(w), "utf8") === before, "the file as it was");
     await w.say("I moved to the coast again");
     const second = card.nth(1);
+    await second.waitFor();
+    await page.waitForTimeout(700); // a click right after the last one is taken for a double click
     await second.getByRole("button", { name: "No", exact: true }).click();
     await second.getByText("Not added").waitFor();
     assert.equal(readFileSync(main(w), "utf8"), before);
@@ -204,6 +206,7 @@ describe("attached files", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await page.keyboard.press("Enter");
     await page.getByText("One of the files can't be used").waitFor();
     await page.getByRole("button", { name: "Remove broken.bin" }).click();
+    await page.getByText("One of the files can't be used").waitFor({ state: "detached" });
     await page.keyboard.press("Enter");
     await page
       .getByRole("button", { name: "Send", exact: true })

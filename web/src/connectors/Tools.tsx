@@ -7,12 +7,17 @@ import { label, seen } from "./values";
 
 export type Choice = { changes: boolean; on: boolean };
 /** Without [change] they can only be looked at. */
-type Props = { tools: ConnectorTool[]; change?: ((tool: ConnectorTool, to: Choice) => void) | undefined };
+type Props = {
+  tools: ConnectorTool[];
+  change?: ((tool: ConnectorTool, to: Choice) => void) | undefined;
+  /** Whether the person wants to be asked before a search. */
+  asks?: boolean;
+};
 
 /** The tools of a connector in two groups. The person has the last word about which is which. */
-export function Tools({ tools, change }: Props) {
+export function Tools({ tools, change, asks }: Props) {
   const groups = [
-    [false, "connector.looks", "connector.looks_why"],
+    [false, "connector.looks", asks ? "connector.looks_asked" : "connector.looks_why"],
     [true, "connector.changes", "connector.changes_why"],
   ] as const;
   return (

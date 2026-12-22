@@ -87,6 +87,12 @@ export function Box({
     if (attachedAt(place).length + more.length > MOST) say(t("attach.most", { count: MOST }));
     attach(place, more);
   };
+  const broken = files.some((one) => one.problem);
+  const hadBroken = useRef(broken);
+  useEffect(() => {
+    if (hadBroken.current && !broken) setTrouble(""); // it was about a file that is gone now
+    hadBroken.current = broken;
+  }, [broken]);
   const dropping = useDrop(add);
   const ready = Boolean(text.trim()) || files.some((one) => !one.problem);
   const send = async () => {

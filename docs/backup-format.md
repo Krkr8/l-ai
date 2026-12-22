@@ -52,7 +52,12 @@ example `chats/a.json.messages[3].parts[0].kind: must be one of text, file`.
 ## backup.json
 
 ```json
-{ "format": "l-ai-backup", "version": 1, "made_at": 1766300000, "made_by": "L-Ai 1.0.0" }
+{
+  "format": "l-ai-backup",
+  "version": 1,
+  "made_at": 1766300000,
+  "made_by": "L-Ai 1.0.0"
+}
 ```
 
 | Key       | Needed | Value                                                                                                |
@@ -73,7 +78,11 @@ One chat:
   "title": "Planting beans",
   "created": 1700000000,
   "messages": [
-    { "id": "m1", "role": "person", "parts": [{ "kind": "text", "text": "When do I plant beans?" }] },
+    {
+      "id": "m1",
+      "role": "person",
+      "parts": [{ "kind": "text", "text": "When do I plant beans?" }]
+    },
     {
       "id": "m2",
       "role": "assistant",
@@ -124,17 +133,17 @@ A parent has to come before its children in the list, or be a message of the sam
 Every part has a `kind`, a `text` (default `""`, at most 4000000 letters) and for some kinds `data`. What the person
 wrote may only have `text` and `file` parts. A reply may have all others, but not `file`.
 
-| Kind         | Who    | What it is                                                                                                   | `data`                                                                                                                                                                                                                                                                                    |
-| ------------ | ------ | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `text`       | both   | Text, in Markdown                                                                                            | none                                                                                                                                                                                                                                                                                      |
-| `file`       | person | A file that went along with the message. `text` is ignored; the name comes from `files.json`                 | `{"id": "<id in files.json>"}`                                                                                                                                                                                                                                                            |
-| `thought`    | reply  | What the model thought before it answered, in Markdown. Shown folded                                         | none                                                                                                                                                                                                                                                                                      |
-| `step`       | reply  | Something L-Ai did on the way                                                                                | `{"what": w}` with `w` one of `summing_up`, `fetching_program`, `starting_model`                                                                                                                                                                                                          |
-| `note`       | reply  | A note from L-Ai below the reply                                                                             | `{"what": w}` with `w` one of `main_in_part`, `file_in_part` (and `"percent"`, 0 to 100), `cant_see` (and `"name"`), `no_tools`, `nothing_changed`, `left_out`, `too_long_to_finish`, `in_circles`, or `switched_off`, `out_of_reach`, `from_before` (and `"name"` and `"since"`, a time) |
-| `suggestion` | reply  | A line the assistant suggested for the main file. `text` is the line, 1 to 2000 letters                      | `{"heading": "Heading or null", "state": "open" \| "added" \| "declined"}`                                                                                                                                                                                                                |
-| `action`     | reply  | Something that was looked up or changed with a connector. `text` is the answer of the connector              | See below                                                                                                                                                                                                                                                                                 |
-| `scheduled`  | reply  | Only as the first part: the reply is a scheduled message                                                     | `{"scheduled": id, "name": "...", "slot": "2026-03-29T07:30" or null, "day": "2026-03-29"}`                                                                                                                                                                                               |
-| `facts`      | reply  | Only in a reply that begins with `scheduled`: what was found, put together. `text` is the same as plain text | See below                                                                                                                                                                                                                                                                                 |
+| Kind         | Who    | What it is                                                                                                   | `data`                                                                                                                                                                                                                                                                                                            |
+| ------------ | ------ | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`       | both   | Text, in Markdown                                                                                            | none                                                                                                                                                                                                                                                                                                              |
+| `file`       | person | A file that went along with the message. `text` is ignored; the name comes from `files.json`                 | `{"id": "<id in files.json>"}`                                                                                                                                                                                                                                                                                    |
+| `thought`    | reply  | What the model thought before it answered, in Markdown. Shown folded                                         | none                                                                                                                                                                                                                                                                                                              |
+| `step`       | reply  | Something L-Ai did on the way                                                                                | `{"what": w}` with `w` one of `summing_up`, `fetching_program`, `starting_model`                                                                                                                                                                                                                                  |
+| `note`       | reply  | A note from L-Ai below the reply                                                                             | `{"what": w}` with `w` one of `main_in_part`, `file_in_part` (and `"percent"`, 0 to 100), `cant_see` (and `"name"`), `no_tools`, `nothing_changed`, `left_out`, `too_long_to_finish`, `in_circles`, `waits` (and `"name"`), or `switched_off`, `out_of_reach`, `from_before` (and `"name"` and `"since"`, a time) |
+| `suggestion` | reply  | A line the assistant suggested for the main file. `text` is the line, 1 to 2000 letters                      | `{"heading": "Heading or null", "state": "open" \| "added" \| "declined"}`                                                                                                                                                                                                                                        |
+| `action`     | reply  | Something that was looked up or changed with a connector. `text` is the answer of the connector              | See below                                                                                                                                                                                                                                                                                                         |
+| `scheduled`  | reply  | Only as the first part: the reply is a scheduled message                                                     | `{"scheduled": id, "name": "...", "slot": "2026-03-29T07:30" or null, "day": "2026-03-29"}`                                                                                                                                                                                                                       |
+| `facts`      | reply  | Only in a reply that begins with `scheduled`: what was found, put together. `text` is the same as plain text | See below                                                                                                                                                                                                                                                                                                         |
 
 `data` of an `action`:
 
@@ -167,15 +176,16 @@ the main file, where it can be brought back. Up to 2000000 bytes.
 An object with any of these keys. Values that L-Ai doesn't know make the backup refused. A setting is taken over only
 when nobody has chosen it in this L-Ai yet; what was chosen here stays.
 
-| Key          | Value                                                                                         |
-| ------------ | --------------------------------------------------------------------------------------------- |
-| `name`       | The name of the assistant, 1 to 40 letters                                                    |
-| `language`   | `"system"`, `"en"` or `"ar"`                                                                  |
-| `style`      | `"graphite"`, `"onyx"`, `"emerald"`, `"burgundy"`, `"petrol"` or `"cognac"`                   |
-| `mode`       | `"system"`, `"light"` or `"dark"`                                                             |
-| `notify`     | `true` or `false`: whether scheduled messages show up on the desktop                          |
-| `rest_after` | Minutes until a model that isn't used leaves the memory: `0` (never), `5`, `15`, `30` or `60` |
-| `welcomed`   | `true` skips the welcome. `false` is ignored                                                  |
+| Key              | Value                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `name`           | The name of the assistant, 1 to 40 letters                                                    |
+| `language`       | `"system"`, `"en"` or `"ar"`                                                                  |
+| `style`          | `"graphite"`, `"onyx"`, `"emerald"`, `"burgundy"`, `"petrol"` or `"cognac"`                   |
+| `mode`           | `"system"`, `"light"` or `"dark"`                                                             |
+| `notify`         | `true` or `false`: whether scheduled messages show up on the desktop                          |
+| `rest_after`     | Minutes until a model that isn't used leaves the memory: `0` (never), `5`, `15`, `30` or `60` |
+| `weekly_backups` | `true` or `false`: whether a backup is made every week                                        |
+| `welcomed`       | `true` skips the welcome. `false` is ignored                                                  |
 
 ## projects.json
 

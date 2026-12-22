@@ -100,10 +100,10 @@ class Offer:
     more: bool  # whether some were left out
 
 
-def name_for(usable: Usable, taken: Iterable[str]) -> str:
+def name_for(connector: str, tool: str, taken: Iterable[str] = ()) -> str:
     """Letters that every model accepts, with the connector in front."""
-    where = re.sub(r"[^a-z0-9]+", "_", plain(usable.connector_name)).strip("_")[:24] or "connector"
-    what = re.sub(r"[^A-Za-z0-9]+", "_", usable.name).strip("_")
+    where = re.sub(r"[^a-z0-9]+", "_", plain(connector)).strip("_")[:24] or "connector"
+    what = re.sub(r"[^A-Za-z0-9]+", "_", tool).strip("_")
     if not what.lower().startswith(where):
         what = f"{where}_{what}"
     name, number = what[:60], 1
@@ -123,7 +123,7 @@ def offer(usable: list[Usable], room: int, said: str, used: Iterable[str] = ()) 
     """
     by_name: dict[str, Usable] = {}
     for one in usable:
-        by_name[name_for(one, by_name)] = one
+        by_name[name_for(one.connector_name, one.name, by_name)] = one
     if not by_name:
         return Offer((), {}, False)
     for level in LEVELS:

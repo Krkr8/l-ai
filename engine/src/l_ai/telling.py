@@ -60,6 +60,7 @@ QUIET = re.compile(
     r"(?:that is|that's|that’s) (?:all|it)|frei|ruhig|leer|entspann\w*|sonst nichts)\b|"
     r"هادي|هاديه|فارغ|خفيف|\bحر\b|\bحره\b|استرخ"
 )
+FREE = re.compile(r"\b(?:free|frei)\b|\bحره?\b")  # more than nothing being due
 BEYOND = re.compile(
     r"\b(?:months?|years?|ever|everything|all (?:of )?(?:your|the|my) \w+|left to do|monat\w*|jahr\w*)\b|"
     r"شهر|سنه|عام\b|المتبقيه"
@@ -87,6 +88,7 @@ USUAL = re.compile(  # words in such a question that say nothing about its subje
     r"habe|heute|morgen|woche|muss|soll|عندي|لدي|اليوم|غدا|هذا|هذه|مهمه|مهام|مهامي|الاسبوع|علي|ابدا)"
 )
 GOES_ON = re.compile(r"\s*(?i:then|after that|afterwards|next|also|finally|and|but|dann|danach|auch|ثم|بعد ذلك|وبعد)\b")
+ARABIC = re.compile(r"[\u0600-\u06ff]")
 DAY = re.compile(r"\b(today|tomorrow|heute|morgen)\b|(اليوم|غدا)")
 
 HELLO = (
@@ -111,6 +113,8 @@ async def write(model: Model, material: Material, name: str) -> str:
         text, lost = known(tidy(answer, material.numbered), material)
         wrong = "it says what nobody looked up, or doesn't name what is on the list as [1]" if lost else ""
         wrong = wrong or check(text, material)
+        if not wrong and ARABIC.search(material.wish) and not ARABIC.search(text):
+            text, wrong = "", "it isn't in Arabic, the language of the person"
         if not wrong and not unnamed and _names_nothing(text, material):
             unnamed, wrong = text, "it doesn't say which things. Name those that answer the person, as [1]"
         if not wrong:
@@ -134,27 +138,37 @@ def cant_know(material: Material) -> bool:
     return ASKS_LIVE.search(plain(material.wish)) is not None and not material.texts
 
 
-def may_miss(wish: str, said: str) -> bool:
+def may_miss(wish: str, said: str, today: date) -> bool:
     """Asks for something that a list of what is due often doesn't tell: a free day, what is done or has no date.
 
     Or for several things, and all that was [said] is how many there are."""
     asks = plain(wish)
+    named = dates.find(wish, today)
+    if QUIET.search(asks) and (FREE.search(asks) or not (named and all(one.exact for one in named))):
+        return True  # "is tomorrow quiet?" is told with what comes tomorrow
     return (_several(asks) and "**" not in said) or any(
-        one.search(asks) for one in (QUIET, DONE, DID, NO_DATE, ASKS_FACT, OCCASION)
+        one.search(asks) for one in (DONE, DID, NO_DATE, ASKS_FACT, OCCASION)
     )
 
 
-def is_answered(wish: str) -> bool:
+def is_answered(wish: str, today: date) -> bool:
     """Whether the app has said everything itself: somebody only wants to know how many things there are."""
     asks = plain(wish)
-    return HOW_MANY.search(asks) is not None and not (_several(asks) or SPECIAL.search(asks) or may_miss(wish, "**"))
+    if dates.find(wish, today) and is_told(wish, today):
+        return True
+    return HOW_MANY.search(asks) is not None and not (
+        _several(asks) or SPECIAL.search(asks) or may_miss(wish, "**", today)
+    )
 
 
 def is_told(wish: str, today: date) -> bool:
     """Whether what is due on the days it names is all that a wish asks for, or that and what is overdue."""
-    asks = plain(dates.without(wish, today))
-    asks = re.sub(r"(?:\b(?:and|und|or|oder)\b|[,،و])\s*(?=[?؟.!,]|$)", " ", asks)
-    return not (SPECIAL.search(asks) or may_miss(asks, "**") or (_several(asks) and not LATE.search(asks)))
+    named = dates.find(wish, today)
+    asks = HOW_MANY.sub(" ", plain(dates.without(wish, today)))
+    if all(one.exact for one in named):
+        asks = QUIET.sub(lambda found: found[0] if FREE.search(found[0]) else " ", asks)
+    asks = re.sub(r"(?:(?:\b(?:and|und|or|oder)\b|[,،و])\s*)+(?=[?؟.!]|$)", " ", asks)
+    return not (SPECIAL.search(asks) or may_miss(asks, "**", today) or (_several(asks) and not LATE.search(asks)))
 
 
 def _several(asks: str) -> bool:
@@ -169,7 +183,8 @@ def alone(material: Material) -> Material:
     today = material.now.date()
 
     def is_listed(part: str) -> bool:
-        return not wants_more(part) and (is_about_their_day(part) or bool(dates.find(part, today)))
+        about = is_about_their_day(part) or LATE.search(plain(part)) or dates.find(part, today)
+        return not wants_more(part) and bool(about)
 
     kept = [at for at in range(0, len(parts), 2) if not is_listed(parts[at])]
     wish = "".join(parts[at] + (parts[at + 1] if at + 2 in kept else "") for at in kept).strip()

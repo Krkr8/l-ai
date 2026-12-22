@@ -26,6 +26,7 @@ from .words import LATE, MARKS, NONE, plain
 if TYPE_CHECKING:
     from .link import Outcome
 
+NONE_BEFORE = "[Worked out by the app: no day in this is before today, and what is due today isn't overdue.]"
 STAYS = "What came back stays on the person's computer. You can't see it."
 MOST_CARDS = 10  # in one reply
 MOST_WORDS = 300  # that are marked on a card
@@ -279,10 +280,17 @@ class Dealing:
         """Picks the tools that go along, for a model that has [room] tokens for them."""
         self.room = room
         usable = self.connectors.usable(self.allowed, self.away)
+        if self.no_to_looking() and not asks_for_search(self.said):
+            # Each of these would only lead to the same question again.
+            usable = [one for one in usable if one.changes or not one.only_asked]
         self.offer = toolbox.offer(usable, room, self.said, self.sticky)
 
     def tools(self) -> tuple[Tool, ...]:
         return self.offer.tools
+
+    def no_to_looking(self) -> bool:
+        """Whether the person said no to a lookup in this reply. One no is enough."""
+        return any(row["state"] == "no" and not row["changes"] for row in self.actions.of(self.message))
 
     # --- what happened so far
 
@@ -353,8 +361,17 @@ class Dealing:
         result = wrapped(where, row["tool"], said) if said else ""
         match row["state"]:
             case "done":
-                notes = [dates.weekdays(said, self.when.date()), "" if row["changes"] else _after_looking(row, said)]
+                today = self.when.date()
+                notes = [dates.weekdays(said, today), "" if row["changes"] else _after_looking(row, said)]
+                if LATE.search(plain(self.said)) and (days := _dates_in(said)) and min(days) >= today:
+                    notes.insert(1, NONE_BEFORE)
                 return "\n".join(one for one in (result, *notes) if one) or "Done.", False
+            case "no" if not row["changes"]:
+                return (
+                    "The person pressed No, so nothing was looked up. That was their decision and no error. Don't ask "
+                    "for it again. Answer with what you know yourself, and say in one sentence what you can't know "
+                    "without looking it up."
+                ), False
             case "no":
                 return (
                     "The person pressed No, so it didn't happen. That was their decision and no error, and nobody "
@@ -439,6 +456,8 @@ class Dealing:
             )  # fmt: skip
             return None
         why, spent = self._reason_to_ask(usable, values)
+        if why and self.no_to_looking():
+            return self._answer(call, "The person said no to looking something up. Answer without it.", True)
         if why:
             self.actions.add(usable, values, self.chat, self.message, call.id, "asking", why=why)
             return None

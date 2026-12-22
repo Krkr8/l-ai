@@ -159,6 +159,13 @@ describe("today", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await page.getByText("knows the weather or the news").waitFor();
     await button(page, "Look at its tools").click();
     await page.getByText("Look at what Chores can do.").waitFor();
+
+    // Asked about it in a chat, L-Ai says the same, and leads there too.
+    await to(page, "#/");
+    await w.say("Which of my chores are overdue?");
+    const note = page.locator(".aside", { hasText: "“Chores” waits until you have looked at its tools." });
+    await note.getByRole("button", { name: "Look at its tools" }).click();
+    await page.getByText("Look at what Chores can do.").waitFor();
     assert.deepEqual(w.problems, []);
   });
 

@@ -26,12 +26,14 @@ from .models import Ended, Image, Model, ModelProblem, Request, Text, Thought, T
 from .models.base import PICTURE, whole
 from .projects import Projects
 from .settings import Settings
+from .toolbox import stems
 from .words import MARKS
 
 log = logging.getLogger(__name__)
 
 PAUSE = 0.04  # seconds between two writes: fast enough to look steady, slow enough to be cheap
 MOST_ROUNDS = 12  # of asking for tools, before the model has to answer
+MOST_IDLE = 3  # of them one after the other in which nothing was looked up or asked
 SYSTEM = (
     "You are {name}, a helpful assistant. Answer in the language of the person. Be clear and to the point. "
     "Use Markdown where it helps. If you don't know something, say so. Today is {today}."
@@ -62,12 +64,22 @@ SUGGEST = Tool(
     },
 )
 OFF = (
-    "In the settings of the app, {names} is off for now, so you can't look there. Say so only when they ask about it. "
+    "In the settings of the app, {names} is off for now, so you can't look there. When they ask about something that "
+    "it may hold, say that it is off, and don't look for it anywhere else. Otherwise don't mention it. "
     "What stands about it in this chat is from before that: never say that you looked it up now."
+)
+WAITING = (
+    "The person has also connected {names}, but you can't use it yet: they first have to look at its tools. When they "
+    "ask about something that it may hold, such as what is due, answer only that you can't look there before they have "
+    "looked at its tools in the settings under Connectors. Don't look for it anywhere else. Otherwise don't mention it."
 )
 IN_CIRCLES = (
     "[From the app, not from the person: you began to repeat the same words without end, so that was stopped. Answer "
     "once more, briefly, and say everything only once.]"
+)
+ENOUGH = (
+    "[From the app, not from the person: nothing more can be looked up for this answer. Answer now with what you know, "
+    "and say plainly what you couldn't find out.]"
 )
 NEWER = " Further below stands a newer list from {names}. Where they differ, only that one is right."
 OFF_SINCE = " That came from {names}, which is switched off now, so it may have changed since."
@@ -460,6 +472,12 @@ class Replies:
             parts += [TOOLS.format(names=dealing.names), RESULTS]
         if off := self.connectors.switched_off(dealing.allowed):
             parts.append(OFF.format(names=_quoted(off)))
+        if waiting := self.connectors.waiting(dealing.allowed):
+            parts.append(WAITING.format(names=_quoted([name for _, name in waiting])))
+            meant = set(stems(dealing.said))
+            notes += [
+                {"what": "waits", "name": name, "connector": id} for id, name in waiting if meant & set(stems(name))
+            ]
         self.main.look()
         away = self.models.is_away(model)
         if (text := self.main.for_models()) and (not away or self.settings["main_to_clouds"]):
@@ -537,6 +555,7 @@ class Replies:
         nudge: tuple[Turn, ...] = ()
         nudged = 0  # what had been looked up by then. What came after it is the answer to the nudge
         prepared = 0
+        idle, most_idle = 0, 1 if dealing.no_to_looking() else MOST_IDLE
         for round in range(len([one for one in self.turns.of(message) if one.turn.calls]), MOST_ROUNDS + 1):
             limit = min(model.limit, self.limits.get(model.name, model.limit))
             writing = min(8192, limit // 4)
@@ -559,9 +578,12 @@ class Replies:
                 if not dealing.offer.by_name and any("<result " in one.turn.text for one in said):
                     system += f"\n\n{RESULTS}"
                 self._note(chat, message, notes)
-            tools = (*dealing.tools(), SUGGEST) if knows_tools else ()
+            enough = bool(knows_tools) and (round >= MOST_ROUNDS or idle >= most_idle)
+            tools = (*(() if enough else dealing.tools()), SUGGEST) if knows_tools else ()
             extra = dealing.so_far(limit)
             turns = (*extra[:nudged], *nudge, *extra[nudged:]) if nudge else tuple(extra)
+            if enough:
+                turns = (*turns, Turn("person", ENOUGH))
 
             fixed = tokens(system) + sum(weight(turn) + 20 for turn in turns)
             fixed += sum(tokens(tool.description) + tokens(json.dumps(tool.inputs)) + 20 for tool in tools)
@@ -645,12 +667,14 @@ class Replies:
                 for note in self._out_of_reach(chat, message):
                     self.chats.new_part(chat, message, "note", data=note)
                 return False
-            if round == MOST_ROUNDS:
+            if round >= MOST_ROUNDS or idle > most_idle:
                 break
+            before = len(self.actions.of(message))
             if await dealing.deal(
                 text, calls, ended.replay, lambda values: self._suggest(chat, message, values, dealing)
             ):
                 return True
+            idle = idle + 1 if len(self.actions.of(message)) == before else 0
         raise ModelProblem("broken", "The model kept asking for tools.")
 
     def _suggest(self, chat: str, message: str, values: dict[str, Any], dealing: Dealing) -> tuple[str, bool]:

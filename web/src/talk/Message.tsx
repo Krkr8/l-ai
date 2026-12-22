@@ -10,7 +10,7 @@ import { attempt, noting } from "../state/page";
 import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import type { FileBrief, Message, Part, ScheduledData } from "../state/types";
-import { Facts, Heading, Trouble } from "../today/Facts";
+import { Facts, Heading, Trouble, WayOut, why } from "../today/Facts";
 import { problem, t, type Word, when } from "../words";
 import { useArrival } from "./arrival";
 import { Sent } from "./Files";
@@ -158,16 +158,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
           if (first.kind === "suggestion")
             return <Suggestion key={first.id} message={message.id} part={first} />;
           if (first.kind === "action") return <Action key={first.id} part={first} />;
-          if (first.kind === "note")
-            return (
-              <p key={first.id} className="aside">
-                {t(`note.${first.data?.what}` as Word, {
-                  name: first.data?.name ?? "",
-                  percent: first.data?.percent ?? "",
-                  time: first.data?.since ? when(Number(first.data.since), true) : "",
-                })}
-              </p>
-            );
+          if (first.kind === "note") return <Note key={first.id} data={first.data ?? {}} />;
           return (
             <Steps key={first.id} parts={group} busy={arriving && (last || first.data?.state === "busy")} />
           );
@@ -183,6 +174,18 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
         </div>
       </div>
     </article>
+  );
+}
+
+/** What the app itself has to say about a reply, and what the person can do about it. */
+function Note({ data }: { data: Record<string, unknown> }) {
+  const { what, name = "", percent = "", since, problem: code, connector } = data as Record<string, string>;
+  return (
+    <p className="aside">
+      {t(`note.${what}` as Word, { name, percent, time: since ? when(Number(since), true) : "" })}
+      {code && ` ${why(code, name.split(", ")[0] ?? "")}`}
+      {connector && <WayOut id={connector} />}
+    </p>
   );
 }
 

@@ -221,6 +221,7 @@ RULES: list[tuple[str, Make]] = [
     (rf"{B}(?:هذا\s+)?الشهر\s+(?:القادم|المقبل|الجاي){E}", lambda _, today: _month_span(today, 1)),
     (rf"{B}(?:(?:يوم|نهار|ليله)\s+)?ال({_arabic_weekday})\s+(?:الماضي|الفايت){E}",
      lambda m, today: _last(today, WEEKDAYS[m[1]])),
+    (rf"{B}(?:يوم|نهار)\s+(\d{{1,2}}){E}(?!\s*[:.,]?\d)", lambda m, today: _coming(today, int(m[1]))),
     (rf"{B}[بو]?(?:(?:يوم|نهار|ليله)\s+ال?|ال|لل)({_arabic_weekday})(?:\s+(?:القادم|المقبل|الجاي))?{E}",
      lambda m, today: _next(today, WEEKDAYS[m[1]])),
 ]  # fmt: skip

@@ -42,11 +42,11 @@ ROOM = 200_000_000  # bytes that stay free on the disk
 
 # Settings that belong to the person, not to the computer. Folders, keys, the shortcut and whether the main file may
 # go to clouds stay as they are here.
-SETTINGS = ("name", "language", "style", "mode", "notify", "rest_after", "welcomed")
+SETTINGS = ("name", "language", "style", "mode", "notify", "rest_after", "weekly_backups", "welcomed")
 TYPES = {"image/png": "image", "image/jpeg": "image", "application/pdf": "pdf", "text/plain": "text"}
 STEPS = ("summing_up", "fetching_program", "starting_model")
 NOTES = ("main_in_part", "file_in_part", "cant_see", "no_tools", "nothing_changed", "left_out", "too_long_to_finish",
-         "switched_off", "out_of_reach", "from_before", "in_circles")  # fmt: skip
+         "switched_off", "out_of_reach", "from_before", "in_circles", "waits")  # fmt: skip
 ENDED = ("done", "refused", "unsure", "not_sent", "no", "dropped", "stopped")
 GROUPS = ("overdue", "today", "next", "undated", "done")
 
@@ -542,6 +542,8 @@ def _part(value: Any, where: str, role: str, number: int) -> dict[str, Any]:
                 part["data"]["percent"] = data.number("percent", 0, 0, 100)
             if data.has("since"):
                 part["data"]["since"] = data.number("since", 0)
+            if data.has("problem"):
+                part["data"]["problem"] = data.text("problem", 40)
         case "suggestion":
             if not words.strip() or len(words) > 2000:
                 raise Damaged(found.at("text"), "must be a line of at most 2000 letters")

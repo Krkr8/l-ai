@@ -223,6 +223,7 @@ function ToolList({ connector }: { connector: Connector }) {
       <h2>{t("connector.tools")}</h2>
       <Tools
         tools={tools}
+        asks={connector.only_asked}
         change={
           !here
             ? undefined

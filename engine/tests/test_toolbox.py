@@ -137,6 +137,13 @@ def test_words_that_are_no_days(text: str) -> None:
     assert dates.find(text, WEDNESDAY) == []
 
 
+def test_a_number_of_a_day_in_arabic() -> None:
+    for text in ("ما المهام يوم 25؟", "ما المهام يوم ٢٥؟"):
+        assert [one.first for one in dates.find(text, WEDNESDAY)] == [date(2026, 3, 25)], text
+    assert [one.first for one in dates.find("يوم 25 ابريل", WEDNESDAY)] == [date(2026, 4, 25)]
+    assert dates.find("يوم 40", WEDNESDAY) == []
+
+
 def test_the_model_reads_the_day_with_its_name() -> None:
     note = dates.note("Move it to next Thursday", datetime(2026, 3, 18, 9))
     assert note == '[Worked out by the app: "next Thursday" is 2026-03-19 (Thursday)]'
@@ -152,13 +159,26 @@ def test_results_come_with_their_weekdays() -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ["Search for roses", "look that up", "Google it", "Such mal nach Rosen", "ابحث عن ورد"]
+    "text",
+    [
+        "Search for roses",
+        "look that up",
+        "Google it",
+        "Such mal nach Rosen",
+        "ابحث عن ورد",
+        "Find the current price",
+        "Look again: what is it now?",
+        "Thanks. Now please find a better one",
+    ],
 )
 def test_asking_for_a_search(text: str) -> None:
     assert asks_for_search(text)
 
 
-@pytest.mark.parametrize("text", ["I like roses", "What is a rose?", "Was ist eine Rose?", "ما هي الوردة؟"])
+@pytest.mark.parametrize(
+    "text",
+    ["I like roses", "What is a rose?", "Was ist eine Rose?", "ما هي الوردة؟", "I find that hard", "It looks good"],
+)
 def test_not_asking_for_a_search(text: str) -> None:
     assert not asks_for_search(text)
 

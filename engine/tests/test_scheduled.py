@@ -1028,6 +1028,10 @@ def test_trying_again_never_loses_a_good_message(live: Live) -> None:
         assert same(parts[:-1])
         note = parts[-1]["data"]
         assert (note["what"], note["name"]) == ("from_before", "tasks") and note["since"] < time.time()
+        assert (note["problem"], note["connector"]) == (
+            "unreachable",
+            found["id"],
+        )  # the page says why, and leads there
         parts = await again()  # and once more: it is still from the first time
         assert same(parts[:-1]) and parts[-1]["data"] == note
         turns = here.engine.store.all("SELECT * FROM turns WHERE message = ?", message)

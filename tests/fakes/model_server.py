@@ -207,7 +207,8 @@ def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
             return Script(pieces[min(sum(one["role"] == "assistant" for one in messages), len(pieces) - 1)])
         case "plays":  # a whole scene for the screenshots: [{"say": text, "call": [name, values]}, ...]
             scene = json.loads(orders or "[]")
-            step = sum(one["role"] == "assistant" for one in since_last_words(messages))
+            own = [one for one in messages if not str(one.get("content") or "").startswith("[From the app")]
+            step = sum(one["role"] == "assistant" for one in since_last_words(own))
             now = scene[min(step, len(scene) - 1)] if scene else {}
             calls = [(now["call"][0], json.dumps(now["call"][1], ensure_ascii=False))] if now.get("call") else []
             return Script(now.get("say", ""), calls=calls)

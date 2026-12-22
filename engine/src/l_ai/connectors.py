@@ -299,6 +299,16 @@ class Connectors:
         rows = self.store.all("SELECT id, name FROM connectors WHERE NOT enabled ORDER BY created_at")
         return [row["name"] for row in rows if allowed is None or row["id"] in allowed]
 
+    def waiting(self, allowed: list[str] | None) -> list[tuple[str, str]]:
+        """The ids and names of those that are on, but do nothing until the person has looked at their tools."""
+        rows = self.store.all(
+            "SELECT id, name FROM connectors WHERE enabled AND (confirmed_at IS NULL OR EXISTS (SELECT 1 FROM tools "
+            "WHERE connector = connectors.id AND NOT gone AND confirmed IS NOT print)) AND NOT EXISTS (SELECT 1 FROM "
+            "tools JOIN connectors AS its ON its.id = connector WHERE connector = connectors.id AND NOT gone AND "
+            "its.confirmed_at IS NOT NULL AND confirmed = print) ORDER BY created_at"
+        )
+        return [(row["id"], row["name"]) for row in rows if allowed is None or row["id"] in allowed]
+
     def names(self, ids: set[str]) -> list[str]:
         rows = self.store.all("SELECT id, name FROM connectors ORDER BY created_at")
         return [row["name"] for row in rows if row["id"] in ids]

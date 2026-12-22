@@ -18,6 +18,8 @@ from .words import is_hidden, plain
 ASKED = re.compile(
     r"\b(?:search|google|look\s+(?:\w+\s+){0,3}up|lookup|web|internet|online|browse|such\w*|googl\w*|googel\w*|"
     r"recherch\w*|nachschau\w*|nachschlag\w*|nachseh\w*|im netz)\b|schau\w*\s.{0,30}\bnach\b|"
+    r"(?:^\s*|[.!?]\s+|\b(?:please|can you|could you|and|then|bitte)\s+)(?:find\b|(?:look|check|schau)\s+"
+    r"(?:again|once more|noch\s?(?:ein)?mal)\b)|"
     r"ابحث|بحث|دور|فتش|انترنت|\bالنت\b|كوكل|جوجل|غوغل|قوقل"
 )
 

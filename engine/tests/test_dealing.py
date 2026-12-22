@@ -750,6 +750,97 @@ def test_a_search_waits_until_it_was_asked_for(live: Live) -> None:
     live(check)
 
 
+SEARCH = {"call": ["web_search", {"query": "price of a statue"}]}
+
+
+@pytest.mark.parametrize(
+    "scene",
+    [
+        [SEARCH, {"say": "I can't know that without looking it up."}],
+        # A small model asks for the same again and again, in other words each time.
+        [SEARCH, {"call": ["web_search", {"query": "statue price"}]}, {"call": ["web_search", {"query": "cost"}]}],
+    ],
+)
+def test_one_no_to_a_search_is_enough(live: Live, scene: list[dict[str, Any]]) -> None:
+    async def check(here: World) -> None:
+        await here.connect("web", only_asked=True)
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([*scene, *([{"say": "I can't know that."}] * 9)])
+        await here.send(page, "What does a statue cost?")
+        assert (await page.finished())["state"] == "waiting"
+        await decide(here, cards(page)[0], False)
+        reply = await done(page)
+        assert reply["state"] == "done" and len(cards(page)) == 1 and called(here) == []
+        assert "can't know that" in page.text()
+        assert "so nothing was looked up" in sent(here)
+        assert len(here.models.log) <= 4
+        names = [one["function"]["name"] for one in here.models.log[-1]["body"].get("tools", [])]
+        assert "web_search" not in names
+
+        # The next message is a new question.
+        here.models.orders = json.dumps([SEARCH, {"say": "Found it."}])
+        await here.send(page, "Then please search for it.")
+        assert (await done(page))["state"] == "done" and len(called(here)) == 1
+
+    live(check)
+
+
+def test_a_model_that_only_asks_for_tools_has_to_answer(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks")
+        page = await here.chat("plays")
+        scene = [{"call": ["tasks_get_task", {"nothing": number}]} for number in range(3)]
+        here.models.orders = json.dumps([*scene, {"say": "I couldn't find that out."}])
+        await here.send(page, "Which one is it?")
+        assert (await page.finished())["state"] == "done"
+        assert "nothing more can be looked up for this answer" in sent(here) and called(here) == []
+        assert len(here.models.log) == 4 and page.text().endswith("I couldn't find that out.")
+
+    live(check)
+
+
+@pytest.mark.parametrize(
+    ("text", "values", "told"),
+    [("What is overdue?", {"due_from": days(0)}, True), ("What is overdue?", {}, False), ("What is on?", {}, False)],
+)
+def test_what_is_due_today_isnt_overdue(live: Live, text: str, values: dict[str, Any], told: bool) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks")
+        here.connectors.tasks[0]["due_date"] = days(-3 if not told else 0)
+        page = await here.chat("doer")
+        await here.send(page, f"{text}\ncall tasks_list_tasks {json.dumps(values)}")
+        await page.finished()
+        assert ("what is due today isn't overdue" in sent(here)) is told
+
+    live(check)
+
+
+def test_a_connector_that_waits_is_named(live: Live) -> None:
+    async def check(here: World) -> None:
+        wanted = {"address": f"{here.connector_home}/tasks/mcp", "name": "Tasks"}
+        found = (await here.http.post("/api/connectors", json=wanted)).json()["connector"]
+        page = await here.chat("echo")
+
+        async def notes(text: str) -> list[dict[str, Any]]:
+            await here.send(page, text)
+            await page.finished()
+            return [one["data"] for one in page.messages[-1]["parts"] if one["kind"] == "note"]
+
+        assert await notes("How do I make tea?") == []
+        assert "you can't use it yet" in sent(here)
+        assert await notes("What is overdue in my tasks?") == [
+            {"what": "waits", "name": "Tasks", "connector": found["id"]}
+        ]
+        assert await notes("And which task is next?") == []  # once in a chat
+
+        await here.connect("notes")
+        await here.send(page, "And now?")
+        await page.finished()
+        assert '\\"Tasks\\", but you can\'t use it yet' in sent(here)  # not the one that works
+
+    live(check)
+
+
 def test_new_tools_do_nothing_until_the_person_saw_them(live: Live) -> None:
     async def check(here: World) -> None:
         wanted = {"address": f"{here.connector_home}/tasks/mcp", "name": "tasks"}

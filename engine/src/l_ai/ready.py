@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 from . import dates
 from .facts import Entry
-from .wording import FULLEST, HOW_MANY, Material, count_days, filled, fullest_days
+from .wording import DONE, FULLEST, HOW_MANY, Material, count_days, filled, fullest_days
 from .words import LATE, plain
 
 # What they ask for, as the page writes it. Whoever changes a word of it gets a model.
@@ -217,12 +217,16 @@ def days_for(wish: str, ahead: int, today: date) -> int:
 def asked_days(wish: str, today: date) -> list[date]:
     """The days that a wish names, when one of them is after tomorrow: "on Friday", "the 25th".
 
-    None of them when it means several: "until Friday", "from Monday to Friday", "in two weeks"."""
+    None of them when it means several: "until Friday", "from Monday to Friday", "in two weeks". A weekend is two."""
     found = [one for one in dates.find(wish, today) if one.last >= today]
     for one in found:
-        if not one.exact or SEVERAL_DAYS.search(plain(wish[: one.at[0]])) or LONG.search(plain(one.words).strip()):
+        if (
+            (one.last - one.first).days > 1
+            or SEVERAL_DAYS.search(plain(wish[: one.at[0]]))
+            or LONG.search(plain(one.words).strip())
+        ):
             return []
-    days = sorted({one.first for one in found})
+    days = sorted({day for one in found for day in (one.first, one.last) if day >= today})
     return days if days and (days[-1] - today).days > 1 else []
 
 
@@ -265,7 +269,11 @@ class _Teller:
             hour = self.material.now.hour
             said.append(self.say[f"good_{'morning' if hour < 12 else 'afternoon' if hour < 18 else 'evening'}"])
         week = self.material.ahead == 7
-        if not greet and HOW_MANY.search(plain(self.material.wish)) and self.material.whole and (now or late or coming):
+        asks = plain(self.material.wish)
+        own = self.material.wish.strip() not in WISHES
+        # "How many are done?" isn't answered by how many are left.
+        counts = HOW_MANY.search(asks) and not DONE.search(asks) and not greet
+        if counts and self.material.whole and (now or late or coming):
             said.append(
                 self.say["counted_late" if late else "counted"].format(
                     day=self._last_day(), count=len(now) + len(late) + len(coming), late=len(late)
@@ -274,7 +282,7 @@ class _Teller:
         if kind == "weekly" and not now and not coming:
             said.append(self._line("", [], whole="nothing_week" if week else "nothing_until"))
         elif kind == "evening":
-            said.append(self._line("open", now, whole="nothing_open"))
+            said.append(self._line("open", now, whole="nothing_today" if own else "nothing_open"))
         else:
             said.append(self._line("today", now, whole="nothing_today"))
         said.append(self._line("late", late, whole="nothing_late" if kind == "morning" else ""))
@@ -292,7 +300,7 @@ class _Teller:
                 later = later[len(first) :]
             if later:
                 said.append(self.say["later" if len(later) > 1 else "one_later"])
-        if kind == "weekly" and (now or coming) and (week or FULLEST.search(plain(self.material.wish))):
+        if kind == "weekly" and (now or coming) and (not own or FULLEST.search(asks)):
             said.append(self._fullest(told))
         said.append(self._line("undated", self.found.get("undated", [])))
         said.append(self._line("done", self.found.get("done", [])))

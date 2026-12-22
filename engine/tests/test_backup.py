@@ -157,6 +157,50 @@ def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> Non
     asyncio.run(go())
 
 
+def test_a_restored_chat_knows_what_was_refused_and_what_is_old(tmp_path: Path) -> None:
+    (tmp_path / "first").mkdir()
+    (tmp_path / "second").mkdir()
+
+    async def go() -> None:
+        async with world(tmp_path / "first") as here:
+            await here.connect("tasks")
+            page = await here.chat("doer")
+            await here.send(page, "Which are open?\ncall tasks_list_tasks {}")
+            await page.finished()
+            await here.send(page, 'Add it.\ncall tasks_create_task {"title": "Water the roses"}')
+            await page.finished()
+            (card,) = [one["data"] for one in page.messages[-1]["parts"] if one["kind"] == "action"]
+            await here.http.post(f"/api/actions/{card['action']}", json={"yes": False})
+            await page.until(lambda: page.messages[-1]["state"] == "done")
+            await here.http.patch("/api/settings", json={"weekly_backups": True})
+            made = (await here.http.post("/api/backup")).raise_for_status().json()
+            content = await asyncio.to_thread(Path(made["path"]).read_bytes)
+
+        async with world(tmp_path / "second") as there:
+            status, said = await restore(there, content)
+            assert status == 200, said
+            assert there.engine.settings["weekly_backups"] is True
+            done = (await there.http.get("/api/activity")).json()["activity"]
+            assert sorted((one["tool"], one["state"], one["chat"]) for one in done) == [
+                ("create_task", "no", page.chat), ("list_tasks", "done", page.chat)
+            ]  # fmt: skip
+
+            follow = await there.follow(page.chat)
+            listed = follow.messages[1]["created"]
+            (connector,) = there.engine.connectors.all()
+            await there.http.patch(f"/api/connectors/{connector['id']}", json={"on": False})
+            await there.http.patch(f"/api/chats/{page.chat}", json={"model": "fake-openai/echo"})
+            await there.send(follow, "Is it in my list?")
+            await follow.finished()
+            sent = json.dumps(there.models.log[-1]["body"])
+            assert "You said no, so I left everything as it was." in sent and "Water the tomatoes" in sent
+            notes = [one["data"] for one in follow.messages[-1]["parts"] if one["kind"] == "note"]
+            assert notes == [{"what": "switched_off", "name": "tasks", "since": listed}]
+            assert {(turn["role"]) for turn in there.models.log[-1]["body"]["messages"]} >= {"tool", "assistant"}
+
+    asyncio.run(go())
+
+
 def test_a_backup_never_takes_away_or_changes_what_is_here(tmp_path: Path) -> None:
     (tmp_path / "first").mkdir()
 

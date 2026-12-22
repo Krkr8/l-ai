@@ -427,8 +427,9 @@ class Scheduled:
         self.chats.put_back(message, before)
         if new:
             known = {one["from"] for one in old["trouble"]}
-            names = ", ".join(one["from"] for one in new["trouble"] if one["from"] not in known)
-            note = {"what": "from_before", "name": names, "since": since}
+            silent = [one for one in new["trouble"] if one["from"] not in known]
+            why = {"problem": silent[0]["problem"], "connector": silent[0]["connector"]} if silent else {}
+            note = {"what": "from_before", "name": ", ".join(one["from"] for one in silent), "since": since, **why}
         if note:
             self.chats.new_part(str(self.chats.message_row(message)["chat"]), message, "note", data=note)
 
@@ -464,7 +465,8 @@ class Scheduled:
             days = ready.asked_days(row["wish"], now.date())
             if listed_only and plainly and not more and (days or ready.is_far(row["wish"], now.date())):
                 words = plainly  # a model takes the days it sees for all there is
-                enough = telling.is_told(row["wish"], now.date()) if days else telling.is_answered(row["wish"])
+                judge = telling.is_told if days else telling.is_answered
+                enough = judge(row["wish"], now.date())
                 raise Speechless("" if enough else "partly")
             found = self.replies.models.find(model)
             step = self.chats.new_part(chat, message, "step", data={"what": "wording", "state": "busy"})
@@ -475,10 +477,13 @@ class Scheduled:
                 if listed_only and more:  # the model makes it up, and the app says what there is
                     made_up = await telling.write(found, telling.alone(material), self.settings["name"])
                     words = "\n\n".join(one for one in (made_up, plainly) if one)
-                    missed = telling.may_miss(row["wish"], "**")
+                    missed = not made_up or telling.may_miss(row["wish"], "**", now.date())
                 else:
                     words = await telling.write(found, material, self.settings["name"])
-                    missed = listed_only and (not words or telling.may_miss(row["wish"], words))
+                    if words:
+                        missed = listed_only and telling.may_miss(row["wish"], words, now.date())
+                    else:
+                        missed = listed_only and not telling.is_answered(row["wish"], now.date())
                     words = words or plainly
                 why = "partly" if words and missed else "" if words else "untrue" if came else "nowhere"
             finally:

@@ -13,15 +13,18 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import __version__, places
+from . import __version__, dates, places
 from .backup import SETTINGS, Damaged, Foreign, NoRoom, Plan, check_room, copy_into, read, write
 from .chats import Chats
+from .dealing import Turns, wrapped
 from .files import Files
 from .hub import Hub
 from .mainfile import CantSave, MainFile
+from .models import ToolCall, Turn
 from .settings import Settings
 from .sources import Sources
 from .store import Store, new_id
+from .toolbox import name_for
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +33,7 @@ KEEP = {"weekly": 4, "before": 3}  # the newest of each kind stay
 NAMES = {"now": "L-Ai backup", "weekly": "L-Ai weekly backup", "before": "L-Ai before restoring"}
 UPLOAD_LARGEST = 64_000_000_000  # bytes
 UPLOADS_KEPT = 60 * 60  # seconds
+LOOKED = ("done", "unsure", "not_sent", "refused")  # how a lookup ended that was really tried
 
 
 class CantBackUp(Exception):
@@ -250,6 +254,7 @@ class Restoring:
         self.files = backups.files
         self.sources = backups.sources
         self.settings = backups.settings
+        self.turns = Turns(self.store)
         self.plan = plan
         self.connectors: dict[str, str] = {}  # id in the backup: id here
         self.added = dict.fromkeys(("chats", "messages", "projects", "connectors", "scheduled", "files"), 0)
@@ -388,15 +393,64 @@ class Restoring:
             json.dumps(one["problem"]) if one["problem"] else None, one["model"], one["private"], one["created"],
             one["finished"],
         )  # fmt: skip
+        self._dealt(chat, one)
         for position, part in enumerate(one["parts"]):
             text, data = part["text"], part["data"]
             if part["kind"] == "file":
                 data = self.files.brief(part["file"])
                 text = data["name"]
-            self.store.run(
+            row = self.store.run(
                 "INSERT INTO parts (message, position, kind, text, data) VALUES (?, ?, ?, ?, ?)",
                 one["id"], position, part["kind"], text, None if data is None else json.dumps(data),
             )  # fmt: skip
+            if part["kind"] == "action":
+                self.store.run("UPDATE actions SET part = ? WHERE id = ?", row.lastrowid, data["action"])
+
+    def _dealt(self, chat: str, one: dict[str, Any]) -> None:
+        """What a reply looked up and changed, as the replies after it need to know it: without this they take a change
+        that the person refused for one that was made, and an old list for a new one."""
+        if not any(part["kind"] == "action" for part in one["parts"]):
+            return
+        said = ""
+        calls: list[ToolCall] = []
+        answers: list[tuple[Turn, str]] = []
+
+        def next_round() -> None:
+            nonlocal said, calls, answers
+            if said or calls:
+                self.turns.keep(one["id"], Turn("assistant", said, calls=tuple(calls)))
+            for turn, connector in answers:
+                self.turns.keep(one["id"], turn, connector, one["private"])
+            said, calls, answers = "", [], []
+
+        for part in one["parts"]:
+            if part["kind"] in ("text", "facts"):
+                if calls:
+                    next_round()
+                said = f"{said}\n\n{part['text']}".strip()
+            elif part["kind"] == "action":
+                data = part["data"]
+                data["connector"] = connector = self.connectors.get(data["connector"], data["connector"])
+                call = ToolCall(new_id(), name_for(data["where"], data["tool"]), json.dumps(data["input"]))
+                calls.append(call)
+                self._action(chat, one, data, call.id)
+                if not data["changes"] and data["state"] in LOOKED:
+                    text = wrapped(data["where"], data["tool"], part["text"]) if part["text"] else "Nothing came back."
+                    note = dates.weekdays(part["text"], datetime.fromtimestamp(one["created"]).date())
+                    text, failed = f"{text}\n{note}".strip(), data["state"] != "done"
+                    answers.append((Turn("tool", text, answers=call.id, failed=failed), connector))
+        next_round()
+
+    def _action(self, chat: str, one: dict[str, Any], data: dict[str, Any], call: str) -> None:
+        data["action"] = new_id()
+        asked = data["state"] == "no" or (data["changes"] and data["state"] != "dropped")
+        self.store.run(
+            "INSERT INTO actions (id, connector, connector_name, tool, title, print, changes, input, chat, message, "
+            f"call, state, created_at, decided_at, finished_at, private) VALUES ({', '.join('?' * 16)})",
+            data["action"], data["connector"], data["where"], data["tool"], data["title"], "", data["changes"],
+            json.dumps(data["input"], ensure_ascii=False), chat, one["id"], call, data["state"], one["created"],
+            one["finished"] if asked else None, one["finished"], one["private"],
+        )  # fmt: skip
 
     def _scheduled(self, one: dict[str, Any]) -> None:
         from .scheduled import MOST
