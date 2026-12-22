@@ -360,6 +360,22 @@ def test_a_chat_as_markdown(live: Live) -> None:
     live(check)
 
 
+def test_changes_stand_in_the_markdown(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks")
+        page = await here.chat("doer")
+        await here.send(page, 'Please.\ncall tasks_create_task {"title": "Water the roses"}')
+        await page.finished()
+        asked = f"/api/chats/{page.chat}/markdown"
+        card = "> **tasks: Create task**  \n> Title: Water the roses  \n> "
+        assert f"{card}*Not decided yet.*" in (await here.http.get(asked)).text
+        action = page.messages[-1]["parts"][-1]["data"]["action"]
+        await here.http.post(f"/api/actions/{action}", json={"yes": False})
+        assert f"{card}*Not done, because you said no.*" in (await here.http.get(asked)).text
+
+    live(check)
+
+
 def test_only_the_newest_weekly_backups_stay(tmp_path: Path) -> None:
     for number in range(6):
         made = tmp_path / f"L-Ai weekly backup 2026-01-0{number + 1}.zip"

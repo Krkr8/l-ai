@@ -651,6 +651,7 @@ def _write(
         "updated": row["updated_at"],
     } for row in rows]))  # fmt: skip
     rows = db.execute("SELECT * FROM connectors ORDER BY created_at").fetchall()
+    connectors = len(rows)
     box.writestr("connectors.json", _json([{
         "id": row["id"], "name": row["name"], "address": row["address"], "enabled": bool(row["enabled"]),
         "local_only": bool(row["local_only"]), "only_asked": bool(row["only_asked"]), "client_id": row["client_id"],
@@ -696,7 +697,7 @@ def _write(
                 box.write(files / hash, f"files/{hash}", zipfile.ZIP_DEFLATED if squeezed else zipfile.ZIP_STORED)
                 written.add(hash)
     return {
-        "chats": chats, "messages": messages, "projects": len(projects), "connectors": len(rows), "files": len(listed),
+        "chats": chats, "messages": messages, "projects": len(projects), "connectors": connectors, "files": len(listed),
         "scheduled": db.execute("SELECT count(*) FROM scheduled").fetchone()[0],
     }  # fmt: skip
 

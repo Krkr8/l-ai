@@ -244,7 +244,8 @@ class Connectors:
 
     def confirm(self, id: str, wanted: dict[str, Any], local_only: bool | None = None) -> None:
         """The person looked through the tools. Only what they saw is agreed to, so each comes with its print."""
-        self.row(id)
+        if self.row(id)["confirmed_at"] is None and not self.store.one("SELECT 1 FROM tools WHERE connector = ?", id):
+            raise CantConnect("no_tools")  # nobody asked it yet, or it has none: then there is nothing to agree to
         with self.store.together():
             for name, about in wanted.items():
                 if not isinstance(about, dict):

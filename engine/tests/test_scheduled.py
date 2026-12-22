@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
@@ -14,7 +15,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from conftest import Check, Page, World, world
-from l_ai import facts, lookups, wording
+from l_ai import facts, lookups, ready, wording
 from l_ai.link import LinkProblem, Outcome
 from l_ai.models import ModelProblem
 from l_ai.scheduled import coming, slots
@@ -278,15 +279,20 @@ def test_made_up_words_go(text: str) -> None:
 
 
 def test_the_draft_is_true() -> None:
-    assert wording.draft(material()) == "Today there is one thing: [2] at 15:00. [1] is overdue. Tomorrow: [3]."
+    assert wording.draft(material()) == "Today: [2] at 15:00. Overdue: [1]. Tomorrow: [3]."
     week = [facts.Entry(str(n), "x", TODAY + timedelta(day)) for n, day in enumerate((1, 3, 3, 5))]
     coming = material(groups=facts.groups(week, TODAY, 7), ahead=7)
     assert wording.draft(coming) == (
-        "There is nothing for today. 4 things come after that. Tomorrow: [1]. "
-        "The fullest day is Saturday, 21 March, with [2] and [3]."
+        "There is nothing for today. Tomorrow: [1]. Saturday, 21 March: [2] and [3]. Monday, 23 March: [4]. "
+        "The fullest day is Saturday, 21 March."
+    )
+    long = [facts.Entry(str(n), "x", TODAY + timedelta(day)) for n, day in enumerate((1, 2, 3, 3, 4, 5, 6))]
+    assert wording.draft(material(groups=facts.groups(long, TODAY, 7), ahead=7)) == (
+        "There is nothing for today. Tomorrow: [1]. More comes on the days after that. "
+        "The fullest day is Saturday, 21 March, with [3] and [4]."
     )
     many = material(groups=facts.groups([facts.Entry(str(n), "x", TODAY) for n in range(5)], TODAY, 1))
-    assert wording.draft(many) == "Today there are 5 things: first [1] and [2]. Nothing comes tomorrow."
+    assert wording.draft(many) == "Today: [1], [2] and more. Nothing comes tomorrow."
     for about in (material(), coming, many):
         assert wording.check(wording.draft(about), about) == ""
 
@@ -295,7 +301,7 @@ def test_nothing_is_only_said_when_everything_was_seen() -> None:
     partly = material(groups=[], whole=False)
     assert wording.draft(partly) == ""
     one = material(groups=facts.groups([facts.Entry("Roses", "x", TODAY)], TODAY, 0), whole=False)
-    assert wording.draft(one) == "Today there is one thing: [1]."
+    assert wording.draft(one) == "Today: [1]."
     for text in ("[1] is on today. Nothing is overdue.", "Only [1], the rest of the day is free.", "[1] und sonst nichts.",
                  "[1] and no other tasks.", "[1]. لا يوجد شيء متأخر."):  # fmt: skip
         assert "nobody knows" in wording.check(text, one)
@@ -361,9 +367,7 @@ def test_the_fullest_day() -> None:
                  "Today there is [1], and four things come after that."):  # fmt: skip
         assert wording.check(text, flat) == "", text
     one = things_on(0, 1, 4, 4, 4)
-    assert "Sunday, 22 March: [3], [4] and [5]. The fullest day is Sunday, 22 March, with 3 things." in wording.draft(
-        one
-    )
+    assert "Sunday, 22 March: [3], [4] and [5]. The fullest day is Sunday, 22 March." in wording.draft(one)
     for text in ("The fullest day is Sunday, with [3], [4] and [5].", "Sunday has three things. That is the fullest day.",
                  "Sunday, with three things, is the busiest day."):  # fmt: skip
         assert wording.check(text, one) == "", text
@@ -374,14 +378,130 @@ def test_the_fullest_day() -> None:
     ):
         assert "the fullest day is Sunday" in wording.check(text, one), text
     two = things_on(1, 1, 3, 3, 5)
-    assert "equally full, with 2 things each" in wording.draft(two)
+    assert "equally full." in wording.draft(two)
     assert "no day has more" in wording.check("The fullest day is tomorrow.", two)
     assert wording.check("Tomorrow and Saturday are equally full, no day has the most.", two) == ""
     now = things_on(0, 0, 0, 1)
-    assert wording.draft(now).endswith("The fullest day is today, with 3 things.")
+    assert wording.draft(now).endswith("The fullest day is today.")
     assert wording.check("The week is busiest on Wednesday, with three things.", now) == ""  # that is today
     for about in (flat, one, two):
         assert wording.check(wording.draft(about), about) == "", wording.draft(about)
+
+
+def test_names_are_never_translated() -> None:
+    """The model made "call the designer" of the plumber, in Arabic, where nobody else could notice."""
+    names = [facts.Entry(name, "Tasks", TODAY) for name in ("Return the library books", "Call the plumber")]
+    here = material(groups=facts.groups(names, TODAY, 0), wish="بماذا أبدأ اليوم؟")
+    assert "own words" in wording.check("ابدأ اليوم بوضع الكتب في المكتبة ثم اتصل بالمصمم.", here)
+    assert wording.check("ابدأ اليوم بـ [1] ثم [2].", here) == ""
+    arabic = material(groups=facts.groups([facts.Entry("الاتصال بالسباك", "Tasks", TODAY)], TODAY, 0))
+    assert "own words" in wording.check("Start by calling the designer.", arabic)
+    assert "own words" not in wording.check("ابدأ اليوم بالاتصال.", arabic)
+
+
+def test_the_other_days_are_only_empty_when_they_are() -> None:
+    week = things_on(0, 1, 3, 3, 3, 5)
+    for text in ("The fullest day is Saturday. Today has one task, and Monday has one. The other days are empty.",
+                 "[1] is on today. The rest of the week is free.", "Heute steht [1] an. Die restlichen Tage sind frei."):  # fmt: skip
+        assert "other days" in wording.check(text, week), text
+    two = things_on(0, 1)
+    assert "other days" not in wording.check("Today there is [1], tomorrow [2]. The other days are empty.", two)
+
+
+def test_what_is_left_after_what_was_told() -> None:
+    busy = things_on(0, 0, 1, 2, 4, 6)
+    assert "Tomorrow: [3]. Friday, 20 March: [4]. Sunday, 22 March: [5]." in wording.draft(busy)
+    asked = replace(busy, wish="How many things are there this week?")
+    assert "Today: [1] and [2], 2 in all. Tomorrow: [3]. 3 more things come on the days after that." in (
+        wording.draft(asked)
+    )
+    for text in ("Today has two things. Tomorrow brings a single task, followed by four more spread across the week.",
+                 "You have two things today, one tomorrow, and four more coming up.",
+                 "The week ahead holds four distinct tasks. Today there are two.",
+                 "Today brings two things. After tomorrow, four more things come.",
+                 "In all, four things are on your list.",
+                 "Heute sind es zwei Dinge, morgen eins, und danach folgen vier weitere.",
+                 "اليوم لديك أمران، وغدا مهمة واحدة، ثم أربع مهام أخرى."):  # fmt: skip
+        assert wording.check(text, busy), text
+    for text in ("Today has two things. Tomorrow brings a single task, followed by three more spread across the week.",
+                 "You have two things today, one tomorrow, and three more coming up.",
+                 "You have two things today, and four more by Tuesday.", "Today there are two things, then four more.",
+                 "The week ahead holds six things. Today there are two.", "In all, six things are on your list.",
+                 "Heute sind es zwei Dinge, morgen eins, und danach folgen drei weitere.",
+                 "اليوم لديك أمران، وغدا مهمة واحدة، ثم ثلاث مهام أخرى."):  # fmt: skip
+        assert wording.check(text, busy) == "", text
+
+
+def test_one_day_for_several_things() -> None:
+    days = [-3, -1, -1, 0]
+    entries = [facts.Entry(f"Thing {n}", "x", TODAY + timedelta(day), owed=True) for n, day in enumerate(days)]
+    late = material(groups=facts.groups(entries, TODAY, 0), ahead=0)
+    numbers = {title: number for number, title in enumerate(late.numbered, 1)}
+    a, b, c = (f"[{numbers[f'Thing {n}']}]" for n in range(3))
+    for text in (f"You also have three things that were due yesterday: {a}, {b} and {c}.",
+                 "You also have three things that were due yesterday."):  # fmt: skip
+        assert wording.check(text, late), text
+    for text in (f"Three things are overdue: {a}, {b} and {c}.", f"{b} and {c} were due yesterday.",
+                 "Two things were due yesterday.", f"{a} was due on Sunday, {b} and {c} yesterday."):  # fmt: skip
+        assert wording.check(text, late) == "", text
+
+
+def test_the_ready_messages_are_those_of_the_page() -> None:
+    words = Path(__file__).parents[2] / "web" / "src" / "words"
+    for language in ("en", "ar"):
+        page = (words / f"{language}.ts").read_text("utf-8")
+        for kind in ("morning", "evening", "weekly"):
+            found = re.search(rf'"schedule\.{kind}_wish": "([^"]+)"', page)
+            assert found and ready.WISHES[found[1]] == (language, kind)
+
+
+@pytest.mark.parametrize(
+    ("language", "kind", "days", "said"),
+    [
+        ("en", "morning", (-2, 0, 0), "Good morning. Today: **B** and **C**. Overdue: **A**."),
+        ("en", "morning", (), "Good morning. Nothing is due today. Nothing is overdue."),
+        ("en", "morning", (0, 0, 0, 0, 0), "Good morning. Today: **A**, **B** and 3 more. Nothing is overdue."),
+        ("en", "evening", (0, 1), "Still open today: **A**. Tomorrow: **B**."),
+        ("en", "evening", (), "Nothing is open any more today. Nothing comes tomorrow."),
+        ("en", "weekly", (-2, 0, 0, 1, 2, 4, 6),
+         "Today: **B** and **C**. Overdue: **A**. Tomorrow: **D**. The rest comes in the days after that. "
+         "The fullest day is today."),
+        ("en", "weekly", (0, 1, 2, 2, 2),
+         "Today: **A**. Tomorrow: **B**. The rest comes in the days after that. "
+         "The fullest day is Friday: **C**, **D** and **E**."),
+        ("en", "weekly", (0, 1, 2), "Today: **A**. Tomorrow: **B**. The rest comes in the days after that. "
+         "No day is fuller than the others."),
+        ("en", "weekly", (1, 1, 7, 7), "Nothing is due today. Tomorrow: **A** and **B**. The rest comes in the days after that. "
+         "The fullest days are tomorrow and next Wednesday."),
+        ("en", "weekly", (), "Nothing is due today or in the next seven days."),
+        ("en", "weekly", (0, 0), "Today: **A** and **B**. Nothing else comes in the next seven days."),
+        ("ar", "morning", (-2, 0, 0), "صباح الخير. اليوم: **B** و**C**. متأخر: **A**."),
+        ("ar", "evening", (0,), "ما زال مفتوحًا اليوم: **A**. لا شيء غدًا."),
+        ("ar", "weekly", (1, 2, 2), "لا شيء مطلوب اليوم. غدًا: **A**. ويأتي الباقي في الأيام التالية. "
+         "أكثر الأيام ازدحامًا الجمعة: **B** و**C**."),
+    ],
+)  # fmt: skip
+def test_the_ready_messages(language: str, kind: str, days: tuple[int, ...], said: str) -> None:
+    ahead = {"morning": 0, "evening": 1, "weekly": 7}[kind]
+    entries = [facts.Entry("ABCDEFG"[n], "x", TODAY + timedelta(day), owed=True) for n, day in enumerate(days)]
+    wish = next(wish for wish, about in ready.WISHES.items() if about == (language, kind))
+    about = material(groups=facts.groups(entries, TODAY, ahead), ahead=ahead, wish=wish)
+    assert ready.is_ready(about) and ready.words(about) == said
+
+
+def test_the_ready_messages_dont_say_more_than_is_known() -> None:
+    for wish in ready.WISHES:
+        assert ready.words(material(groups=[], wish=wish, whole=False)) == ""
+        one = facts.groups([facts.Entry("A", "x", TODAY)], TODAY, 7)
+        said = ready.words(material(groups=one, wish=wish, whole=False, ahead=7))
+        assert "**A**" in said and "othing" not in said and "لا" not in said
+        assert not ready.is_ready(material(wish=wish, texts=[("mail", "Hello")]))
+        assert not ready.is_ready(material(wish=wish + " And a joke.", asked=True))
+
+
+def test_the_list_is_not_said_twice() -> None:
+    assert wording.tidy("One thing tomorrow. [1], [2], and [3]", ["A", "B", "C"]) == "One thing tomorrow."
+    assert wording.tidy("First comes [1], then [2].", ["A", "B"]) == "First comes [1], then [2]."
 
 
 def test_how_many_things_a_day_has() -> None:
@@ -666,6 +786,21 @@ def test_no_model_calls_a_day_free_when_nothing_was_looked_up(live: Live, how: s
     live(check)
 
 
+def test_two_sent_by_hand_both_come(live: Live) -> None:
+    async def check(here: World) -> None:
+        at(here, "06:00")
+        found = await here.connect("tasks")
+        ids = [await add(here, morning(found, name=name)) for name in ("First", "Second", "Third")]
+        for id in (*ids, ids[1]):  # nobody waits for the first one to be there, and one is asked for twice
+            await here.engine.scheduled.send_now(id)
+        page = await today(here)
+        names = [part(page, "scheduled", index)["data"]["name"] for index in range(len(page.messages))]
+        assert names == ["First", "Second", "Third"]
+        assert {one["state"] for one in page.messages} == {"done"}
+
+    live(check)
+
+
 def test_a_message_that_looks_nowhere_says_so(live: Live) -> None:
     async def check(here: World) -> None:
         at(here, "08:00")
@@ -755,18 +890,23 @@ def test_old_lists_dont_pass_for_new_ones(live: Live) -> None:
         here.models.orders = "Start with [1]."
         id = await add(here, morning(found))
         page = await today(here)
-        for _ in range(2):
+
+        async def again() -> None:
+            before = len(page.messages)
             (await here.http.post(f"/api/scheduled/{id}/send", json={})).raise_for_status()
+            await page.until(lambda: len(page.messages) > before)
             await page.finished()
+
+        await again()
+        await again()
         (await here.http.patch(f"/api/connectors/{found['id']}", json={"on": False})).raise_for_status()
-        (await here.http.post(f"/api/scheduled/{id}/send", json={})).raise_for_status()
-        await page.finished()
+        await again()
         await here.send(page, "What do I still have to do today?")
         await page.finished()
         body = json.dumps(here.models.log[-1]["body"])
         assert body.count("the scheduled message") == 1  # only the newest, which says what isn't known
         assert "Water the tomatoes" not in body and "An older list may be wrong" in body
-        assert "has switched" in body and "off for now, so you can't look there" in body
+        assert "In the settings of the app" in body and "off for now, so you can't look there" in body
 
     live(check)
 

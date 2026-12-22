@@ -350,7 +350,8 @@ function Trouble({ place, doing }: { place: Place; doing: { code: string; detail
   } else if (program && doing.code === "no_models_there") text = t("add.empty_program", { name });
   else if (place.needs_key && away) text = t("add.no_internet", { name });
   else if (away) text = t("add.no_answer");
-  else if (doing.code === "wrong_key" && name) text = t("add.wrong_key", { name });
+  else if (doing.code === "wrong_key")
+    text = place.kind === "address" ? t("add.wrong_key_there") : t("add.wrong_key", { name });
   else if (doing.code === "no_credit" && place.billing) {
     text = t("add.no_credit");
     link = [place.billing, t("add.add_credit", { name })];

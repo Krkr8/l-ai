@@ -247,6 +247,7 @@ export const en = {
   "connector.doubtful": "It says it only reads, but its name sounds like more.",
   "connector.tool_changed": "Changed since you last looked",
   "connector.no_tools": "It offers no tools right now.",
+  "connector.asking_tools": "Asking {name} what it can do…",
   "connector.local_only": "Only with local models",
   "connector.local_only_why": "What it knows never reaches a model in a cloud.",
   "connector.local_only_mail":
@@ -508,6 +509,7 @@ export const en = {
   "add.key_optional": "Key, if it needs one",
   "add.get_key": "Get a key from {name}",
   "add.key_kept": "The key is kept encrypted on this computer.",
+  "add.wrong_key_there": "The server didn't accept this key. Check that you copied all of it.",
   "add.wrong_key": "{name} didn't accept this key. Check that you copied all of it.",
   "add.no_credit": "The key is right, but there is no credit on this account.",
   "add.add_credit": "Add credit at {name}",
@@ -622,6 +624,8 @@ export const en = {
   "schedule.ahead_7": "The next seven days too",
   "schedule.more": "More",
   "schedule.model": "Model",
+  "schedule.model_ready":
+    "L-Ai writes this message itself. A model is used when you change what it should tell you, or when the answer is no list.",
   "schedule.model_usual": "The one for new chats",
   "schedule.useful": "If the computer was off",
   "schedule.useful_why": "It arrives later, as long as no more time has passed than this.",

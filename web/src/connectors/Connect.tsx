@@ -66,6 +66,7 @@ export function connectProblem(code: string, name = ""): string {
     no_sign_in: "connect.no_sign_in",
     sign_in_ended: "connector.why_sign_in_ended",
     more_access: "connector.why_more_access",
+    no_tools: "connector.no_tools",
     sign_in: "connector.why_sign_in",
     too_long: "problem.not_understood",
   };
@@ -353,9 +354,26 @@ function Agree({ connector, close }: { connector: Connector; close: () => void }
   const [busy, setBusy] = useState(false);
   const base = useId();
   const first = useRef(!connector.confirmed).current;
+  const asked = useRef(false);
+  const [asking, setAsking] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the tools can change while somebody looks at them
   useEffect(() => {
-    actions.connector(id).then(setFound, (error) => setTrouble(codeOf(error)));
+    let left = false;
+    const get = async () => {
+      let now = await actions.connector(id);
+      if (!now.tools.length && !asked.current) {
+        // After a restore nobody has asked it yet. If it can't be reached, this window shows that by itself.
+        asked.current = true;
+        setAsking(true);
+        await actions.lookAtConnector(id);
+        now = await actions.connector(id);
+      }
+      if (!left) setFound(now);
+    };
+    get().catch((error) => !left && setTrouble(codeOf(error)));
+    return () => {
+      left = true;
+    };
   }, [id, unseen]);
   const tools = (found?.tools ?? [])
     .filter((one) => one.state !== "ok")
@@ -374,8 +392,29 @@ function Agree({ connector, close }: { connector: Connector; close: () => void }
     }
     setBusy(false);
   };
+  const again = async () => {
+    setBusy(true);
+    setTrouble("");
+    try {
+      await actions.lookAtConnector(id);
+      setFound(await actions.connector(id));
+    } catch (error) {
+      setTrouble(codeOf(error));
+    }
+    setBusy(false);
+  };
   if (!found)
-    return <div className="form agree-empty">{trouble && <Refused code={trouble} name={name} />}</div>;
+    return (
+      <div className="form agree-empty">
+        <Refused code={trouble} name={name} />
+        {asking && !trouble && (
+          <p className="waiting" role="status">
+            <i className="busy" />
+            {t("connector.asking_tools", { name })}
+          </p>
+        )}
+      </div>
+    );
   return (
     <div className="agree">
       <p>{t(first ? "connect.look" : "connect.look_again", { name })}</p>
@@ -392,9 +431,15 @@ function Agree({ connector, close }: { connector: Connector; close: () => void }
       {!tools.length && <p className="soft">{t("connector.no_tools")}</p>}
       <Refused code={trouble} name={name} />
       <div className="buttons end">
-        <button type="button" className="button main" onClick={agree} disabled={busy}>
-          {t("connect.use")}
-        </button>
+        {tools.length ? (
+          <button type="button" className="button main" onClick={agree} disabled={busy}>
+            {t("connect.use")}
+          </button>
+        ) : (
+          <button type="button" className="button" onClick={again} disabled={busy}>
+            {t("add.again")}
+          </button>
+        )}
       </div>
     </div>
   );

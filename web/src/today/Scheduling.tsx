@@ -10,7 +10,7 @@ import { go } from "../state/route";
 import { get, useKnown } from "../state/store";
 import type { Connector, Schedule, WhatToLookUp } from "../state/types";
 import { language, t, type Word } from "../words";
-import { type Example, wishOf } from "./examples";
+import { type Example, isReady, wishOf } from "./examples";
 import { Lookup } from "./Lookup";
 import { whereItFits } from "./ScheduleList";
 import { clock as inWords, readTime, week, weekday } from "./times";
@@ -310,7 +310,10 @@ function Form({ id, first, entered, kept }: FormProps) {
         {more && (
           <div id={`${base}-more`} className="unfolded">
             <div className="setting">
-              <label htmlFor={`${base}-model`}>{t("schedule.model")}</label>
+              <label htmlFor={`${base}-model`}>
+                {t("schedule.model")}
+                {isReady(draft.wish) && <small>{t("schedule.model_ready")}</small>}
+              </label>
               <Choice
                 id={`${base}-model`}
                 value={draft.model ?? ""}

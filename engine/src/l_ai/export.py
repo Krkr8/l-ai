@@ -1,5 +1,6 @@
 """A chat as a Markdown file, to read or keep anywhere."""
 
+import json
 import re
 from collections.abc import Callable
 from datetime import datetime
@@ -25,6 +26,8 @@ def markdown(chat: dict[str, Any], messages: list[dict[str, Any]], name: str, sa
                 said.append(part["text"].strip())
             elif part["kind"] == "suggestion":
                 said.append(f"> {_line(part['text'])}")
+            elif part["kind"] == "action" and part["data"].get("changes"):
+                said.append(_change(part["data"], say))
         if said:
             lines += [f"## {_line(who)}", "", f"<sub>{when}</sub>", "", "\n\n".join(said), ""]
     lines += ["---", "", f"<sub>{say('export.made', when=datetime.now().strftime('%Y-%m-%d %H:%M'))}"]
@@ -32,6 +35,25 @@ def markdown(chat: dict[str, Any], messages: list[dict[str, Any]], name: str, sa
         lines[-1] += f" {say('export.versions')}"
     lines[-1] += "</sub>"
     return "\n".join(lines) + "\n"
+
+
+def _change(data: dict[str, Any], say: Callable[..., str]) -> str:
+    """What the assistant wanted to change, and what became of it."""
+    values, meant = data.get("input"), data.get("meant") or {}
+    lines = [f"**{_line(str(data.get('where') or ''))}: {_words(data.get('title') or data.get('tool') or '')}**"]
+    for name, value in values.items() if isinstance(values, dict) else ():
+        shown = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        what = say("export.entry") if name.lower() == "id" and meant.get(name) else _words(name)
+        lines.append(f"{what}: {_line(str(meant.get(name) or shown))}")
+    ends = {"done": "done", "no": "no", "asking": "asking", "running": "unsure", "unsure": "unsure"}
+    lines.append(f"*{say('export.' + ends.get(data.get('state') or '', 'not_done'))}*")
+    return "  \n".join(f"> {line}" for line in lines)
+
+
+def _words(name: str) -> str:
+    """`due_date` becomes "Due date"."""
+    words = _line(re.sub(r"[_\-.]+", " ", name))
+    return words[:1].upper() + words[1:]
 
 
 def file_name(title: str, fallback: str) -> str:

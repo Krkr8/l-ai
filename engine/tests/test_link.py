@@ -338,6 +338,23 @@ def test_many_tools_and_lies(alone: Alone) -> None:
     alone(check)
 
 
+def test_one_that_was_never_asked_is_not_ready(alone: Alone) -> None:
+    """Like after a restore: only its address is known. A yes to nothing would call it ready with no tools at all."""
+
+    async def check(it: Here) -> None:
+        id = (await it.add("tasks"))["id"]
+        it.connectors.store.run("DELETE FROM tools WHERE connector = ?", id)
+        with pytest.raises(CantConnect) as said:
+            it.connectors.confirm(id, {})
+        assert said.value.code == "no_tools"
+        assert it.connectors.row(id)["confirmed_at"] is None
+        await it.connectors.look(id)
+        it.agree(id)
+        assert it.connectors.find_usable(id, "list_tasks")
+
+    alone(check)
+
+
 def test_a_tool_that_changes_is_asked_about_again(alone: Alone) -> None:
     async def check(it: Here) -> None:
         id = await it.agreed("web")

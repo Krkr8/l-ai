@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import dates, facts, lookups, wording
+from . import dates, facts, lookups, ready, wording
 from .chats import Chats, NotFound
 from .connectors import Connectors
 from .dealing import wrapped
@@ -125,7 +125,7 @@ class Scheduled:
         self.asleep: Callable[[], bool] = lambda: False  # while this L-Ai is only a window to another one
         self.waits = AGAIN
         self._changed = asyncio.Event()
-        self._waiting: list[tuple[str, datetime]] = []
+        self._waiting: list[tuple[str, datetime | None]] = []
         self._work: asyncio.Task[None] | None = None
         self._queue: asyncio.Task[None] | None = None
         replies.redo = self.again
@@ -274,8 +274,7 @@ class Scheduled:
             if fresh and (row["id"], fresh[0]) not in self._waiting:
                 self._waiting.append((row["id"], fresh[0]))
                 changed = True
-        if self._waiting and (self._queue is None or self._queue.done()):
-            self._queue = asyncio.create_task(self._send_all())
+        self._send_waiting()
         if changed:
             self.hub.tell("scheduled", scheduled=self.all())
 
@@ -284,6 +283,10 @@ class Scheduled:
             "INSERT INTO sent (scheduled, slot, state, message, at) VALUES (?, ?, ?, ?, ?)",
             id, slot, state, message, time.time(),
         )  # fmt: skip
+
+    def _send_waiting(self) -> None:
+        if self._waiting and (self._queue is None or self._queue.done()):
+            self._queue = asyncio.create_task(self._send_all())
 
     async def _send_all(self) -> None:
         while self._waiting:
@@ -313,15 +316,18 @@ class Scheduled:
         return self.chats.create(kind="today", title="Today")
 
     async def send_now(self, id: str) -> str:
-        """The person wants to see what it is like."""
+        """The person wants to see what it is like. It waits for its turn while something else is written there."""
         row = self.row(id)
         chat = self.today()
         assert chat
-        if chat not in self.replies.jobs:
+        if chat not in self.replies.jobs and not self._waiting:
             self._begin(row, None, chat)
+        elif (id, None) not in self._waiting:
+            self._waiting.append((id, None))
+            self._send_waiting()
         return chat
 
-    async def _send(self, row: sqlite3.Row, slot: datetime) -> None:
+    async def _send(self, row: sqlite3.Row, slot: datetime | None) -> None:
         chat = self.today()
         assert chat
         self._begin(row, slot, chat)
@@ -393,6 +399,9 @@ class Scheduled:
         given = [one for one in came if not (away and one.private)]
         material = self._material(row, given, now, whole=len(given) == len(came))
         try:
+            if ready.is_ready(shown):
+                words = ready.words(shown)  # no model needed, so nothing leaves this computer either
+                raise Speechless("")
             if came and not (material.asked and (material.whole or material.groups or material.texts)):
                 # Nothing is known, or only that some of it holds nothing. A model would call that a free day.
                 raise Speechless("" if given == came else "private")

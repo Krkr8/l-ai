@@ -33,7 +33,7 @@ UNUSED: tuple[By, ...] = ("not_saved", "from_backup")  # kept, but never what th
 def outline(say: Callable[[str], str]) -> str:
     """How a new main file begins."""
     heads = "\n\n".join(f"## {say(f'main.{name}')}" for name in ("who", "like", "doing"))
-    return f"# {say('main.title')}\n\n{say('main.hint')}\n\n{heads}\n"
+    return f"# {say('main.title')}\n\n{say('main.hint')}\n\n{heads}\n\n"
 
 
 # Somebody can change the language later. An outline that nobody filled in stays one.

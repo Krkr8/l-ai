@@ -76,6 +76,12 @@ TEXTS: dict[str, tuple[str, str]] = {
     # A chat saved as a Markdown file.
     "export.you": ("You", "أنت"),
     "export.file": ("File: {name}", "ملف: {name}"),
+    "export.entry": ("Entry", "العنصر"),
+    "export.no": ("Not done, because you said no.", "لم يُنفَّذ، لأنك قلت لا."),
+    "export.done": ("Done.", "تم."),
+    "export.unsure": ("Nobody can tell whether this went through.", "لا يُعرف إن كان هذا قد تم."),
+    "export.not_done": ("Not done.", "لم يُنفَّذ."),
+    "export.asking": ("Not decided yet.", "لم يُقرَّر بعد."),
     "export.untitled": ("Chat", "محادثة"),
     "export.made": ("Saved from L-Ai on {when}.", "حُفظت من L-Ai في {when}."),
     "export.versions": (

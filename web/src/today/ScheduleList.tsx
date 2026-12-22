@@ -17,16 +17,23 @@ type Row = Pick<Schedule, "name" | "days" | "time" | "on" | "next" | "lookups"> 
 /** The messages that come by themselves, with examples that nobody has switched on yet. */
 export function ScheduleList() {
   const scheduled = useKnown((known) => known.scheduled);
-  const missing = EXAMPLES.filter((one) => !scheduled.some((other) => other.example === one));
-  const rows: Row[] = [
-    ...scheduled,
-    ...missing.map((one) => ({ ...wishOf(one), id: null, lookups: [], next: null, on: false })),
-  ];
+  // The examples keep their places when one is switched on. What the person made stands below, by its time.
+  const examples = EXAMPLES.map(
+    (one): Row =>
+      scheduled.find((other) => other.example === one) ?? {
+        ...wishOf(one),
+        id: null,
+        lookups: [],
+        next: null,
+        on: false,
+      },
+  );
+  const rows = [...examples, ...scheduled.filter((one) => !examples.includes(one))];
   return (
     <>
       <ul className="rows schedules">
-        {rows.map((row) => (
-          <ScheduleRow key={row.id ?? row.example} row={row} />
+        {rows.map((row, index) => (
+          <ScheduleRow key={index < examples.length ? row.example : row.id} row={row} />
         ))}
       </ul>
       <div className="buttons">

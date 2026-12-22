@@ -61,7 +61,7 @@ SUGGEST = Tool(
         "required": ["line"],
     },
 )
-OFF = "The person has switched {names} off for now, so you can't look there. Say so only when they ask about it."
+OFF = "In the settings of the app, {names} is off for now, so you can't look there. Say so only when they ask about it."
 OFF_SINCE = " That came from {names}, which is switched off now, so it may have changed since."
 ASKED, NO = "Shall I do this? {what}", "No, don't do that. [From the app: they pressed No on the card.]"
 AFTER_NO = "All right. You said no, so I left everything as it was."
@@ -687,7 +687,7 @@ class Replies:
             private = message["id"] in hidden
             if private and dealing.away:
                 continue
-            used = {one.connector for one in self.turns.of(message["id"]) if one.connector}
+            used = {one.connector for one in self.turns.of(message["id"]) if one.connector and not one.turn.failed}
             off = self.connectors.switched_off(list(used)) if used else []
             old |= dict.fromkeys(off, message["created"])
             if about := _scheduled(message):

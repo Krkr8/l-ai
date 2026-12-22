@@ -33,7 +33,9 @@ If the computer was off or asleep, the message comes later, and says so. If too 
 
 ## Why you can trust the list
 
-The model only writes the sentences above the list. Code does the rest: it looks things up, counts them, sorts them by day and writes the list. The model's sentences are checked too. When a day, a time or a number in them didn't come from the lookup, you get the list alone. The same happens when no model is there or AI is paused.
+**Morning**, **Evening** and **The week ahead** are written by the app itself, without a model. So they say exactly what was looked up, arrive at once, and also come while AI is paused. A model reads along only when a connector answers with a text that is no list, such as a web page.
+
+When you ask for something in your own words, a model writes the sentences above the list. Code does the rest: it looks things up, sorts them by day and writes the list. The model's sentences are checked too. When a day, a time or a number in them doesn't fit the lookup, you get the list alone. The same happens when no model is there or AI is paused.
 
 If a connector can't be reached, L-Ai tries again a few times. Then the message says what is missing.
 

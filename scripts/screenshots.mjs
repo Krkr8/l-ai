@@ -130,7 +130,6 @@ I can put the bread on your list too:`;
   await to("#/today");
   await page.getByRole("button", { name: /Morning/ }).click();
   await page.getByRole("dialog").getByText("List tasks").first().waitFor();
-  await w.orders(JSON.stringify([{ say: "Good morning! Today it is [1]. Tomorrow comes [2]." }]));
   await page.getByRole("button", { name: "More", exact: true }).click();
   await choose(page, page.getByLabel("Days it should cover"), "The day after too");
   await page.getByRole("button", { name: "Save and send one now", exact: true }).click();

@@ -55,6 +55,37 @@ describe("backups", { concurrency: process.env.CI ? 1 : 2 }, () => {
     assert.deepEqual(second.problems, []);
   });
 
+  it("asks a restored connector what it can do before it is used", async (t) => {
+    const first = await world(t, { model: "echo", connectors: { Tasks: "tasks" } });
+    await settings(first.page);
+    await first.page.getByRole("button", { name: "Make a backup now" }).click();
+    await first.page
+      .locator("#backup")
+      .getByText(/^Saved as/)
+      .waitFor();
+    const folder = join(first.engine.data, "Documents", "L-Ai backups");
+    const { page, problems } = await world(t, { model: "echo" });
+    await settings(page);
+    await page.locator("#backup input[type=file]").setInputFiles(join(folder, readdirSync(folder)[0]));
+    const sheet = page.getByRole("dialog", { name: "Restore a backup" });
+    await sheet.getByRole("button", { name: "Restore", exact: true }).click();
+    await sheet.getByText("The backup was restored.").waitFor();
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await page.evaluate(() => (location.hash = "#/settings/connectors"));
+    await page
+      .locator("#connectors")
+      .getByRole("button", { name: /^Tasks/ })
+      .click();
+    await page.getByRole("button", { name: "Look at its tools" }).click();
+    const tools = page.getByRole("dialog", { name: "Tasks" });
+    await tools.getByRole("switch", { name: "List tasks" }).waitFor();
+    assert.equal(await tools.locator(".tools").getByRole("switch").count(), 8);
+    assert.equal(await tools.getByText("It offers no tools").count(), 0);
+    await tools.getByRole("button", { name: "Use it like this" }).click();
+    await page.getByText("Tasks is ready").waitFor();
+    assert.deepEqual(problems, []);
+  });
+
   it("refuses a file that isn't one, and changes nothing", async (t) => {
     const { page, engine, problems } = await world(t, { model: "echo", chats: [2] });
     await settings(page);

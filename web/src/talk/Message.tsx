@@ -127,6 +127,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
   const lookups = (part: Part) => (part.kind === "action" ? 1 : part.kind === "step" ? 2 : 0);
   const groups = together(own ? [...parts].sort((one, other) => lookups(one) - lookups(other)) : parts);
   const found = message.parts.find((part) => part.kind === "facts");
+  const end = parts.at(-1)?.id; // what is being written now. Lookups may stand below it
   const text = arriving ? "" : [textOf(message.parts), found?.text].filter(Boolean).join("\n\n");
   return (
     <article
@@ -140,7 +141,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
           const last = index === groups.length - 1;
           const first = group[0] as Part;
           if (first.kind === "text")
-            return <Markdown key={first.id} text={first.text} arriving={arriving && last} />;
+            return <Markdown key={first.id} text={first.text} arriving={arriving && first.id === end} />;
           if (own && first.kind === "scheduled")
             return (
               <Fragment key={first.id}>
