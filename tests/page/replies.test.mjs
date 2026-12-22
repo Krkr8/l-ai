@@ -38,6 +38,34 @@ describe("live replies", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("move with the keys for pages, and so do the settings, without a click first", async (t) => {
+    const { page } = await world(t, { model: "steady", chats: [60] });
+    const top = (of) => page.locator(of).evaluate((box) => box.scrollTop);
+    const still = (of) =>
+      page.locator(of).evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop);
+    await page.locator(".side .chat").first().click();
+    await page.locator(".box textarea").focus();
+    await until(
+      async () => (await top(".conversation")) > 500 && (await still(".conversation")) < 4,
+      "its end",
+    );
+    const end = await top(".conversation");
+    await page.keyboard.press("PageUp");
+    await until(async () => (await top(".conversation")) < end - 200, "a page up in the chat");
+    await page.locator(".box textarea").fill("Two words");
+    await page.keyboard.press("End");
+    await page.waitForTimeout(300);
+    assert.ok((await still(".conversation")) > 100, "in a text, End is for the text");
+    await page.evaluate(() => (location.hash = "#/settings"));
+    await page.locator(".settings h1").waitFor();
+    await page.keyboard.press("PageDown");
+    await until(async () => (await top(".settings")) > 200, "a page down in the settings");
+    await page.keyboard.press("End");
+    await until(async () => (await still(".settings")) < 4, "the end of the settings");
+    await page.keyboard.press("Home");
+    await until(async () => (await top(".settings")) < 4, "the beginning of the settings");
+  });
+
   it("stay in view until the person scrolls up, by wheel or by key", async (t) => {
     const w = await world(t, { model: "steady" });
     await w.say("Tell me something long");

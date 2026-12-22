@@ -116,6 +116,25 @@ export function App() {
   );
 }
 
+const PAGES: Record<string, number> = { PageDown: 0.9, PageUp: -0.9, End: Infinity, Home: -Infinity };
+
+/** Moves through the page with the keys, also when nothing in it has the focus or the message box is empty. */
+function leaf(event: KeyboardEvent) {
+  const at = document.activeElement;
+  const idle = at === document.body || (at?.matches(".box textarea") && !(at as HTMLTextAreaElement).value);
+  if (!idle || event.defaultPrevented || document.querySelector("[role=dialog], [role=menu]")) return;
+  const page = document.querySelector("main :is(.conversation, .settings, .paper, .project)");
+  if (!page) return;
+  event.preventDefault();
+  const part = PAGES[event.key] ?? 0;
+  const way = Number.isFinite(part) ? part * page.clientHeight : Math.sign(part) * page.scrollHeight;
+  const chat = page.matches(".conversation");
+  if (chat && part < 0) page.dispatchEvent(new Event("leafing-up")); // it follows its end, and would hold this back
+  // Older messages that arrive on the way would stop a smooth movement.
+  const still = chat || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  page.scrollBy({ top: way, behavior: still ? "auto" : "smooth" });
+}
+
 function skip() {
   document.querySelector<HTMLElement>(".box textarea, .paper textarea, .settings input")?.focus();
 }
@@ -153,6 +172,8 @@ function useKeys() {
         event.preventDefault();
         finding.set(false);
         goTo(null);
+      } else if (event.key in PAGES && !control && !event.altKey && !event.shiftKey) {
+        leaf(event);
       } else if (event.key === "Escape" && !event.defaultPrevented) {
         const here = route.get();
         if (document.querySelector("[role=dialog], [role=menu]")) return;

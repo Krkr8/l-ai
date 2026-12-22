@@ -256,6 +256,17 @@ kbd {
   padding: 6px 10px;
   overscroll-behavior: contain;
 }
+/* What goes on below fades out instead of touching the entries there. */
+.side .list::after {
+  content: "";
+  position: sticky;
+  inset-block-end: -6px;
+  display: block;
+  height: 24px;
+  margin-block: 0 -6px;
+  background: linear-gradient(transparent, var(--side));
+  pointer-events: none;
+}
 .side h2 {
   padding: 14px 10px 6px;
   font-size: 12.5px;

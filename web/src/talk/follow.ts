@@ -119,6 +119,7 @@ export function useFollow(scroller: RefObject<HTMLElement | null>, content: RefO
     box.addEventListener("pointerdown", press, { passive: true });
     addEventListener("pointerup", release, { passive: true });
     addEventListener("keydown", typed, { passive: true });
+    box.addEventListener("leafing-up", leave);
     box.addEventListener("scroll", scrolled, { passive: true });
     return () => {
       watcher.disconnect();
@@ -130,9 +131,10 @@ export function useFollow(scroller: RefObject<HTMLElement | null>, content: RefO
       box.removeEventListener("pointerdown", press);
       removeEventListener("pointerup", release);
       removeEventListener("keydown", typed);
+      box.removeEventListener("leafing-up", leave);
       box.removeEventListener("scroll", scrolled);
     };
-  }, [scroller, content, glide]);
+  }, [scroller, content, glide, leave]);
 
   return { away, toEnd, leave, following };
 }
