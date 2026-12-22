@@ -109,6 +109,17 @@ def as_written(text: str, words: list[str], most: int = 20) -> list[str]:
     return found
 
 
+def names_it(text: str, name: str) -> bool:
+    """Whether a text speaks of something by its name: "my tasks" and "a task" of "Tasks"."""
+
+    def bare(word: str) -> str:
+        return word[2:] if word.startswith("ال") and len(word) > 4 else word.removesuffix("s")
+
+    said = {bare(word) for word in re.findall(r"[^\W_]+", plain(text))}
+    words = re.findall(r"[^\W_]+", plain(name))
+    return any(bare(word) in said for word in words if len(word) > 3 or len(words) == 1)
+
+
 def is_hidden(letter: str) -> bool:
     """Letters that nobody sees: formats, controls, and those that only change the one before them."""
     return unicodedata.category(letter) in ("Cf", "Cc", "Co", "Cn", "Cs") or "\ufe00" <= letter <= "\ufe0f" or (

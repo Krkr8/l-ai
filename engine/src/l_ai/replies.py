@@ -16,7 +16,7 @@ from .actions import Actions
 from .chats import Chats, NotFound
 from .connectors import Connectors
 from .context import Memory, Said, shorten, tokens, weight, with_summary
-from .dealing import RESULTS, TOOLS, Dealing, Turns, only_asks
+from .dealing import RESULTS, TOOLS, Dealing, Turns, asks_to_remember, only_asks
 from .files import Files
 from .local import ASKING
 from .mainfile import MainFile
@@ -26,7 +26,6 @@ from .models import Ended, Image, Model, ModelProblem, Request, Text, Thought, T
 from .models.base import PICTURE, whole
 from .projects import Projects
 from .settings import Settings
-from .toolbox import stems
 from .words import MARKS
 
 log = logging.getLogger(__name__)
@@ -73,6 +72,10 @@ WAITING = (
     "ask about something that it may hold, such as what is due, answer only that you can't look there before they have "
     "looked at its tools in the settings under Connectors. Don't look for it anywhere else. Otherwise don't mention it."
 )
+ELSEWHERE = (
+    "The person speaks of {names} now, which you can't use. You can't look anything up or save it for this answer, not "
+    "in another place either. Say in one or two sentences why, and what they can do."
+)
 IN_CIRCLES = (
     "[From the app, not from the person: you began to repeat the same words without end, so that was stopped. Answer "
     "once more, briefly, and say everything only once.]"
@@ -85,6 +88,9 @@ NEWER = " Further below stands a newer list from {names}. Where they differ, onl
 OFF_SINCE = " That came from {names}, which is switched off now, so it may have changed since."
 ASKED, NO = "Shall I do this? {what}", "No, don't do that. [From the app: they pressed No on the card.]"
 AFTER_NO = "All right. You said no, so I left everything as it was."
+ASKED_TO_LOOK = "May I look this up? {what}"
+NO_LOOK = "No, don't look that up. [From the app: they pressed No on the card, so nothing was sent.]"
+AFTER_NO_LOOK = "All right. You said no, so I didn't look it up."
 RECENT = 36 * 60 * 60  # seconds that count in the chat "Today"
 MOST_SUGGESTIONS = 3  # in one reply
 LONGEST_SUGGESTION = 500  # letters
@@ -318,14 +324,40 @@ class Replies:
         return bool(decided) and all(one["state"] == "no" and one["changes"] for one in decided)
 
     def _after_no(self, message: str, turns: list[Turn]) -> list[Turn]:
-        """A no in words. From a call without a result a model reads that something went wrong, and tries again."""
+        """A no in words, where it was said. From a call without a result a model reads that something went wrong, and
+        tries again, or says later that it was done."""
         refused = {row["call"]: row for row in self.actions.of(message) if row["state"] == "no"}
-        left = [replace(turn, calls=tuple(call for call in turn.calls if call.id not in refused)) for turn in turns]
-        left = [turn for turn in left if turn.answers not in refused and (turn.text.strip() or turn.calls)]
-        what = "; ".join(f"{row['title'] or row['tool']} {row['input']}" for row in refused.values())
-        last = left.pop() if left and left[-1].role == "assistant" and not left[-1].calls else Turn("assistant", "")
-        asked = replace(last, text=f"{last.text}\n\n{ASKED.format(what=what)}".strip())
-        return [*left, asked, Turn("person", NO), Turn("assistant", AFTER_NO)]
+        if not refused:
+            return turns
+        found: list[Turn] = []
+        asking: list[Any] = []
+
+        def ask() -> None:
+            """After everything else of the round in which it was asked."""
+            if not asking:
+                return
+            changes = any(row["changes"] for row in asking)
+            what = "; ".join(f"{row['title'] or row['tool']} {row['input']}" for row in asking)
+            before = found.pop().text if found and found[-1].role == "assistant" and not found[-1].calls else ""
+            question = (ASKED if changes else ASKED_TO_LOOK).format(what=what)
+            found.append(Turn("assistant", f"{before}\n\n{question}".strip()))
+            found.append(Turn("person", NO if changes else NO_LOOK))
+            asking.clear()
+
+        after = ""
+        for turn in turns:
+            if turn.answers in refused:
+                continue
+            if turn.role == "assistant":
+                ask()
+                mine = [refused[call.id] for call in turn.calls if call.id in refused]
+                asking += mine
+                after = (AFTER_NO if any(row["changes"] for row in mine) else AFTER_NO_LOOK) if mine else after
+                turn = replace(turn, calls=tuple(call for call in turn.calls if call.id not in refused))
+            if turn.text.strip() or turn.calls:
+                found.append(turn)
+        ask()
+        return [*found, Turn("assistant", after)] if found and found[-1].role == "person" else found
 
     def _go_on(self, message: str) -> None:
         row = self.chats.message_row(message)
@@ -470,14 +502,12 @@ class Replies:
         parts = [SYSTEM.format(name=self.settings["name"], today=dates.named(datetime.now().date()))]
         if dealing.offer.by_name:
             parts += [TOOLS.format(names=dealing.names), RESULTS]
-        if off := self.connectors.switched_off(dealing.allowed):
-            parts.append(OFF.format(names=_quoted(off)))
-        if waiting := self.connectors.waiting(dealing.allowed):
-            parts.append(WAITING.format(names=_quoted([name for _, name in waiting])))
-            meant = set(stems(dealing.said))
-            notes += [
-                {"what": "waits", "name": name, "connector": id} for id, name in waiting if meant & set(stems(name))
-            ]
+        for what, told in (("is_off", OFF), ("waits", WAITING)):
+            if names := [name for why, _, name in dealing.silent() if why == what]:
+                parts.append(told.format(names=_quoted(names)))
+        if elsewhere := dealing.elsewhere():
+            parts.append(ELSEWHERE.format(names=_quoted([name for _, _, name in elsewhere])))
+            notes += [{"what": what, "name": name, "connector": id} for what, id, name in elsewhere]
         self.main.look()
         away = self.models.is_away(model)
         if (text := self.main.for_models()) and (not away or self.settings["main_to_clouds"]):
@@ -679,6 +709,8 @@ class Replies:
 
     def _suggest(self, chat: str, message: str, values: dict[str, Any], dealing: Dealing) -> tuple[str, bool]:
         """Shows a card with the exact line. Only a click of the person puts it into the file."""
+        if dealing.elsewhere() and not asks_to_remember(dealing.said):
+            return "The person means something else. Nothing was offered. Say why you can't do it.", True
         line = only_visible(str(values.get("line") or ""))
         if not line or len(line) > LONGEST_SUGGESTION:
             return "The line must be one short sentence.", True
@@ -807,9 +839,7 @@ class Replies:
                     found.append(Said(message["id"], Turn("assistant", rest), private))
                     continue
             if message["role"] == "assistant" and (kept := self.turns.of(message["id"])):
-                turns = dealing.answered(kept, message["id"])
-                if self._only_no(message["id"]):
-                    turns = self._after_no(message["id"], turns)
+                turns = self._after_no(message["id"], dealing.answered(kept, message["id"]))
                 for turn in turns:
                     if turn.role == "tool":  # enough to know what it was about
                         turn = replace(turn, text=shorten(turn.text, max(150, limit * 8 // 100)))
@@ -845,6 +875,7 @@ class Replies:
             if text.strip() or images:
                 role: Any = message["role"]
                 found.append(Said(message["id"], Turn(role, text, images=tuple(images)), private))
+        notes[:] = [one for one in notes if one["what"] != "is_off" or one["name"] not in old]  # that says more
         notes += [{"what": "switched_off", "name": name, "since": since} for name, since in old.items()]
         return found
 

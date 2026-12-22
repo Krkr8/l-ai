@@ -46,15 +46,21 @@ export function Trouble({ part }: { part: Part }) {
   ));
 }
 
-/** The way to what the person can do about it: look at the tools that wait, or sign in again. */
+/** The way to what the person can do about it: look at the tools that wait, sign in again, or switch it on. */
 export function WayOut({ id }: { id: string }) {
   const there = useKnown((known) => known.connectors.find((one) => one.id === id));
-  if (!there?.on || (there.state !== "unseen" && there.state !== "sign_in")) return null;
+  if (!there) return null;
+  const word: Word | false = !there.on
+    ? "connector.to_switch_on"
+    : there.state === "unseen"
+      ? "connector.look_at_tools"
+      : there.state === "sign_in" && "connector.sign_in";
+  if (!word) return null;
   return (
     <>
       {" "}
       <button type="button" className="link" onClick={() => go({ at: "connector", connector: id })}>
-        {t(there.state === "unseen" ? "connector.look_at_tools" : "connector.sign_in")}
+        {t(word)}
       </button>
     </>
   );

@@ -275,6 +275,18 @@ def filled(text: str, titles: list[str]) -> str:
     return MARK.sub(title, text)
 
 
+def called_late(text: str, material: Material) -> str:
+    """ "You also have [3] (overdue)": the app adds that itself where a model forgets it."""
+    if LATE.search(plain(text)):
+        return text
+    late = [group.what == "overdue" for group in material.groups for _ in group.entries]
+    word = "متأخر" if _is_arabic(text) else "überfällig" if GERMAN.search(plain(text)) else "overdue"
+    return MARK.sub(lambda match: f"{match[0]} ({word})" if late[int(match[1]) - 1] else match[0], text)
+
+
+GERMAN = re.compile(r"\b(?:und|der|die|das|heute|morgen|ist|du|dein|deine|guten|noch|zuerst|dann)\b")
+
+
 def check(text: str, material: Material) -> str:
     """What can't stay in this text, in words for the model. Nothing when everything in it is known."""
     today = material.now.date()
@@ -365,10 +377,21 @@ def _wrongly_shared_day(text: str, material: Material, today: date) -> str:
         said = {one.first.weekday() for one in found}
         named = [ordered[int(match[1]) - 1] for match in MARK.finditer(sentence)]
         past = found and LATE.search(plain(sentence))
+        apart = [  # "[2] today, and [1] overdue": the day isn't said of that one
+            ordered[int(match[1]) - 1]
+            for part in re.split(r"[,،;]|\b(?:and|und)\b|\sو(?=\[)", sentence)
+            if LATE.search(plain(part)) and not dates.find(MARK.sub(" ◆ ", part), today)
+            for match in MARK.finditer(part)
+        ]
         if len(said) == 1 and (past or found[0].first < today):
             (weekday,) = said
             if wrong := next(
-                (one for one in named if one.day and one.day < today and one.day.weekday() != weekday), None
+                (
+                    one
+                    for one in named
+                    if one.day and one.day < today and one.day.weekday() != weekday and one not in apart
+                ),
+                None,
             ):
                 return f'"{found[0].words}" isn\'t the day of [{ordered.index(wrong) + 1}], just say overdue'
             words = re.findall(r"\w+", plain(_without_times(MARK.sub(" ", sentence), material)))

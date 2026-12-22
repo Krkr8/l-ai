@@ -200,13 +200,27 @@ describe("attached files", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await give("drop", "image/png", "balcony.png", PNG);
     await page.locator(".chip img").waitFor();
     await give("paste", "text/plain", "pasted.txt", Buffer.from("Pasted words"));
+    // Copied in a file manager, but the system hands over only the places.
+    // WebKit names the kind and keeps even the places to itself. A copied link is only a text.
+    const copied = (places) =>
+      page.getByLabel("Message", { exact: true }).evaluate((box, text) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/uri-list", text);
+        const paste = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
+        box.dispatchEvent(paste);
+        return paste.defaultPrevented;
+      }, places);
+    assert.equal(await copied("https://example.org/roses"), false);
+    assert.equal(await copied(""), true);
+    assert.equal(await copied("file:///home/ada/list.txt\r\nfile:///home/ada/pot.png"), true);
+    await page.getByText("These files can't be pasted").waitFor();
     await page.getByText("pasted.txt").waitFor();
     await page.getByLabel("Message", { exact: true }).fill("What do you think?");
     await page.screenshot({ path: `${shots}/m4-chips.png` });
     await page.keyboard.press("Enter");
-    await page.getByText("One of the files can't be used").waitFor();
+    await page.getByText("Not every file can be used").waitFor();
     await page.getByRole("button", { name: "Remove broken.bin" }).click();
-    await page.getByText("One of the files can't be used").waitFor({ state: "detached" });
+    await page.getByText("Not every file can be used").waitFor({ state: "detached" });
     await page.keyboard.press("Enter");
     await page
       .getByRole("button", { name: "Send", exact: true })

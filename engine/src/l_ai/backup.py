@@ -46,7 +46,7 @@ SETTINGS = ("name", "language", "style", "mode", "notify", "rest_after", "weekly
 TYPES = {"image/png": "image", "image/jpeg": "image", "application/pdf": "pdf", "text/plain": "text"}
 STEPS = ("summing_up", "fetching_program", "starting_model")
 NOTES = ("main_in_part", "file_in_part", "cant_see", "no_tools", "nothing_changed", "left_out", "too_long_to_finish",
-         "switched_off", "out_of_reach", "from_before", "in_circles", "waits")  # fmt: skip
+         "switched_off", "out_of_reach", "from_before", "in_circles", "waits", "is_off")  # fmt: skip
 ENDED = ("done", "refused", "unsure", "not_sent", "no", "dropped", "stopped")
 GROUPS = ("overdue", "today", "next", "undated", "done")
 

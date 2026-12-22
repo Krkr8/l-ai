@@ -296,8 +296,11 @@ class Connectors:
 
     def switched_off(self, allowed: list[str] | None) -> list[str]:
         """The names of the connectors that the person has turned off for now."""
+        return [name for _, name in self.turned_off(allowed)]
+
+    def turned_off(self, allowed: list[str] | None) -> list[tuple[str, str]]:
         rows = self.store.all("SELECT id, name FROM connectors WHERE NOT enabled ORDER BY created_at")
-        return [row["name"] for row in rows if allowed is None or row["id"] in allowed]
+        return [(row["id"], row["name"]) for row in rows if allowed is None or row["id"] in allowed]
 
     def waiting(self, allowed: list[str] | None) -> list[tuple[str, str]]:
         """The ids and names of those that are on, but do nothing until the person has looked at their tools."""

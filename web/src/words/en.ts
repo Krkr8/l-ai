@@ -115,6 +115,7 @@ export const en = {
   "note.nothing_changed": "Nothing was changed in this reply, whatever it says.",
   "note.out_of_reach": "Nothing new came from “{name}”. What this chat knows from it is from {time}.",
   "note.from_before": "Tried again, but nothing came from “{name}”. This is still the message from {time}.",
+  "note.is_off": "“{name}” is switched off, so nothing is looked up or changed there.",
   "note.waits": "“{name}” waits until you have looked at its tools. Until then, nothing is looked up there.",
   "note.switched_off": "“{name}” is switched off. What this chat knows from it is from {time}.",
   "note.left_out": "Parts of this chat stay on this computer, so this model didn't get them.",
@@ -154,8 +155,9 @@ export const en = {
   "attach.pages": "{count} pages",
   "attach.remove": "Remove {name}",
   "attach.open": "Show {name}",
+  "attach.not_pasted": "These files can't be pasted. Drop them into the window, or use the paperclip.",
   "attach.most": "Up to {count} files go along with one message.",
-  "attach.broken": "One of the files can't be used. Remove it to send your message.",
+  "attach.broken": "Not every file can be used. Remove the marked ones to send your message.",
   "attach.blind": "{name} can't see pictures. Choose another model if it should look at them.",
   "attach.blind_scan": "{name} can't see pictures, and some pages of this file are only pictures.",
 
@@ -245,6 +247,7 @@ export const en = {
   "connector.why_broken": "{name} sent something that can't be read.",
   "connector.looks": "Looks things up",
   "connector.looks_why": "Used without asking. You always see what was sent.",
+  "connector.to_switch_on": "Switch it on again",
   "connector.looks_asked":
     "Used without asking only when you asked for a search. You always see what was sent.",
   "connector.changes": "Can change things",

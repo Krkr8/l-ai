@@ -21,7 +21,7 @@ from .models import Tool, ToolCall, Turn
 from .origins import Origins, asks_for_search, words_of
 from .store import Store
 from .toolbox import FIND, Usable, stems
-from .words import LATE, MARKS, NONE, plain
+from .words import LATE, MARKS, NONE, names_it, plain
 
 if TYPE_CHECKING:
     from .link import Outcome
@@ -109,12 +109,20 @@ NOT_LOOKED = (
     "[From the app, not from the person: that isn't true. You looked nothing up for this answer: {names} is off. What "
     "you know about it stands further above and may be out of date. Answer once more, and say only that.]"
 )
+NEVER_LOOKED = (
+    "[From the app, not from the person: that isn't true. Nothing was looked up in this chat, because the person said "
+    "no. Nothing was sent. Answer once more, and say that.]"
+)
 LOOKED = re.compile(
     r"\bi (?:(?:was|am|m|ve|have|just|now|still|could|can|did|also|already|been|successfully) )*(?:able to )?"
     r"(?:retrieved?|fetch(?:ed)?|look(?:ed)? (?:it |that |this |them )?up|access(?:ed)?|pull(?:ed)?|got the list|"
     r"check(?:ed)? (?:it|the list|your (?:list|tasks)))\b|"
     r"\b(?:habe|konnte)\b.{0,80}\b(?:abgerufen|abrufen|nachgesehen|nachgeschaut)\b|"
     r"\b(?:تمكنت من|استطعت|استرجعت|جلبت|بحثت في)"
+)
+SEARCHED = re.compile(
+    r"\bi (?:(?:ve|have|just|also|already|did|do) )*(?:did (?:\w+ )?(?:search|check|look)|searched|checked (?:the web|"
+    r"online|the internet))\b|\bhabe\b.{0,80}\b(?:gesucht|nachgesehen|nachgeschaut)\b|\b(?:بحثت|لقد بحثت)\b"
 )
 NEGATION = re.compile(r"\b(?:not|nothing|no|never|t|cannot|nicht|nichts|keine?n?|لم|لن|ليس|ما)\b")
 REMEMBER = re.compile(
@@ -188,6 +196,11 @@ def claims_it_wrote(text: str) -> bool:
 def claims_it_looked(text: str) -> bool:
     """Whether an answer says that something was looked up for it."""
     return any(LOOKED.search(one) and not NEGATION.search(one) for one in map(plain, re.split(r"[.!?:;,\n]+", text)))
+
+
+def claims_it_searched(text: str) -> bool:
+    """Whether an answer says that a search was made, now or before."""
+    return any(SEARCHED.search(one) and not NEGATION.search(one) for one in map(plain, re.split(r"[.!?:;,\n]+", text)))
 
 
 def says_none_is_late(text: str) -> bool:
@@ -283,10 +296,24 @@ class Dealing:
         if self.no_to_looking() and not asks_for_search(self.said):
             # Each of these would only lead to the same question again.
             usable = [one for one in usable if one.changes or not one.only_asked]
+        if self.elsewhere():
+            usable = []
         self.offer = toolbox.offer(usable, room, self.said, self.sticky)
 
     def tools(self) -> tuple[Tool, ...]:
         return self.offer.tools
+
+    def silent(self) -> list[tuple[str, str, str]]:
+        """The connectors that can't be used now, as (what is wrong, id, name)."""
+        off = [("is_off", *one) for one in self.connectors.turned_off(self.allowed)]
+        return off + [("waits", *one) for one in self.connectors.waiting(self.allowed)]
+
+    def elsewhere(self) -> list[tuple[str, str, str]]:
+        """Those of them that the person speaks of by name, and of none that works. Nothing is looked for or done in
+        another place then: a note for one app would end up as a task in the other, or in a search of the web."""
+        meant = [one for one in self.silent() if names_it(self.said, one[2])]
+        works = {one.connector_name for one in self.connectors.usable(self.allowed, self.away)} if meant else set()
+        return [] if any(names_it(self.said, name) for name in works) else meant
 
     def no_to_looking(self) -> bool:
         """Whether the person said no to a lookup in this reply. One no is enough."""
@@ -369,8 +396,9 @@ class Dealing:
             case "no" if not row["changes"]:
                 return (
                     "The person pressed No, so nothing was looked up. That was their decision and no error. Don't ask "
-                    "for it again. Answer with what you know yourself, and say in one sentence what you can't know "
-                    "without looking it up."
+                    "for it again. If the answer can change with time (who holds an office, prices, news, weather, "
+                    "opening times), write only one or two sentences: you didn't look it up, so you can't say. "
+                    "Give no name and no number then, not even an old one. Other questions you answer as always."
                 ), False
             case "no":
                 return (
@@ -521,6 +549,8 @@ class Dealing:
             return NOT_SAVED, "drop"
         if not self._suggested() and claims_it_wrote(text):
             return NOT_OFFERED, "note"
+        if (claims_it_looked(text) or claims_it_searched(text)) and self._never_looked():
+            return NEVER_LOOKED, ""
         off = self.connectors.switched_off(self.allowed)
         if off and claims_it_looked(text) and not self.actions.of(self.message):
             return NOT_LOOKED.format(names=", ".join(f'"{name}"' for name in off)), ""
@@ -529,6 +559,11 @@ class Dealing:
         if says_none_is_late(text) and self._only_ahead():
             return NOT_OVERDUE, ""
         return "", ""
+
+    def _never_looked(self) -> bool:
+        """Whether the person said no each time when something was to be looked up in this chat."""
+        looked = [row for one in self.chats.path(self.chat) for row in self.actions.of(one["id"]) if not row["changes"]]
+        return bool(looked) and all(row["state"] == "no" for row in looked)
 
     def _only_ahead(self) -> bool:
         """Whether everything that was looked up now begins today or later, so nothing overdue can be in it."""

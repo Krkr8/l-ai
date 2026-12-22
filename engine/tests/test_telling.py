@@ -135,16 +135,19 @@ def test_what_an_answer_may_leave_out() -> None:
 def test_a_plain_count_is_a_whole_answer() -> None:
     for wish in ("How many tasks do I still have to do this month?", "كم مهمة مفتوحة لدي في المجموع؟"):
         assert telling.is_answered(wish, NOW.date()), wish
-    for wish in ("How many important tasks do I have?", "How many tasks are open in total, and which are for today?",
+    assert telling.is_answered("How many tasks are open in total, and which are for today?", NOW.date())
+    for wish in ("Which of my tasks matters most this week?", "What should I begin with today?",
+                 "How many important tasks do I have?",
                  "How many tasks did I finish this month?"):  # fmt: skip
         assert not telling.is_answered(wish, NOW.date()), wish
 
 
 def test_all_that_was_asked_for_needs_no_grey_line() -> None:
     for wish in ("Is tomorrow quiet?", "What must be done by January 5?", "What is on this week, and how many?",
-                 "How many tasks are due by Friday?", "What comes this month?"):  # fmt: skip
+                 "How many tasks are due by Friday?", "What comes this month?",
+                 "Is Friday free?", "What is on Friday, and what on Monday?", "ما المهام يوم 25؟"):  # fmt: skip
         assert telling.is_answered(wish, NOW.date()), wish
-    for wish in ("Am I free tomorrow?", "Which day is quiet?", "What is done by Friday, and what is important?"):
+    for wish in ("When am I free tomorrow?", "Which day is quiet?", "What is done by Friday, and what is important?"):
         assert not telling.is_answered(wish, NOW.date()), wish
 
 
@@ -156,6 +159,20 @@ def test_how_many_are_done_isnt_answered_with_how_many_are_left() -> None:
 def test_an_empty_day_was_not_emptied_by_anybody() -> None:
     empty = wording.Material("What is due tomorrow?", NOW, [], [], True, 1)
     assert ready.plainly(empty) == "Nothing is due today. Nothing comes tomorrow."
+
+
+def test_next_month_is_neither_today_nor_tomorrow() -> None:
+    assert ready.plainly(mixed("What do I have next month?", 40)) == (
+        "Nothing is due from January 1 to January 31. Overdue: **Pay the bill**."
+    )
+    entries = [facts.Entry(name, "x", date(2027, 1, day)) for name, day in (("A", 4), ("B", 9))]
+    about = wording.Material("How many next month?", NOW, facts.groups(entries, NOW.date(), 40), [], True, 40)
+    assert ready.plainly(about) == "2 from January 1 to January 31: **A** and **B**."
+
+
+def test_a_day_beside_a_count_is_told_too() -> None:
+    said = ready.plainly(mixed("What is on Thursday, and how many tasks do I have this month?", 9))
+    assert said.startswith("In all up to December 31: ") and "On Thursday, December 24: **Call the plumber**." in said
 
 
 def test_a_weekend_is_two_days_with_names() -> None:
@@ -325,7 +342,9 @@ def test_days_that_a_wish_names() -> None:
         "What is due between Monday and Friday?": [], "What comes in two weeks?": [], "What is on tomorrow?": [],
         "What comes this week?": [], "ماذا لدي حتى يوم الجمعة؟": [],
     }.items():  # fmt: skip
-        assert ready.asked_days(wish, NOW.date()) == days, wish
+        assert ready.asked_days(wish, NOW.date()) == [(day, day) for day in days], wish
+    january = (date(2027, 1, 1), date(2027, 1, 31))
+    assert ready.asked_days("What do I have next month?", NOW.date()) == [january]
     assert ready.days_for("Tell me what is due on January 12.", 0, NOW.date()) == 21
     assert ready.days_for("What is due on 1 December 2030?", 0, NOW.date()) == ready.MOST_DAYS
     for wish, ahead in {"How many are due by January 12?": 21, "What is left before New Year's Eve?": 9,
@@ -339,6 +358,7 @@ def test_what_a_model_makes_up_isnt_asked_about_the_list() -> None:
         "Tell me what is due today and cheer me up.": "cheer me up.", "نكتة قصيرة، وماذا لدي يوم السبت؟": "نكتة قصيرة",
         "احك لي نكتة وما الذي تأخر؟": "احك لي نكتة",
         "Say hello. Tell me a joke. What is overdue?": "Say hello. Tell me a joke",
+        "Tell me what is on today and wish me luck": "wish me luck",
     }.items():  # fmt: skip
         assert telling.alone(mixed(wish)).wish == (alone or wish), wish
 
@@ -383,7 +403,7 @@ def test_whether_the_named_days_are_all_that_was_asked_for() -> None:
         "ماذا لدي يوم الجمعة؟",
     ):
         assert telling.is_told(wish, NOW.date()), wish
-    for wish in ("What is due on Friday, and which is important?", "Am I free on Friday?",
+    for wish in ("What is due on Friday, and which is important?", "When am I free on Friday?",
                  "Is anything due on Friday or at Easter?"):  # fmt: skip
         assert not telling.is_told(wish, NOW.date()), wish
     assert telling.may_miss("What is left before Easter?", "**Dentist**", NOW.date())

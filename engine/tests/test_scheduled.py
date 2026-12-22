@@ -530,6 +530,20 @@ def test_what_is_due_today_is_not_overdue() -> None:
     assert "more than once" in wording.check("First [2]. Then [1] and [2].", material())
 
 
+def test_what_is_overdue_is_called_so() -> None:
+    for text, better in (
+        ("You also have [1].", "You also have [1] (overdue)."),
+        ("[1] is waiting from Sunday, then [2].", "[1] (overdue) is waiting from Sunday, then [2]."),
+        ("لديك أيضًا [1] و[2].", "لديك أيضًا [1] (متأخر) و[2]."),
+        ("Du hast heute [2] und noch [1].", "Du hast heute [2] und noch [1] (überfällig)."),
+        ("[1] is overdue. Then [2].", "[1] is overdue. Then [2]."),
+        ("Begin with [2].", "Begin with [2]."),
+    ):
+        assert wording.called_late(text, material()) == better
+    assert wording.check("You have [2] today, and [1] overdue.", material()) == ""
+    assert "just say overdue" in wording.check("You have [2] and the overdue [1] today.", material())
+
+
 def test_how_many_are_overdue() -> None:
     entries = [facts.Entry(name, "x", date(2026, 3, day), owed=True) for name, day in
                (("Apples", 4), ("Roses", 13), ("Hedge", 16), ("Milk", 18), ("Soil", 18))]  # fmt: skip
@@ -680,7 +694,20 @@ def test_made_up_words_never_arrive(live: Live) -> None:
         assert len(page.messages) == 3
         # Nothing of that can stay, so the app says it itself.
         assert part(page, "text")["text"] == "Today: **Water the tomatoes**. Nothing is overdue."
-        assert part(page, "facts")["data"]["why"] == "partly" and part(page, "facts")["data"]["groups"]
+        assert part(page, "facts")["data"]["why"] == "" and part(page, "facts")["data"]["groups"]
+
+    live(check)
+
+
+def test_nobody_waits_for_words_without_an_end(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        here.models.orders = "Start with [1]. " + "And then have a wonderful time with everything you do. " * 60
+        await add(here, morning(found, wish="What should I begin with, and why?"))
+        page = await today(here)
+        assert part(page, "text")["text"] == "Today: **Water the tomatoes**. Nothing is overdue."
+        assert len(here.models.log) == 1, "it would do that again"
 
     live(check)
 

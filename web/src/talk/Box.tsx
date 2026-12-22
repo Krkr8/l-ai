@@ -143,6 +143,15 @@ export function Box({
       data-dropping={dropping || undefined}
       onPaste={(event) => {
         const { files, types } = event.clipboardData;
+        const places = event.clipboardData.getData("text/uri-list");
+        // WebKit names that kind of text for copied files, but keeps their places to itself.
+        const hidden = types.includes("text/uri-list") && !places;
+        if (hidden || areFiles(event.clipboardData.getData("text/plain") || places, files.length)) {
+          event.preventDefault();
+          if (files.length) add([...files]);
+          else say(t("attach.not_pasted"));
+          return;
+        }
         // An older WebKit on Linux says nothing about pictures here, but hands them over when asked.
         if (!types.length) return void copiedPictures().then((found) => found.length && add(found));
         if (!files.length || types.includes("text/plain")) return; // a copied table comes as a picture too
@@ -234,6 +243,14 @@ function goOn(area: HTMLTextAreaElement | null) {
   if (!area) return;
   area.focus({ preventScroll: true });
   if (!area.selectionEnd) area.setSelectionRange(area.value.length, area.value.length);
+}
+
+/** Files that were copied in a file manager also come as a text with their places, which nobody wants to paste. */
+function areFiles(text: string, count: number): boolean {
+  const lines = text.split(/\r?\n/).filter((line) => line.trim() && !line.startsWith("#"));
+  if (!lines.length) return false;
+  if (lines.every((line) => /^file:\/\/\S+$/.test(line))) return true;
+  return lines.length === count && lines.every((line) => /^(?:\/|[A-Z]:\\)/.test(line));
 }
 
 /** Files can be dropped anywhere in the window while there is a message box. Says whether some are held over it. */

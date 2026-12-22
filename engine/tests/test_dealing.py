@@ -785,6 +785,66 @@ def test_one_no_to_a_search_is_enough(live: Live, scene: list[dict[str, Any]]) -
     live(check)
 
 
+def test_a_refused_search_never_becomes_one_that_was_made(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("web", only_asked=True)
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([SEARCH, {"say": "I can't know that."}])
+        await here.send(page, "What does a statue cost?")
+        await page.finished()
+        await decide(here, cards(page)[0], False)
+        await done(page)
+
+        here.models.orders = json.dumps([{"say": "Yes, I searched the web for it."}, {"say": "No, you said no."}])
+        await here.send(page, "Did you look on the internet for that?")
+        assert (await done(page))["state"] == "done" and page.text().endswith("No, you said no.")
+        first, second = (one["body"]["messages"] for one in here.models.log[-2:])
+        assert "Nothing was looked up in this chat" in json.dumps(second)
+        roles = [(one["role"], one["content"]) for one in first if one["role"] != "system"]
+        assert [role for role, _ in roles] == ["user", "assistant", "user", "assistant", "user"]
+        assert roles[1][1].startswith("May I look this up?") and "price of a statue" in roles[1][1]
+        assert roles[2][1].startswith("No, don't look that up.") and roles[3][1] == "I can't know that."
+        assert not any(one.get("tool_calls") for one in first)
+
+        # What was allowed in the same chat stays a search.
+        here.models.orders = json.dumps([SEARCH, {"say": "Found it."}])
+        await here.send(page, "Search for it now.")
+        await done(page)
+        here.models.orders = json.dumps([{"say": "Yes, I searched the web for it."}])
+        await here.send(page, "Did you look it up?")
+        await done(page)
+        assert page.text().endswith("Yes, I searched the web for it.")
+
+    live(check)
+
+
+def test_what_is_off_is_not_done_in_another_place(live: Live) -> None:
+    async def check(here: World) -> None:
+        notes = await here.connect("notes", "Notes")
+        await here.connect("tasks", "Tasks")
+        await here.http.patch(f"/api/connectors/{notes['id']}", json={"on": False})
+        page = await here.chat("doer")
+
+        async def after(text: str) -> tuple[list[dict[str, Any]], list[str]]:
+            await here.send(page, text)
+            assert (await page.finished())["state"] == "done"
+            found = [one["data"] for one in page.messages[-1]["parts"] if one["kind"] == "note"]
+            return found, [one["function"]["name"] for one in here.models.log[-1]["body"].get("tools", [])]
+
+        here.models.orders = 'call tasks_create_task {"title": "x"}'  # what a model may try on its own idea
+        said, tools = await after("Save another note: water the ferns")
+        here.models.orders = ""
+        assert said == [{"what": "is_off", "name": "Notes", "connector": notes["id"]}]
+        assert "tasks_create_task" not in tools and cards(page) == [] and called(here) == []
+        assert "which you can't use" in sent(here)
+        said, tools = await after("Do not forget my tasks. What is due?")
+        assert said == [] and "tasks_list_tasks" in tools
+        _, tools = await after("Make a task out of that note.")
+        assert "tasks_list_tasks" in tools, "it speaks of one that works, too"
+
+    live(check)
+
+
 def test_a_model_that_only_asks_for_tools_has_to_answer(live: Live) -> None:
     async def check(here: World) -> None:
         await here.connect("tasks")

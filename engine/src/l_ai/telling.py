@@ -5,6 +5,7 @@ one. So it isn't the wrong sentences that go. Only those stay that name an entry
 counted, or greet. What is left out, the app says itself (see ready.py).
 """
 
+import contextlib
 import re
 from collections.abc import Iterator
 from dataclasses import replace
@@ -22,6 +23,7 @@ from .wording import (
     IN_ALL,
     JUST_ONE,
     MARK,
+    MOST,
     NO_DATE,
     NOTHING_AT_ALL,
     SOME,
@@ -29,6 +31,7 @@ from .wording import (
     THINGS,
     Material,
     ask,
+    called_late,
     check,
     filled,
     is_about_their_day,
@@ -52,15 +55,21 @@ ASKS_LIVE = re.compile(
 )
 CREATIVE = re.compile(
     r"\b(?:poems?|rhymes?|haikus?|limericks?|jokes?|stor(?:y|ies)|quotes?|quotations?|proverbs?|sayings?|riddles?|"
-    r"fun facts?|word of the day|motivat\w*|encourag\w*|inspir\w*|cheer me|compliments?|affirmations?|gedichte?|"
-    r"witze?|spruche?|zitate?|geschichten?|ratsel|motivier\w*|aufmunter\w*)\b|قصيده|شعر|نكته|قصه|حكمه|اقتباس|لغز|تحفيز|شجعني|حفزني"
+    r"fun facts?|word of the day|motivat\w*|encourag\w*|inspir\w*|cheer me|compliments?|luck|kind words?|"
+    r"something (?:nice|kind|funny|cheerful)|affirmations?|gedichte?|"
+    r"gluck|etwas (?:nettes|lustiges)|witze?|spruche?|zitate?|geschichten?|ratsel|motivier\w*|aufmunter\w*)\b|"
+    r"قصيده|شعر|نكته|قصه|حكمه|اقتباس|لغز|تحفيز|شجعني|حفزني|\bحظا?\b"
 )
 QUIET = re.compile(
     r"\b(?:free|quiet|calm|empty|clear|relax\w*|easy|light|lighter|nothing else|nothing more|all set|"
     r"(?:that is|that's|that’s) (?:all|it)|frei|ruhig|leer|entspann\w*|sonst nichts)\b|"
     r"هادي|هاديه|فارغ|خفيف|\bحر\b|\bحره\b|استرخ"
 )
-FREE = re.compile(r"\b(?:free|frei)\b|\bحره?\b")  # more than nothing being due
+FILLER = re.compile(  # what is left of "What is on Friday, and what on Monday?" without the days
+    rf"(?:{THINGS}|what|which|is|are|on|due|do|does|i|have|got|there|the|for|me|tell|show|my|any|anything|something|at|in|"
+    r"of|with|until|by|comes?|please|was|ist|habe|ich|am|an|steht|kommt|ما|ماذا|هو|هي|لدي|عندي|علي|المهام|مهام|مهامي|"
+    r"في|مع|الذي|يوم|ياتي)"
+)
 BEYOND = re.compile(
     r"\b(?:months?|years?|ever|everything|all (?:of )?(?:your|the|my) \w+|left to do|monat\w*|jahr\w*)\b|"
     r"شهر|سنه|عام\b|المتبقيه"
@@ -73,8 +82,9 @@ OF_A_KIND = re.compile(  # "two high-priority tasks", "two tasks with high prior
 )
 DID = re.compile(r"\b(?:did i|finish|complete|got done|geschafft)\b|انجزت|انهيت|اكملت")
 SPECIAL = re.compile(  # only some of the tasks
-    r"\b(?:only|just|priority|priorities|important|urgent|high|low|big|small|about|with|called|for \w+|nur|wichtig\w*|"
-    r"dringend\w*|mit|uber)\b|فقط|مهمه جدا|اولويه|عاجل|هام|عن\b"
+    r"\b(?:only|just|priority|priorities|important|urgent|high|low|big|small|about|with|called|matters?|most|least|begin|start|focus|"
+    r"for \w+|nur|wichtig\w*|"
+    r"dringend\w*|mit|uber)\b|فقط|مهمه جدا|اولويه|عاجل|\bهام|\bعن\b"
 )
 ASKS_FACT = re.compile(  # "when does the library close": a list of what is due doesn't tell that
     r"\b(?:when|what time|where|why|who|whose|how long|how much|wann|wo|warum|wer|wie lange)\b|"
@@ -104,12 +114,17 @@ GREETS = re.compile(rf"^\s*{HELLO}(?:(?i:\s+there)|(?:\s*[,،]?\s+{NAME}))?\s*[,
 SENTENCE = re.compile(r"[^.!?؟\n]*(?:[.!?؟]+(?=\s|$)|\n+|$|[.!?؟]+)")
 
 
+LONGEST = 600  # letters about a list. A good answer has less than half of that
+
+
 async def write(model: Model, material: Material, name: str) -> str:
     """The words, or nothing when the model can't do it without making something up."""
     request = ask(material, name, model.limit)
     text = unnamed = ""
     for _ in range(2):
-        answer = await _answer(model, request)
+        answer = await _answer(model, request, LONGEST if material.groups else MOST * 2)
+        if answer is None:
+            break  # it goes on and on, and would do that again
         text, lost = known(tidy(answer, material.numbered), material)
         wrong = "it says what nobody looked up, or doesn't name what is on the list as [1]" if lost else ""
         wrong = wrong or check(text, material)
@@ -118,13 +133,15 @@ async def write(model: Model, material: Material, name: str) -> str:
         if not wrong and not unnamed and _names_nothing(text, material):
             unnamed, wrong = text, "it doesn't say which things. Name those that answer the person, as [1]"
         if not wrong:
-            return filled(text, material.numbered)
+            return filled(called_late(text, material), material.numbered)
         request = Request(
             request.system, (*request.turns, Turn("assistant", answer or "…"), Turn("person", AGAIN.format(why=wrong))),
             (), request.most, False, careful=True,
         )  # fmt: skip
     if material.groups:
-        return filled(unnamed, material.numbered)  # rather nothing than a part of it: the app can say all of it
+        return filled(
+            called_late(unnamed, material), material.numbered
+        )  # rather nothing than a part of it: the app can say all of it
     return filled(_good_start(text, material), material.numbered)
 
 
@@ -144,7 +161,7 @@ def may_miss(wish: str, said: str, today: date) -> bool:
     Or for several things, and all that was [said] is how many there are."""
     asks = plain(wish)
     named = dates.find(wish, today)
-    if QUIET.search(asks) and (FREE.search(asks) or not (named and all(one.exact for one in named))):
+    if QUIET.search(asks) and not (named and all(one.exact for one in named)):
         return True  # "is tomorrow quiet?" is told with what comes tomorrow
     return (_several(asks) and "**" not in said) or any(
         one.search(asks) for one in (DONE, DID, NO_DATE, ASKS_FACT, OCCASION)
@@ -166,8 +183,9 @@ def is_told(wish: str, today: date) -> bool:
     named = dates.find(wish, today)
     asks = HOW_MANY.sub(" ", plain(dates.without(wish, today)))
     if all(one.exact for one in named):
-        asks = QUIET.sub(lambda found: found[0] if FREE.search(found[0]) else " ", asks)
-    asks = re.sub(r"(?:(?:\b(?:and|und|or|oder)\b|[,،و])\s*)+(?=[?؟.!]|$)", " ", asks)
+        asks = QUIET.sub(" ", asks)
+    clauses = re.split(r"\b(?:and|und|or|oder)\b|[,،;?؟.!]|(?<=\s)و(?=\w|\s)", asks)
+    asks = " , ".join(one for one in clauses if any(not FILLER.fullmatch(word) for word in one.split()))
     return not (SPECIAL.search(asks) or may_miss(asks, "**", today) or (_several(asks) and not LATE.search(asks)))
 
 
@@ -337,13 +355,15 @@ def _good_start(text: str, material: Material) -> str:
     return good
 
 
-async def _answer(model: Model, request: Request) -> str:
+async def _answer(model: Model, request: Request, most: int) -> str | None:
+    """None when it gets so long that nobody will read it. Nobody should have to wait for its end either."""
     text = ""
-    async for piece in model.answer(request):
-        if isinstance(piece, Text):
-            text += piece.text
-        elif isinstance(piece, Ended) and piece.why == "length":
-            return ""
+    async with contextlib.aclosing(model.answer(request)) as pieces:
+        async for piece in pieces:
+            if isinstance(piece, Text):
+                text += piece.text
+            if len(text) > most or (isinstance(piece, Ended) and piece.why == "length"):
+                return None
     if not text.strip():
         raise ModelProblem("broken", "The answer was empty.")
     return re.sub(r"\((\d{1,2})\)", r"[\1]", text.strip())
