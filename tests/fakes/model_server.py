@@ -203,6 +203,12 @@ def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
         case "speaks":  # says what it was given to say, one piece for each time it is asked again
             pieces = orders.split("\n---\n")
             return Script(pieces[min(sum(one["role"] == "assistant" for one in messages), len(pieces) - 1)])
+        case "plays":  # a whole scene for the screenshots: [{"say": text, "call": [name, values]}, ...]
+            scene = json.loads(orders or "[]")
+            step = sum(one["role"] == "assistant" for one in since_last_words(messages))
+            now = scene[min(step, len(scene) - 1)] if scene else {}
+            calls = [(now["call"][0], json.dumps(now["call"][1], ensure_ascii=False))] if now.get("call") else []
+            return Script(now.get("say", ""), calls=calls)
         case "suggests":  # whatever it reads, it wants to put into the main file
             if answered:
                 return Script("Shall I keep that?")

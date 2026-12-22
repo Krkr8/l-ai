@@ -1,0 +1,46 @@
+# Scheduled messages
+
+L-Ai can write to you by itself at a time you choose, for example every morning with what is due today. Such messages look things up; they never change anything.
+
+They are collected in the chat **Today**, at the top of the sidebar. You can ask about them there like in any other chat.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/today-dark.png">
+  <img alt="The chat Today with a morning message: two sentences, and below them a list of what is overdue and what is due today" src="images/today-light.png">
+</picture>
+
+## Switch one on
+
+1. [Add a connector](connectors.md) that knows what is due, such as a task list or a calendar.
+2. Open **Settings** and go to **Scheduled messages**.
+3. Switch on **Morning**, **Evening** or **The week ahead**. They are off at first.
+
+To change one, click it. For one of your own, click **New scheduled message**. You choose:
+
+- **What should it tell you?** In your own words, such as "What is on today, and what is overdue".
+- **Days** and **time**.
+- **Where it looks**: the connectors. L-Ai picks the tool that shows what is due. You can choose another one and the values it gets.
+- **Days it should cover**: only that day, the day after too, or the next seven days.
+- **If the computer was off**: how late the message may still arrive.
+
+**Save and send one now** shows at once what it will look like.
+
+## L-Ai has to be running
+
+At the chosen time, L-Ai has to be running and the computer has to be awake. The window can be closed, if **Keep running when the window is closed** is on. It is also handy to switch on **Start with the computer**. Both are under **On this desktop**.
+
+If the computer was off or asleep, the message comes later, and says so. If too much time has passed, it is skipped.
+
+## Why you can trust the list
+
+The model only writes the sentences above the list. Code does the rest: it looks things up, counts them, sorts them by day and writes the list. The model's sentences are checked too. When a day, a time or a number in them didn't come from the lookup, you get the list alone. The same happens when no model is there or AI is paused.
+
+If a connector can't be reached, L-Ai tries again a few times. Then the message says what is missing.
+
+## Notifications
+
+With **Tell me on the desktop**, a quiet notification appears when a message has arrived and L-Ai isn't in front.
+
+## With a cloud model
+
+If a connector is set to **Only with local models** and the chosen model runs in a cloud, the model gets nothing from that connector. You get the plain list instead.

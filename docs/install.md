@@ -1,0 +1,86 @@
+# Install
+
+You need a 64-bit PC (x64) with one of these:
+
+- Windows 11. Windows 10 should work too, but nobody has tried it yet.
+- a Linux system with glibc 2.35 or newer, which means about 2022 or later: Ubuntu 22.04, Debian 12, Fedora 36, and newer ones
+
+All files are on the page of the [newest release](https://github.com/Krkr8/l-ai/releases/latest).
+
+## Windows
+
+1. Download the file that ends in `x64-setup.exe` and open it.
+2. Windows shows "Windows protected your PC". Click **More info**, then **Run anyway**. Your browser may also say that the file isn't often downloaded; choose to keep it.
+3. Follow the installer. It installs for your account only and doesn't need an administrator.
+
+The warning appears because the installer isn't signed with a certificate that Windows knows. It says that Windows doesn't know who made the file, not that something is wrong with it. You can [check the download](#check-the-download) before you open it.
+
+L-Ai shows its window with Microsoft Edge WebView2, which is part of Windows 11 and of current Windows 10. If it is missing, the installer fetches it from Microsoft.
+
+## Linux, AppImage
+
+The AppImage is one file that runs on any system named above.
+
+```sh
+chmod +x L-Ai_*.AppImage
+./L-Ai_*.AppImage
+```
+
+If it says that FUSE is missing, start it like this:
+
+```sh
+APPIMAGE_EXTRACT_AND_RUN=1 ./L-Ai_*.AppImage
+```
+
+Keep the file in a folder where it can stay, such as `~/Applications`. If you move it later, switch **Start with the computer** off and on again.
+
+## Linux, .deb
+
+For Ubuntu 22.04, Debian 12 and newer ones:
+
+```sh
+sudo apt install ./L-Ai_*.deb
+```
+
+Then open L-Ai from your list of apps, or run `l-ai`.
+
+## Check the download
+
+Every release has a file called `SHA256SUMS`. Put it in the same folder as your download.
+
+On Linux:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+On Windows, open PowerShell in that folder and compare the line it prints with the one in `SHA256SUMS`:
+
+```powershell
+Get-FileHash .\L-Ai_*_x64-setup.exe
+```
+
+## Updates
+
+L-Ai asks GitHub once a day whether there is a newer version. You see what is new under **Settings**, then **About**. Nothing is downloaded before you click **Install and restart**. L-Ai only installs what is signed with its own key, whatever the download place sends.
+
+The `.deb` can't replace itself. There, the button leads to the download, and you install the new file like the first one.
+
+To stop the daily question, switch off **Look for new versions**.
+
+## Where your things are
+
+| System  | Folder                     |
+| ------- | -------------------------- |
+| Windows | `%LOCALAPPDATA%\L-Ai Data` |
+| Linux   | `~/.local/share/l-ai`      |
+
+Everything is in there: chats, main file, settings, attached files and downloaded models. Model files you added from elsewhere stay where they are. Backups go to `L-Ai backups` in your documents.
+
+## Remove L-Ai
+
+- Windows: **Settings** of Windows, then **Apps**, then **L-Ai**, then **Uninstall**.
+- `.deb`: `sudo apt remove l-ai`
+- AppImage: switch off **Start with the computer**, quit L-Ai, and delete the file.
+
+Your chats stay on the computer. To delete them too, delete the folder from the table above.

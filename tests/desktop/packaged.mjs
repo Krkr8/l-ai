@@ -546,7 +546,7 @@ const checks = {
     const name = windows ? "windows-x86_64" : "linux-x86_64";
     const broken = Buffer.from(newer);
     broken[broken.length >> 1] ^= 1;
-    const offer = { version: "0.99.0", signature, content: newer };
+    const offer = { version: "99.0.0", signature, content: newer };
     const server = createServer((request, answer) => {
       if (request.url !== "/latest.json") return answer.end(offer.content);
       const url = `http://127.0.0.1:${server.address().port}/file`;
@@ -588,14 +588,14 @@ const checks = {
     await app.ended;
     await until("the newer engine", () => engines().length === 1 && engines()[0] !== old, 60);
     await until("its window", () => system.hasWindow(), 30);
-    assert.equal(await until("its version", version), "0.99.0");
-    assert.notEqual(before, "0.99.0");
+    assert.equal(await until("its version", version), "99.0.0");
+    assert.notEqual(before, "99.0.0");
     const { chats } = await api("/state");
     assert.ok(
       chats.some((one) => one.title === "Kept"),
       "a chat is gone",
     );
-    console.log(`     ${before} became 0.99.0 by itself`);
+    console.log(`     ${before} became 99.0.0 by itself`);
     server.close();
     app = undefined;
     await quit();

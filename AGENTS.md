@@ -9,6 +9,7 @@ L-Ai is a local app: a Python engine serves a React page on `127.0.0.1`, and a s
 - `npm run check [repo|web|engine|desktop]`: every fast check, side by side. Run it before a commit.
 - `npm run format`: fix formatting.
 - `node scripts/version.mjs 1.2.3`: set the version everywhere.
+- `npm run screenshots`: take the pictures of the README and the docs again.
 - `npm run test:packaged -- <installer> [newer installer]`: try a built package.
 
 ## Conventions

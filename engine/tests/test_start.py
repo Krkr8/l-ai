@@ -142,6 +142,9 @@ def test_a_crash_in_the_middle_of_a_reply_loses_nothing(start: Start, tmp_path: 
             assert shown in reply["parts"][0]["text"]
             assert not page.get("/api/state").json()["chats"][0]["writing"]
             page.post(f"/api/messages/{reply['id']}/retry").raise_for_status()
+        log = (data / "logs" / "engine.log").read_text("utf-8")
+        assert "listens on port" in log
+        assert str(fake_port) not in log, "the log names addresses, and people share it"
     finally:
         fake.kill()
         fake.wait()

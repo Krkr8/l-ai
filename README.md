@@ -2,6 +2,127 @@
 
 A calm home for your AI chats, on your own computer. You bring the model and the tools; L-Ai keeps everything on your machine.
 
-L-Ai is being built and isn't ready to use yet. To run what is there, see [CONTRIBUTING.md](CONTRIBUTING.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.png">
+  <img alt="A chat in L-Ai. The assistant looked in a task list, listed what is due before the weekend, and asks before it adds a new task." src="docs/images/chat-light.png">
+</picture>
 
-Licence: [MIT](LICENSE)
+L-Ai is a desktop app for Windows and Linux. It is for people who want one quiet place for their AI chats and who want to know where their words go. There are no accounts, and there is no server of ours.
+
+- **Your model.** Use a model file, [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), or a key for OpenAI, Anthropic, Google, DeepSeek or OpenRouter. If you have none, L-Ai suggests a free one that fits your computer. Models that run elsewhere are always marked.
+- **Your tools.** Paste the address of any app that speaks [MCP](https://modelcontextprotocol.io), such as a task list, and your assistant can look things up there. It asks before every change and shows the exact values.
+- **One main file.** Write down what every chat should know. It is a plain Markdown file.
+- **The rest of it.** Projects, search in all chats, attached files, messages that come by themselves at a time you choose, a quick box over any window, backups, and an interface in English and Arabic.
+
+![The six styles: Graphite, Onyx, Emerald, Burgundy, Petrol and Cognac](docs/images/styles.png)
+
+## Install
+
+You need a 64-bit PC (x64) with Windows 11, or a Linux system from 2022 or later, such as Ubuntu 22.04 or Fedora 36. Windows 10 should work too, but nobody has tried it yet. To run a model on the computer itself, have at least 8 GB of memory.
+
+Get the file for your system from the [newest release](https://github.com/Krkr8/l-ai/releases/latest).
+
+### Windows
+
+1. Download the file that ends in `x64-setup.exe` and open it.
+2. Windows shows "Windows protected your PC". Click **More info**, then **Run anyway**.
+3. Follow the installer. It doesn't need an administrator.
+
+The warning appears because L-Ai isn't signed with a certificate that Windows knows. Such certificates cost money every year, and this is a free project. To be sure that you have the real file, [compare its checksum](docs/install.md#check-the-download).
+
+### Linux
+
+On any system, use the file that ends in `.AppImage`:
+
+```sh
+chmod +x L-Ai_*.AppImage
+./L-Ai_*.AppImage
+```
+
+On Ubuntu 22.04, Debian 12 and newer ones, you can install the `.deb` instead:
+
+```sh
+sudo apt install ./L-Ai_*.deb
+```
+
+More about both, about updates and about removing L-Ai: [Install](docs/install.md).
+
+## First steps
+
+1. Give your assistant a name and choose a look.
+2. Choose a model. **Download** gets the suggested one, which runs on your computer and costs nothing. It is 2 to 7 GB. Under **Other ways** you can use a model you already have, or a cloud.
+3. Write something. The first answer takes a little longer, because L-Ai fetches the program that runs models once.
+
+Then have a look at the **Main file** in the sidebar, and write a few lines about yourself.
+
+## Bring your own model
+
+Open **Settings**, then **Models**, then **Add a model**.
+
+| You have                                       | Choose                                                     |
+| ---------------------------------------------- | ---------------------------------------------------------- |
+| A GGUF file                                    | **A model file**. It stays where it is; nothing is copied  |
+| Ollama or LM Studio                            | Its name. The program has to be running                    |
+| Another server that speaks like OpenAI's       | **Another address**                                        |
+| A key for OpenAI, Anthropic, Google and others | Its name under **In a cloud**. The provider may charge you |
+
+Details, and which models suit which computer: [Models](docs/models.md).
+
+## Add a connector
+
+1. Open **Settings**, then **Connectors**, then **Add a connector**.
+2. Paste the MCP address of the app and give it a name. For web search, click **Web search with Exa**: it is free and needs no account.
+3. Sign in on the app's own page if it asks.
+4. Look at what it can do. Everything under **Looks things up** is used without asking. Everything under **Can change things** asks you every time. Click **Use it like this**.
+
+Now ask for something, such as "What is due tomorrow?". Details and an example: [Connectors](docs/connectors.md).
+
+## On your phone and laptop
+
+L-Ai can open the same chats on your iPhone and on another computer, through your own [Tailscale](https://tailscale.com) network. Only devices signed in to your Tailscale account get in, and nothing is open to the internet. Your computer has to be on. Open **Settings**, then **Other devices**, and follow the steps there: [Other devices](docs/other-devices.md).
+
+## What leaves your computer
+
+With a model on your computer and no connectors, your chats don't leave it. This is the whole list of what can:
+
+| What                                                                                                             | Where to                            | When                                               |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------- |
+| Your chat with its files, project instructions and what connectors answered in it, for a chat with a cloud model | The provider you chose              | With every message. The chat says so above the box |
+| Your main file, for the same                                                                                     | The provider you chose              | Only if you switch it on. It is off at first       |
+| The values shown in the chat, when a connector is used                                                           | That connector                      | Lookups at once, changes after your yes            |
+| What your phone or laptop shows, if you turned that on                                                           | Your own devices, through Tailscale | While you use L-Ai there                           |
+| A request for a model you download                                                                               | Hugging Face                        | When you click **Download**                        |
+| A request for the program that runs model files                                                                  | GitHub                              | Once, before the first answer of a model file      |
+| A question for the newest version of L-Ai                                                                        | GitHub                              | Once a day. You can switch it off                  |
+
+There is no tracking and there are no crash reports. More, with the limits of the protection: [Privacy and security](docs/privacy-and-security.md).
+
+## Limits
+
+- No voice, no macOS version and no app from a mobile store.
+- Small models make mistakes. L-Ai checks dates, asks before changes and says when a claim isn't true, but it can't make a small model clever.
+- The phone needs your computer to be on. There is no sync between two computers with their own chats.
+- Connectors have to be reachable at an address. MCP servers that run as a local command aren't supported.
+
+## Help
+
+Look at [Troubleshooting](docs/troubleshooting.md) first. If that doesn't help, [open an issue](https://github.com/Krkr8/l-ai/issues/new/choose). Please report security problems [privately](SECURITY.md).
+
+All documents: [Install](docs/install.md) · [Models](docs/models.md) · [Connectors](docs/connectors.md) · [Main file and projects](docs/main-file-and-projects.md) · [Scheduled messages](docs/scheduled-messages.md) · [Other devices](docs/other-devices.md) · [Privacy and security](docs/privacy-and-security.md) · [Backup format](docs/backup-format.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Releasing](docs/releasing.md)
+
+## Build it yourself
+
+You need [Node.js](https://nodejs.org/) 22 or newer and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+```sh
+git clone https://github.com/Krkr8/l-ai.git
+cd l-ai
+npm ci
+npm start
+```
+
+This opens L-Ai in your browser. For the window, the installers and the tests, see [CONTRIBUTING.md](CONTRIBUTING.md). Contributions are welcome.
+
+## Licence
+
+[MIT](LICENSE). L-Ai uses the work of many others: [Third-party notices](THIRD_PARTY_NOTICES.md).

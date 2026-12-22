@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting
+    url: https://github.com/Krkr8/l-ai/blob/main/docs/troubleshooting.md
+    about: Answers to the most common problems.
+  - name: A security problem
+    url: https://github.com/Krkr8/l-ai/security
+    about: Please report it in private with "Report a vulnerability".

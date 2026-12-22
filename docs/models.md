@@ -1,0 +1,53 @@
+# Models
+
+The model does the thinking and writing. L-Ai has none of its own; you choose one. You can add as many as you like and choose for every chat, with the button at the bottom right of the message box.
+
+## Which one?
+
+A model on your own computer costs nothing, works without the internet, and your chats stay with you. A model in a cloud is cleverer and faster on most computers, but everything in that chat is sent to a company.
+
+If you have no model yet, L-Ai looks at your graphics card, memory and free disk space and suggests one of these:
+
+| Model      | Download | Runs fast on a graphics card with | Runs on the processor with |
+| ---------- | -------- | --------------------------------- | -------------------------- |
+| Qwen3.5 2B | 1.9 GB   | 4 GB                              | 8 GB of memory             |
+| Qwen3.5 4B | 3.4 GB   | 6 GB                              | 12 GB of memory            |
+| Qwen3.5 9B | 6.6 GB   | 8 GB                              | not suggested, too slow    |
+
+They are made by Alibaba Cloud under the Apache 2.0 licence, and they can look at pictures. The 4B is the smallest one that works well with connectors.
+
+## A model file
+
+Choose **A model file** if you have a GGUF file. L-Ai uses it where it is and never copies or deletes it. If the model came in several files, choose the first one, with `00001` in its name. If a file with `mmproj` in its name lies beside it, the model can see pictures.
+
+To run the file, L-Ai uses [llama.cpp](https://github.com/ggml-org/llama.cpp), which it fetches once from GitHub. It checks that the download is exactly the expected one.
+
+Under **Settings**, then **Models**, you find:
+
+- **Pause AI**: frees the graphics card and memory at once, for example for a game.
+- **Free the memory when unused for**: 15 minutes at first.
+- **Runs on**: **Best choice** uses Vulkan, which works with nearly every graphics card. CUDA can be faster on NVIDIA cards but needs a download of up to 840 MB.
+
+## Ollama and LM Studio
+
+Start the program, then choose its name. In LM Studio, also switch on its server under **Developer**. L-Ai shows the models that are there.
+
+Ollama can pass some models on to its own cloud. L-Ai marks those like every other cloud model.
+
+## Another address
+
+Any server that speaks like OpenAI's works, such as `llama-server` or vLLM. Give the address with its `/v1`, for example `http://localhost:8080/v1`. A server on another computer is marked as leaving this computer.
+
+## In a cloud
+
+You need a key from the provider: OpenAI, Anthropic, Google, DeepSeek or OpenRouter. The link beside the field leads to the page where you make one. The provider may charge you for every message.
+
+L-Ai tells you once what a cloud model receives. After that, a line above the message box says where the chat goes. Your main file isn't sent, unless you switch on **Send it to cloud models too** in the main file.
+
+Keys are kept encrypted: by your Windows account, or by the keyring of your Linux desktop. If there is no keyring, L-Ai asks before it keeps a key in a file that only your account can open.
+
+## What a model can't do
+
+- **Pictures:** L-Ai tells you when the chosen model can't see them.
+- **Connectors:** some models can't use tools. L-Ai says so below the reply.
+- **Length:** every model can read only so much at once. When a chat gets longer, L-Ai sums up its older part for the model. Your chat stays complete.

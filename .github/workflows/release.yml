@@ -1,0 +1,55 @@
+# A tag such as v1.2.3 makes a draft of a release. Only a person can publish it.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag, the version and the changelog say the same
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node scripts/version.mjs --check
+          version=$(node -p 'require("./package.json").version')
+          test "$TAG" = "v$version"
+          grep -F "## [$version]" CHANGELOG.md
+
+  check:
+    needs: version
+    uses: ./.github/workflows/check.yml
+
+  package:
+    needs: version
+    uses: ./.github/workflows/package.yml
+    permissions:
+      contents: read
+      actions: read
+    secrets: inherit
+
+  draft:
+    needs: [check, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{windows,linux}"
+          path: packages
+      - run: node scripts/release.mjs packages release
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" release/* --draft --verify-tag --title "L-Ai ${TAG#v}" --notes-file release.md

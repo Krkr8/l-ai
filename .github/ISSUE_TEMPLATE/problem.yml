@@ -1,0 +1,56 @@
+name: Something doesn't work
+description: L-Ai does something wrong, or doesn't do what it says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can read this. Leave out private things: names, addresses, keys, and what stands in your chats.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you see, and what did you expect? A picture helps.
+    validations:
+      required: true
+  - type: textarea
+    id: again
+    attributes:
+      label: How can we see it too?
+      description: The steps, beginning with opening L-Ai. If it happened only once, say so.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of L-Ai
+      description: It is under Settings, then About.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Where does it run?
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux, AppImage
+        - Linux, .deb
+        - Built from source
+        - On a phone or another computer, through Tailscale
+    validations:
+      required: true
+  - type: input
+    id: details
+    attributes:
+      label: More about your computer
+      description: For Linux, the name of the system and the desktop. For problems with models, the graphics card and the model.
+      placeholder: Fedora 43 with KDE, Radeon with 8 GB, Qwen3.5 4B
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        If it could help, the last lines of `logs/engine.log` or `logs/model.log` in the [folder with your things](https://github.com/Krkr8/l-ai/blob/main/docs/install.md#where-your-things-are). Read through them first.
+      render: text

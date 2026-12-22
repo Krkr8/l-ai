@@ -158,6 +158,8 @@ def main() -> int:
     if not options.shell:
         handlers.append(logging.StreamHandler())
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=handlers)
+    # It would write down every address that is asked, and some of them let others in. People also share this file.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
     with held:
         try:
             asyncio.run(run(options, folder))

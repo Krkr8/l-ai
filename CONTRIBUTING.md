@@ -79,6 +79,21 @@ On Windows this makes the installer, on Linux an AppImage and a `.deb`. Build Li
 | `tests`   | Tests of the whole app                                                              |
 | `scripts` | Building, packaging and checking                                                    |
 
+More about each part, and the rules behind it: [Architecture](docs/architecture.md).
+
+## The pictures in the docs
+
+```sh
+npm run build
+npm run screenshots
+```
+
+This takes all of them again, with invented data. It needs the browser for the tests, see above.
+
 ## Sending a change
 
-Keep it small and about one thing. Run `npm run check` and `npm run test:page` first. Say what a person notices, and how you tried it.
+For something bigger, open an issue first, so that nobody works in vain.
+
+Keep a change small and about one thing. Run `npm run check` and `npm run test:page` first. Say what a person notices, and how you tried it. If people notice it, add a line to `CHANGELOG.md` under `## [Unreleased]`.
+
+By sending a change, you agree that it is published under the [MIT licence](LICENSE). Please also read the [code of conduct](CODE_OF_CONDUCT.md).
