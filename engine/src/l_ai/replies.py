@@ -62,6 +62,7 @@ SUGGEST = Tool(
     },
 )
 OFF = "In the settings of the app, {names} is off for now, so you can't look there. Say so only when they ask about it."
+NEWER = " Further below stands a newer list from {names}. Where they differ, only that one is right."
 OFF_SINCE = " That came from {names}, which is switched off now, so it may have changed since."
 ASKED, NO = "Shall I do this? {what}", "No, don't do that. [From the app: they pressed No on the card.]"
 AFTER_NO = "All right. You said no, so I left everything as it was."
@@ -668,6 +669,20 @@ class Replies:
             if part["kind"] == "step" and part["data"].get("state") == "busy":
                 self.chats.set_part(chat, message, part["id"], {**part["data"], "state": "done"})
 
+    def _looked_in(self, message: str) -> set[str]:
+        """The connectors that told something in this reply."""
+        return {one.connector for one in self.turns.of(message) if one.connector and not one.turn.failed}
+
+    def _looked_later(self, path: list[dict[str, Any]], until: str) -> dict[str, set[str]]:
+        """For each message: the connectors that told something again after it."""
+        before = next((at for at, one in enumerate(path) if one["id"] == until), len(path))
+        later: dict[str, set[str]] = {}
+        seen: set[str] = set()
+        for message in reversed(path[:before]):
+            later[message["id"]] = set(seen)
+            seen |= self._looked_in(message["id"])
+        return later
+
     async def _said(
         self, chat: str, until: str, model: Model, limit: int, notes: list[dict[str, Any]], dealing: Dealing
     ) -> list[Said]:
@@ -681,13 +696,14 @@ class Replies:
         path = self.chats.path(chat)
         if self.chats.row(chat)["kind"] == "today":
             path = _newest(_lately(path, until), until)
+        later = self._looked_later(path, until)
         for message in path:
             if message["id"] == until:
                 break
             private = message["id"] in hidden
             if private and dealing.away:
                 continue
-            used = {one.connector for one in self.turns.of(message["id"]) if one.connector and not one.turn.failed}
+            used = self._looked_in(message["id"])
             off = self.connectors.switched_off(list(used)) if used else []
             old |= dict.fromkeys(off, message["created"])
             if about := _scheduled(message):
@@ -695,6 +711,8 @@ class Replies:
                 ago = (datetime.now().date() - then.date()).days
                 day = {0: "today", 1: "yesterday"}.get(ago, f"on {dates.named(then.date())}")
                 since = OFF_SINCE.format(names=_quoted(off)) if off else ""
+                if newer := used & later.get(message["id"], set()):
+                    since += NEWER.format(names=_quoted(self.connectors.names(newer)))
                 heading = (
                     f'[From the app: the scheduled message "{about["name"]}", as things were {day} at {then:%H:%M}.'
                     f"{since}]"

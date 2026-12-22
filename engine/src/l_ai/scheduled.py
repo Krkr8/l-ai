@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import dates, facts, lookups, ready, wording
+from . import dates, facts, lookups, ready, telling, wording
 from .chats import Chats, NotFound
 from .connectors import Connectors
 from .dealing import wrapped
@@ -133,9 +133,11 @@ class Scheduled:
     # --- what the person sets
 
     def all(self) -> list[dict[str, Any]]:
-        return [self._brief(row) for row in self.store.all("SELECT * FROM scheduled ORDER BY time, created_at")]
+        return [
+            self._brief(self._here(row)) for row in self.store.all("SELECT * FROM scheduled ORDER BY time, created_at")
+        ]
 
-    def _brief(self, row: sqlite3.Row) -> dict[str, Any]:
+    def _brief(self, row: dict[str, Any]) -> dict[str, Any]:
         days = json.loads(row["days"])
         sent = {one["slot"] for one in self.store.all("SELECT slot FROM sent WHERE scheduled = ?", row["id"])}
         next = coming(days, row["time"], self.now(), sent) if row["enabled"] else None
@@ -146,11 +148,16 @@ class Scheduled:
             "next": next.isoformat(timespec="minutes") if next else None,
         }  # fmt: skip
 
-    def row(self, id: str) -> sqlite3.Row:
+    def row(self, id: str) -> dict[str, Any]:
         row = self.store.one("SELECT * FROM scheduled WHERE id = ?", id)
         if row is None:
             raise NotFound(id)
-        return row
+        return self._here(row)
+
+    def _here(self, row: sqlite3.Row) -> dict[str, Any]:
+        """As it counts now: a ready message in the language of the app, with all the days that its wish is about."""
+        name, wish = ready.here(row["name"], row["wish"], self.settings.language)
+        return {**dict(row), "name": name, "wish": wish, "ahead": ready.days_for(wish, row["ahead"])}
 
     def tell(self) -> None:
         self.hub.tell("scheduled", scheduled=self.all())
@@ -327,14 +334,14 @@ class Scheduled:
             self._send_waiting()
         return chat
 
-    async def _send(self, row: sqlite3.Row, slot: datetime | None) -> None:
+    async def _send(self, row: dict[str, Any], slot: datetime | None) -> None:
         chat = self.today()
         assert chat
         self._begin(row, slot, chat)
         if job := self.replies.jobs.get(chat):
             await asyncio.wait([job.task])
 
-    def _begin(self, row: sqlite3.Row, slot: datetime | None, chat: str) -> None:
+    def _begin(self, row: dict[str, Any], slot: datetime | None, chat: str) -> None:
         about = {
             "scheduled": row["id"], "name": row["name"],
             "slot": slot.isoformat(timespec="minutes") if slot else None, "day": self.now().date().isoformat(),
@@ -349,7 +356,7 @@ class Scheduled:
         self.chats.tell_message(message)
         self._run(chat, message, model, row, slot is not None)
 
-    def _run(self, chat: str, message: str, model: str | None, row: sqlite3.Row, quietly: bool) -> None:
+    def _run(self, chat: str, message: str, model: str | None, row: dict[str, Any], quietly: bool) -> None:
         async def work() -> None:
             try:
                 text = await self._write(chat, message, model, row)
@@ -387,7 +394,7 @@ class Scheduled:
         self.chats.begin_again(message)
         self._run(row["chat"], message, scheduled["model"] or self.settings["model"], scheduled, False)
 
-    async def _write(self, chat: str, message: str, model: str | None, row: sqlite3.Row) -> str:
+    async def _write(self, chat: str, message: str, model: str | None, row: dict[str, Any]) -> str:
         """Looks everything up and writes it down. Gives a short text for the desktop."""
         came = await asyncio.gather(
             *(self._look_up(chat, message, row, number, one) for number, one in enumerate(json.loads(row["lookups"])))
@@ -398,6 +405,8 @@ class Scheduled:
         why, words = "", ""
         given = [one for one in came if not (away and one.private)]
         material = self._material(row, given, now, whole=len(given) == len(came))
+        listed_only = bool(came) and not shown.texts
+        plainly = ready.plainly(shown) if listed_only else ""
         try:
             if ready.is_ready(shown):
                 words = ready.words(shown)  # no model needed, so nothing leaves this computer either
@@ -405,6 +414,10 @@ class Scheduled:
             if came and not (material.asked and (material.whole or material.groups or material.texts)):
                 # Nothing is known, or only that some of it holds nothing. A model would call that a free day.
                 raise Speechless("" if given == came else "private")
+            more = telling.wants_more(row["wish"])
+            if listed_only and not shown.groups and not more:
+                words = plainly  # an empty list needs nobody who words it
+                raise Speechless("")
             if not came and wording.is_about_their_day(row["wish"]):
                 raise Speechless("nowhere")  # nobody looked, so whatever a model says about the day is a guess
             found = self.replies.models.find(model)
@@ -413,7 +426,11 @@ class Scheduled:
                 await found.prepare(_no_step)
                 if not away or self.settings["main_to_clouds"]:
                     material = replace(material, main=self.main.for_models())
-                words = await wording.write(found, material, self.settings["name"])
+                if listed_only and more:  # the model makes it up, and the app says what there is
+                    made_up = await telling.write(found, telling.alone(material), self.settings["name"])
+                    words = "\n\n".join(one for one in (made_up, plainly) if one)
+                else:
+                    words = await telling.write(found, material, self.settings["name"]) or plainly
                 why = "" if words else "untrue" if came else "nowhere"
             finally:
                 self.chats.drop_part(message, step)
@@ -423,12 +440,17 @@ class Scheduled:
             why = "no_model"
         except Speechless as speechless:
             why = str(speechless)
+        if telling.cant_know(shown) and why in ("", "untrue", "nowhere"):
+            why = "live"
         if words:
             self.chats.new_part(chat, message, "text", words)
         data = {
             "groups": facts.as_data(shown.groups), "ahead": row["ahead"], "why": why, "looked": bool(came),
             "texts": [{"from": where, "text": text[:1500]} for where, text in shown.texts] if not words else [],
-            "trouble": [{"from": one.where, "problem": one.problem} for one in came if one.problem],
+            "trouble": [
+                {"from": one.where, "problem": one.problem, "connector": about["connector"]}
+                for one, about in zip(came, json.loads(row["lookups"]), strict=True) if one.problem
+            ],
         }  # fmt: skip
         missing = [one.where for one in came if one.problem]
         listed = wording.as_text(shown.groups, shown.texts, missing)
@@ -441,7 +463,7 @@ class Scheduled:
             return self.settings.say("today.trouble", names=", ".join(missing))
         return self.settings.say("today.nothing") if came and not shown.texts else ""
 
-    def _material(self, row: sqlite3.Row, came: list[Came], now: datetime, whole: bool = True) -> wording.Material:
+    def _material(self, row: dict[str, Any], came: list[Came], now: datetime, whole: bool = True) -> wording.Material:
         """[whole] says that nothing was held back from the model."""
         found: list[facts.Entry] = []
         texts = []
@@ -459,7 +481,7 @@ class Scheduled:
         whole = whole and not any(one.problem for one in came)
         return wording.Material(row["wish"], now, groups, texts, asked, row["ahead"], whole=whole)
 
-    async def _look_up(self, chat: str, message: str, row: sqlite3.Row, number: int, about: dict[str, Any]) -> Came:
+    async def _look_up(self, chat: str, message: str, row: dict[str, Any], number: int, about: dict[str, Any]) -> Came:
         """One lookup. Only tools that look things up, whatever stands in the database."""
         id, where = about["connector"], about["name"]
         try:
@@ -473,9 +495,7 @@ class Scheduled:
         else:
             chosen = next(((one, about["values"]) for one in tools if one.name == about["tool"]), None)
         if chosen is None:
-            why = self.connectors.why_not(id)
-            problem = why if why == "switched_off" else self.connectors.row(id)["problem"] or "nothing_fits"
-            return Came(where, private, problem=problem)
+            return Came(where, private, problem=self._why_nothing_fits(id, tools))
         usable, values = chosen
         values, wrong = lookups.ready(values, usable.inputs, self.now().date())
         if wrong:
@@ -503,6 +523,14 @@ class Scheduled:
         if done:
             return Came(where, private, outcome.text)
         return Came(where, private, problem=outcome.problem.code if outcome.problem else "said_error")
+
+    def _why_nothing_fits(self, id: str, tools: list[Any]) -> str:
+        if (why := self.connectors.why_not(id)) == "switched_off":
+            return why
+        about = self.connectors.get(id)
+        if not tools and (not about["confirmed"] or about["unseen"]):
+            return "unseen"  # its tools wait for the person. What was wrong with it some time ago says nothing now
+        return about["problem"] or "nothing_fits"
 
     async def end(self) -> None:
         if self._queue:

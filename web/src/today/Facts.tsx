@@ -3,6 +3,7 @@ import { whyNot } from "../connectors/Action";
 import { seen } from "../connectors/values";
 import { Markdown } from "../markdown/Markdown";
 import { scheduling } from "../state/page";
+import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import type { FactsData, Part, ScheduledData } from "../state/types";
 import { problem, t, type Word } from "../words";
@@ -37,9 +38,26 @@ export function Trouble({ part }: { part: Part }) {
   return trouble.map((one, index) => (
     <p key={index} className="stuck-line">
       <CircleAlert size={17} />
-      {why(one.problem, one.from)}
+      <span>
+        {why(one.problem, one.from)}
+        {one.problem === "unseen" && one.connector && <Look id={one.connector} />}
+      </span>
     </p>
   ));
+}
+
+/** The way to the tools that wait for the person. */
+function Look({ id }: { id: string }) {
+  const there = useKnown((known) => known.connectors.find((one) => one.id === id));
+  if (there?.state !== "unseen") return null;
+  return (
+    <>
+      {" "}
+      <button type="button" className="link" onClick={() => go({ at: "connector", connector: id })}>
+        {t("connector.look_at_tools")}
+      </button>
+    </>
+  );
 }
 
 /** What was found, exactly as it stands there. No model has touched it. */
@@ -112,6 +130,7 @@ function whyNoWords(why: string, paused: boolean): string {
   if (why === "paused") return t(paused ? "schedule.why_paused" : "schedule.why_was_paused");
   if (why === "untrue") return t("schedule.why_untrue");
   if (why === "private") return t("schedule.why_private");
+  if (why === "live") return t("schedule.why_live");
   if (why === "no_model") return t("schedule.why_no_model");
   return t("schedule.why_other", { why: problem(why) });
 }
@@ -120,6 +139,7 @@ function why(code: string, name: string): string {
   const own: Record<string, Word> = {
     removed: "schedule.trouble_removed",
     switched_off: "schedule.trouble_off",
+    unseen: "schedule.trouble_unseen",
     nothing_fits: "schedule.nothing_fits",
     said_error: "schedule.trouble_error",
   };

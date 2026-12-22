@@ -470,7 +470,7 @@ def test_the_ready_messages_are_those_of_the_page() -> None:
          "Today: **A**. Tomorrow: **B**. The rest comes in the days after that. "
          "The fullest day is Friday: **C**, **D** and **E**."),
         ("en", "weekly", (0, 1, 2), "Today: **A**. Tomorrow: **B**. The rest comes in the days after that. "
-         "No day is fuller than the others."),
+         "No day has more than one thing."),
         ("en", "weekly", (1, 1, 7, 7), "Nothing is due today. Tomorrow: **A** and **B**. The rest comes in the days after that. "
          "The fullest days are tomorrow and next Wednesday."),
         ("en", "weekly", (), "Nothing is due today or in the next seven days."),
@@ -677,8 +677,9 @@ def test_made_up_words_never_arrive(live: Live) -> None:
         await add(here, morning(found, time="07:45"))
         page = await today(here)
         assert len(page.messages) == 3
-        assert part(page, "text") is None
-        assert part(page, "facts")["data"]["why"] == "untrue" and part(page, "facts")["data"]["groups"]
+        # Nothing of that can stay, so the app says it itself.
+        assert part(page, "text")["text"] == "Today: **Water the tomatoes**. Nothing is overdue."
+        assert part(page, "facts")["data"]["why"] == "" and part(page, "facts")["data"]["groups"]
 
     live(check)
 
@@ -753,7 +754,9 @@ def test_a_connector_that_is_away_for_a_moment(live: Live) -> None:
         tries.clear()
         await add(here, morning(found, time="07:50"), ())
         page = await today(here)
-        assert part(page, "facts")["data"]["trouble"] == [{"from": "tasks", "problem": "unreachable"}]
+        assert part(page, "facts")["data"]["trouble"] == [
+            {"from": "tasks", "problem": "unreachable", "connector": found["id"]}
+        ]
         assert part(page, "text") is None or "[" not in part(page, "text")["text"]
 
     live(check)
@@ -777,7 +780,7 @@ def test_no_model_calls_a_day_free_when_nothing_was_looked_up(live: Live, how: s
         page = await today(here)
         assert part(page, "text") is None and len(here.models.log) == asked
         data = part(page, "facts")["data"]
-        assert data["trouble"] == [{"from": "tasks", "problem": how}] and data["why"] == ""
+        assert data["trouble"] == [{"from": "tasks", "problem": how, "connector": found["id"]}] and data["why"] == ""
         assert "couldn't be looked up" in part(page, "facts")["text"]
         assert here.noticed == [("Morning", "tasks couldn't be looked up.", page.chat)]
         found = (await here.http.get("/api/search", params={"q": "tasks looked"})).raise_for_status().json()
@@ -828,7 +831,7 @@ def test_words_about_a_part_dont_pass_for_the_whole(live: Live) -> None:
         await add(here, morning(found, lookups=[{"connector": found["id"]}, {"connector": gone["id"]}]))
         (await here.http.delete(f"/api/connectors/{gone['id']}")).raise_for_status()
         page = await today(here)
-        assert part(page, "text")["text"] == "Start with **Water the tomatoes**."
+        assert part(page, "text")["text"] == "Today: **Water the tomatoes**."  # nothing about what is overdue
         assert "Not everything could be looked up" in json.dumps(here.models.log[-1]["body"])
 
     live(check)
@@ -858,7 +861,9 @@ def test_a_schedule_never_changes_anything(live: Live) -> None:
         await add(here, morning(lookups=[chosen]))
         page = await today(here)
         assert here.connectors.calls == []
-        assert part(page, "facts")["data"]["trouble"] == [{"from": "tasks", "problem": "nothing_fits"}]
+        assert part(page, "facts")["data"]["trouble"] == [
+            {"from": "tasks", "problem": "nothing_fits", "connector": found["id"]}
+        ]
 
     live(check)
 

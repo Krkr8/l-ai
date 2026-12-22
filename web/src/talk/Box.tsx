@@ -59,6 +59,13 @@ export function Box({
     if (!writing) setTrouble("");
   }, [writing]);
 
+  // "New chat" on the start page.
+  useEffect(() => {
+    const now = () => keyboard.matches && goOn(area.current);
+    addEventListener("write-now", now);
+    return () => removeEventListener("write-now", now);
+  }, []);
+
   // Typing anywhere means writing a message.
   useEffect(() => {
     const typed = (event: KeyboardEvent) => {

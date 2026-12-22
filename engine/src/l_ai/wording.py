@@ -16,7 +16,7 @@ from . import dates
 from .context import shorten
 from .dealing import RESULTS, wrapped
 from .facts import Entry, Group
-from .models import Ended, Model, ModelProblem, Request, Text, Turn
+from .models import Request, Turn
 from .words import plain
 
 SYSTEM = (
@@ -31,7 +31,8 @@ LISTED = (
     "one once, and never say in your own words what an entry is about.\n"
     "- Name every entry that answers the person, with its day. {count}\n"
     "- Never mention a task, a date, a time or a number that doesn't stand here. Don't give advice about how to do "
-    "something, don't guess why it matters, and don't say what kind of day or week it is or how it feels."
+    "something, don't guess why it matters, and don't say what kind of day or week it is or how it feels.\n"
+    "- You don't know the weather, the news or the name of the person, unless it stands here."
 )
 DONT_COUNT = "Don't count: never say how many things there are. The list below your words shows it."
 COUNT = "Say how many there are only with the numbers that stand here."
@@ -52,7 +53,8 @@ READ = (
 FREE = (
     "Write one to four short sentences. Nothing was looked up, so you know nothing about the person's tasks, "
     "appointments or day. Don't invent any, and never say that there are none or that nothing is overdue. When that is "
-    "what the person wants to hear, only greet them: the app tells them the rest."
+    "what the person wants to hear, only greet them: the app tells them the rest. You don't know the weather, the news "
+    "or the name of the person either, unless it stands here."
 )
 AGAIN = "That can't be sent: {why}. Write the whole message again."
 GROUPS = {
@@ -223,54 +225,6 @@ def _at_front(day: date, today: date) -> str:
     return "Tomorrow" if day == today + timedelta(1) else _when(day, today)
 
 
-async def write(model: Model, material: Material, name: str) -> str:
-    """The words, or nothing when the model can't do it without making something up."""
-    request = ask(material, name, model.limit)
-    text = unnamed = ""
-    for _ in range(2):
-        text = tidy(await _answer(model, request), material.numbered)
-        wrong = check(text, material)
-        if not wrong and not unnamed and _names_nothing(text, material):
-            unnamed, wrong = text, "it doesn't say which things. Name those that answer the person, as [1]"
-        if not wrong:
-            return filled(text, material.numbered)
-        request = Request(
-            request.system, (*request.turns, Turn("assistant", text), Turn("person", AGAIN.format(why=wrong))), (),
-            request.most, False, careful=True,
-        )  # fmt: skip
-    return filled(unnamed or _good_start(text, material), material.numbered)
-
-
-def _names_nothing(text: str, material: Material) -> bool:
-    """Like "one thing today, and another tomorrow": true, and of no use."""
-    if not material.groups or material.texts or MARK.search(text):
-        return False
-    asks = plain(material.wish)
-    return not HOW_MANY.search(asks) and not FULLEST.search(asks) and not FULLEST.search(plain(text))
-
-
-def _good_start(text: str, material: Material) -> str:
-    """The sentences before the first one that can't stay. They make sense without the rest."""
-    good = ""
-    for end in re.finditer(r"[.!?؟](?=\s|$)", text):
-        if check(text[: end.end()], material):
-            break
-        good = text[: end.end()]
-    return good
-
-
-async def _answer(model: Model, request: Request) -> str:
-    text = ""
-    async for piece in model.answer(request):
-        if isinstance(piece, Text):
-            text += piece.text
-        elif isinstance(piece, Ended) and piece.why == "length":
-            return ""
-    if not text.strip():
-        raise ModelProblem("broken", "The answer was empty.")
-    return re.sub(r"\((\d{1,2})\)", r"[\1]", text.strip())
-
-
 def tidy(text: str, titles: list[str]) -> str:
     """Numbers in the place of titles that were written out, and no list at the end, which the app has anyway."""
     lines = text.split("<result")[0].strip().split("\n")
@@ -289,11 +243,18 @@ def tidy(text: str, titles: list[str]) -> str:
     return re.sub(r"(?<=[.!?؟])\s+[^.!?؟]*:$", "", text)  # "Here is the list:"
 
 
+JOINER = "\u2060"
+
+
 def filled(text: str, titles: list[str]) -> str:
     """Puts the exact titles in the place of their numbers."""
 
     def title(match: re.Match[str]) -> str:
-        return "**" + re.sub(r"([\\`*_\[\]<>#|~!$])", r"\\\1", titles[int(match[1]) - 1]) + "**"
+        # Never a backslash before an opening bracket: that begins a formula. Only what could be a link needs one.
+        exact = re.sub(r"([\\`*_<>#|~!$]|\](?=[(\[:]))", r"\\\1", titles[int(match[1]) - 1])
+        # Bold can't begin between a letter and a sign, as in "و[2]". Something that isn't seen has to come first.
+        touches = text[: match.start()][-1:].isalnum() and not exact[:1].isalnum()
+        return f"**{JOINER if touches else ''}{exact}**"
 
     return MARK.sub(title, text)
 
@@ -322,7 +283,7 @@ def check(text: str, material: Material) -> str:
         _wrong_days(text, bare, source, material, today)
         or _wrong_numbers(bare, source, material)
         or _wrong_names(bare, source)
-        or _told_again(bare, material)
+        or told_again(bare, material)
         or _translated(text, material)
         or _wrongly_knowing(bare, material)
         or _wrongly_late(text, material)
@@ -758,7 +719,7 @@ def _wrongly_done(text: str, material: Material) -> str:
     return ""
 
 
-def _told_again(bare: str, material: Material) -> str:
+def told_again(bare: str, material: Material) -> str:
     """A title in other words. They can be wrong, and beside the title they are said twice."""
     said = {word[:5] for word in _telling(bare)} - {word[:5] for word in _telling(material.wish)}
     titles = [{word[:5] for word in _telling(title)} for title in material.numbered]

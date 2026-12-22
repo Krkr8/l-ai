@@ -48,6 +48,8 @@ export function goTo(chat: string | null) {
   const today = chat && get().chats.find((one) => one.id === chat)?.today;
   go(today ? { at: "today" } : { at: "chat", chat });
   drawer.set(false);
+  // On the start page already, nothing changes, but the button has the focus and the words would go nowhere.
+  if (!chat) requestAnimationFrame(() => dispatchEvent(new Event("write-now")));
 }
 
 export function Sidebar() {

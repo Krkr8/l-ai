@@ -37,6 +37,10 @@
 .markdown strong {
   font-weight: 650;
 }
+/* A title in another direction than its sentence keeps its own: "[Work] Send the report" inside Arabic. */
+.markdown :is(strong, em, a) {
+  unicode-bidi: plaintext;
+}
 .markdown a {
   color: inherit;
   text-decoration: underline;
@@ -122,7 +126,7 @@
 .markdown code {
   font-family: var(--mono);
   font-size: 0.875em;
-  font-feature-settings: "ss01", "ss03";
+  font-feature-settings: "ss03"; /* not ss01: it makes one sign of "<=" */
 }
 .markdown :not(pre) > code {
   padding: 0.14em 0.38em;

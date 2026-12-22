@@ -31,12 +31,14 @@ export function Lookup({ connector, ahead, chosen, change }: Props) {
     };
   }, [connector.id, ahead, state]);
   if (!found) return <p className="soft looks">&nbsp;</p>;
-  if (!found.tools.length)
-    return (
-      <p className="soft looks">
-        {t(connector.on ? "schedule.no_tools" : "connector.why_switched_off", { name: connector.name })}
-      </p>
-    );
+  if (!found.tools.length) {
+    const why = !connector.on
+      ? "connector.why_switched_off"
+      : state === "unseen"
+        ? "schedule.trouble_unseen"
+        : "schedule.no_tools";
+    return <p className="soft looks">{t(why, { name: connector.name })}</p>;
+  }
 
   const name = chosen.tool ?? found.tool;
   const tool = found.tools.find((one) => one.name === name);
@@ -105,8 +107,16 @@ const text = (value: unknown) => (value === undefined || value === null ? "" : S
 const simple = (about: { type?: unknown }, value: unknown) =>
   typeof value !== "object" && ![about.type].flat().some((one) => one === "object" || one === "array");
 
+/** Days are kept as English words, such as "in 3 days". The person reads them in their own language. */
+function inWords(value: unknown): unknown {
+  const later = typeof value === "string" && /^in (\d{1,2}) days$/.exec(value);
+  if (later) return t("schedule.day_later", { count: later[1] as string });
+  if (value === "today") return t("schedule.day_today");
+  return value === "tomorrow" ? t("schedule.day_tomorrow") : value;
+}
+
 function sentence(tool: { name: string; title: string }, values: Record<string, unknown>): string {
   const what = tool.title || label(tool.name);
-  const sent = inOneLine(values);
+  const sent = inOneLine(Object.fromEntries(Object.entries(values).map(([key, one]) => [key, inWords(one)])));
   return sent ? `${what}. ${sent}` : what;
 }

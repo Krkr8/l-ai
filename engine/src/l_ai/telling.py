@@ -1,0 +1,217 @@
+"""Lets a model write the words of a scheduled message, and keeps only what can be known.
+
+A small model fills every wish: asked for the weather it invents some, and a day that it knows nothing about is a quiet
+one. So it isn't the wrong sentences that go. Only those stay that name an entry of the list, count or compare what was
+counted, or greet. What is left out, the app says itself (see ready.py).
+"""
+
+import re
+from collections.abc import Iterator
+from dataclasses import replace
+
+from .models import Ended, Model, ModelProblem, Request, Text, Turn
+from .wording import (
+    AGAIN,
+    EQUAL,
+    FULLEST,
+    HOW_MANY,
+    LATE,
+    MARK,
+    NONE,
+    NOTHING_AT_ALL,
+    SOME,
+    THEIR_DAY,
+    Material,
+    ask,
+    check,
+    filled,
+    tidy,
+    told_again,
+)
+from .words import plain
+
+WEATHER = (
+    r"weather|forecast|temperatures?|degrees|sunn?y|sunshine|cloud(?:y|s)?|rain(?:y|s|ing)?|snow(?:y|s|ing)?|wind(?:y|s)|"
+    r"storm(?:y|s)?|fog(?:gy)?|chilly|freezing|cold|warm|mild|humid|gr[ae]y|crisp|wetter\w*|regen\w*|regnet|sonnig|bewolkt|"
+    r"schnee|schneit|windig|kalt|warm|grad"
+)
+WEATHER_AR = "طقس|جو|مطر|امطار|ممطر|مشمس|غايم|غيوم|بارد|حار|دافي|ثلج|رياح|عاصف|حراره|درجه"
+NEWS = r"(?<!good )news|headlines?|nachrichten|schlagzeilen|stocks?|share prices?|exchange rates?|traffic"
+NEWS_AR = "اخبار|عناوين|اسهم|اسعار"
+LIVE = re.compile(rf"\b(?:{WEATHER}|{NEWS})\b|\b(?:و|ف)?(?:ب|ل)?(?:ال)?(?:{WEATHER_AR}|{NEWS_AR})\b|°")
+ASKS_LIVE = re.compile(
+    rf"\b(?:weather|forecast|temperatures?|umbrella|how (?:warm|cold)|wetter\w*|{NEWS})\b|"
+    rf"\b(?:و|ف)?(?:ب|ل)?(?:ال)?(?:طقس|حراره|{NEWS_AR})\b"
+)
+CREATIVE = re.compile(
+    r"\b(?:poems?|rhymes?|haikus?|limericks?|jokes?|stor(?:y|ies)|quotes?|quotations?|proverbs?|sayings?|riddles?|"
+    r"fun facts?|word of the day|motivat\w*|encourag\w*|inspir\w*|cheer me|compliments?|affirmations?|gedichte?|"
+    r"witze?|spruche?|zitate?|geschichten?|ratsel|motivier\w*|aufmunter\w*)\b|قصيده|شعر|نكته|قصه|حكمه|اقتباس|لغز|تحفيز|شجعني|حفزني"
+)
+QUIET = re.compile(
+    r"\b(?:free|quiet|calm|empty|clear|relax\w*|easy|light|lighter|nothing else|nothing more|all set|"
+    r"(?:that is|that's|that’s) (?:all|it)|frei|ruhig|leer|entspann\w*|sonst nichts)\b|"
+    r"هادي|هاديه|فارغ|خفيف|\bحر\b|\bحره\b|استرخ"
+)
+GOES_ON = re.compile(r"\s*(?i:then|after that|afterwards|next|also|finally|and|but|dann|danach|auch|ثم|بعد ذلك|وبعد)\b")
+DAY = re.compile(r"\b(today|tomorrow|heute|morgen)\b|(اليوم|غدا)")
+
+HELLO = (
+    r"(?:(?i:good (?:morning|afternoon|evening|day)|hello|hi|hey|dear|welcome back|guten (?:morgen|tag|abend)|hallo)"
+    r"|صباح الخير|صباح النور|مساء الخير|مساء النور|مرحبًا|مرحبا|أهلًا|أهلا|السلام عليكم)"
+)
+NAME = (
+    r"(?:[A-ZÀ-Þ][\w'’-]*(?:\s+[A-ZÀ-Þ][\w'’-]*){0,2}|(?:يا\s+)?[\u0621-\u064a]+(?:\s+[\u0621-\u064a]+)?|"
+    r"\[[^\]\d]+\]|\{[^}]+\})"  # a name, or the place where one should stand
+)
+NAMED = re.compile(rf"^(\s*{HELLO})(\s*[,،]?\s+)({NAME})(?=\s*(?:[,.!؟،—–-]|$))", re.M)
+GREETS = re.compile(rf"^\s*{HELLO}(?:(?i:\s+there)|(?:\s*[,،]?\s+{NAME}))?\s*[,.!،]*\s*$")
+SENTENCE = re.compile(r"[^.!?؟\n]*(?:[.!?؟]+(?=\s|$)|\n+|$|[.!?؟]+)")
+
+
+async def write(model: Model, material: Material, name: str) -> str:
+    """The words, or nothing when the model can't do it without making something up."""
+    request = ask(material, name, model.limit)
+    text = unnamed = ""
+    for _ in range(2):
+        answer = await _answer(model, request)
+        text, lost = known(tidy(answer, material.numbered), material)
+        wrong = "it says what nobody looked up, or doesn't name what is on the list as [1]" if lost else ""
+        wrong = wrong or check(text, material)
+        if not wrong and not unnamed and _names_nothing(text, material):
+            unnamed, wrong = text, "it doesn't say which things. Name those that answer the person, as [1]"
+        if not wrong:
+            return filled(text, material.numbered)
+        request = Request(
+            request.system, (*request.turns, Turn("assistant", answer or "…"), Turn("person", AGAIN.format(why=wrong))),
+            (), request.most, False, careful=True,
+        )  # fmt: skip
+    if material.groups:
+        return filled(unnamed, material.numbered)  # rather nothing than a part of it: the app can say all of it
+    return filled(_good_start(text, material), material.numbered)
+
+
+def wants_more(wish: str) -> bool:
+    """A joke, a poem, some courage: what a model may make up."""
+    return CREATIVE.search(plain(wish)) is not None
+
+
+def cant_know(material: Material) -> bool:
+    """Somebody wants to hear the weather or the news, and nothing that was looked up is about that."""
+    return ASKS_LIVE.search(plain(material.wish)) is not None and not material.texts
+
+
+def alone(material: Material) -> Material:
+    """Only for what a model may make up. It doesn't see the list, so it can't say anything wrong about it."""
+    return replace(material, groups=[], texts=[], asked=False)
+
+
+def known(text: str, material: Material) -> tuple[str, bool]:
+    """Without the sentences that nobody can stand for, and whether something is missing now that belongs there."""
+    text = _without_unknown_names(text, material)
+    kept, lost = [], False
+    for one in _sentences(text):
+        if _may_stay(one, material):
+            kept.append(one)
+        else:
+            lost = lost or _is_about_the_list(one, material)
+    said = re.sub(r"\n{3,}", "\n\n", "".join(kept)).strip()
+    if not material.groups:
+        return said, not said
+    told = [one for one in kept if one.strip() and not GREETS.match(one)]
+    # A greeting alone is no answer, and "then [2]" is none when nobody knows after what.
+    return said, lost or not told or GOES_ON.match(told[0]) is not None
+
+
+def _is_about_the_list(sentence: str, material: Material) -> bool:
+    bare = MARK.sub(" ◆ ", sentence)
+    words = plain(bare)
+    if "◆" in words or told_again(bare, material):
+        return True
+    return not LIVE.search(words) and any(one.search(words) for one in (THEIR_DAY, SOME, LATE))
+
+
+def _sentences(text: str) -> Iterator[str]:
+    """In pieces that make the whole text again."""
+    at = 0
+    while at < len(text):
+        found = SENTENCE.match(text, at)
+        end = found.end() if found and found.end() > at else at + 1
+        yield text[at:end]
+        at = end
+
+
+def _may_stay(sentence: str, material: Material) -> bool:
+    words = plain(MARK.sub(" ◆ ", sentence))
+    if not re.search(r"\w|◆", words):
+        return True  # only spaces
+    told = plain("\n".join([material.main, *(said for _, said in material.texts)]))
+    made_up = wants_more(material.wish) and not ASKS_LIVE.search(plain(material.wish))
+    if not made_up and any(plain(one[0]).strip() not in told for one in LIVE.finditer(words)):
+        return False
+    if not material.groups or material.texts:
+        return True  # no list to hold it against
+    if _is_empty_as_said(words, material):
+        return True
+    if QUIET.search(words):
+        return False
+    return bool(
+        "◆" in words or GREETS.match(sentence) or FULLEST.search(words) or EQUAL.search(words) or SOME.search(words)
+    ) and not (NOTHING_AT_ALL.search(words) and "◆" not in words)
+
+
+def _is_empty_as_said(words: str, material: Material) -> bool:
+    """ "Nothing is overdue", "nothing comes tomorrow": about one thing only, and true."""
+    if not NONE.search(words) or not material.whole or "◆" in words or QUIET.search(words):
+        return False
+    days = {one[1] or one[2] for one in DAY.finditer(words)}
+    if LATE.search(words):
+        return not any(group.what == "overdue" for group in material.groups)
+    if len(days) != 1 or not NOTHING_AT_ALL.search(words):
+        return False
+    if days & {"today", "heute", "اليوم"}:
+        return not any(group.what == "today" for group in material.groups)
+    return material.ahead > 0 and not any(
+        one.day and (one.day - material.now.date()).days == 1 for group in material.groups for one in group.entries
+    )
+
+
+def _without_unknown_names(text: str, material: Material) -> str:
+    """ "Good morning, Alex": nobody told it a name."""
+    told = plain("\n".join([material.wish, material.main, *(said for _, said in material.texts)]))
+
+    def name(match: re.Match[str]) -> str:
+        said = plain(re.sub(r"^يا\s+", "", match[3])).strip()
+        return match[0] if said and match[3][0] not in "[{" and f" {said}" in told else match[1]
+
+    return NAMED.sub(name, text)
+
+
+def _names_nothing(text: str, material: Material) -> bool:
+    """Like "one thing today, and another tomorrow": true, and of no use."""
+    if not material.groups or material.texts or MARK.search(text):
+        return False
+    asks = plain(material.wish)
+    return not HOW_MANY.search(asks) and not FULLEST.search(asks) and not FULLEST.search(plain(text))
+
+
+def _good_start(text: str, material: Material) -> str:
+    """The sentences before the first one that can't stay. They make sense without the rest."""
+    good = ""
+    for end in re.finditer(r"[.!?؟](?=\s|$)", text):
+        if check(text[: end.end()], material):
+            break
+        good = text[: end.end()]
+    return good
+
+
+async def _answer(model: Model, request: Request) -> str:
+    text = ""
+    async for piece in model.answer(request):
+        if isinstance(piece, Text):
+            text += piece.text
+        elif isinstance(piece, Ended) and piece.why == "length":
+            return ""
+    if not text.strip():
+        raise ModelProblem("broken", "The answer was empty.")
+    return re.sub(r"\((\d{1,2})\)", r"[\1]", text.strip())

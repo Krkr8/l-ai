@@ -18,6 +18,11 @@ import "./styles/today.css";
 import "./styles/devices.css";
 import "./styles/quick.css";
 
+// WebKit on Linux lifts a whole Arabic word when the sign over its last letters has a place of its own ("أولًا").
+if (/Linux.*AppleWebKit(?!.*Chrome)/.test(navigator.userAgent))
+  for (const face of document.fonts)
+    if (/^U\+0?600/i.test(face.unicodeRange)) face.featureSettings = '"mark" 0';
+
 document.addEventListener("visibilitychange", wake);
 addEventListener("online", wake);
 fitAboveKeyboard();

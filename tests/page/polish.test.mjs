@@ -10,6 +10,28 @@ const settings = async (page) =>
   page.evaluate(async () => (await (await fetch("/api/state")).json()).settings);
 
 describe("polish", { concurrency: process.env.CI ? 2 : 6 }, () => {
+  it("lets one write after New chat, on the start page too", async (t) => {
+    const { page, problems } = await world(t, { model: "echo" });
+    for (const start of [
+      () =>
+        page
+          .locator("nav")
+          .getByRole("button", { name: /^New chat/ })
+          .click(),
+      () => page.keyboard.press("Control+Shift+O"),
+    ]) {
+      await page.evaluate(() => document.activeElement?.blur());
+      await start();
+      await until(
+        () => box(page).evaluate((one) => one === document.activeElement),
+        "the box to have the focus",
+      );
+      await page.keyboard.type("Hello ");
+    }
+    assert.equal(await box(page).inputValue(), "Hello Hello ");
+    assert.deepEqual(problems, []);
+  });
+
   it("opens every window with the focus where typing starts", async (t) => {
     const w = await world(t, { model: "echo", connectors: { Tasks: "tasks" } });
     const { page } = w;

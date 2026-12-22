@@ -4,11 +4,13 @@ They ask for plain facts: what is due, and which day is the fullest. Code can sa
 while no model is there. A model words the messages for which somebody wrote a wish of their own.
 """
 
+import re
 from datetime import date, timedelta
 
 from . import dates
 from .facts import Entry
 from .wording import Material, count_days, filled, fullest_days
+from .words import plain
 
 # What they ask for, as the page writes it. Whoever changes a word of it gets a model.
 WISHES = {
@@ -19,9 +21,15 @@ WISHES = {
     "ما بقي مفتوحًا من اليوم، وما يأتي غدًا.": ("ar", "evening"),
     "كيف يبدو الأسبوع القادم، وأي يوم هو الأكثر ازدحامًا.": ("ar", "weekly"),
 }
+NAMES = {
+    "en": {"morning": "Morning", "evening": "Evening", "weekly": "The week ahead"},
+    "ar": {"morning": "الصباح", "evening": "المساء", "weekly": "الأسبوع القادم"},
+}
 TEXTS = {
     "en": {
         "good_morning": "Good morning.",
+        "good_afternoon": "Good afternoon.",
+        "good_evening": "Good evening.",
         "today": "Today: {what}.",
         "nothing_today": "Nothing is due today.",
         "open": "Still open today: {what}.",
@@ -35,7 +43,10 @@ TEXTS = {
         "nothing_week": "Nothing is due today or in the next seven days.",
         "fullest": "The fullest day is {day}: {what}.",
         "fullest_told": "The fullest day is {day}.",
-        "no_fullest": "No day is fuller than the others.",
+        "no_fullest": "Several days are equally full.",
+        "one_each": "No day has more than one thing.",
+        "first": "The first thing comes on {day}: {what}.",
+        "first_ones": "The first things come on {day}: {what}.",
         "two_fullest": "The fullest days are {day} and {other}.",
         "undated": "Without a date: {what}.",
         "done": "Done today: {what}.",
@@ -48,6 +59,8 @@ TEXTS = {
     },
     "ar": {
         "good_morning": "صباح الخير.",
+        "good_afternoon": "مساء الخير.",
+        "good_evening": "مساء الخير.",
         "today": "اليوم: {what}.",
         "nothing_today": "لا شيء مطلوب اليوم.",
         "open": "ما زال مفتوحًا اليوم: {what}.",
@@ -61,7 +74,10 @@ TEXTS = {
         "nothing_week": "لا شيء مطلوب اليوم ولا في الأيام السبعة القادمة.",
         "fullest": "أكثر الأيام ازدحامًا {day}: {what}.",
         "fullest_told": "أكثر الأيام ازدحامًا {day}.",
-        "no_fullest": "لا يوم أكثر ازدحامًا من غيره.",
+        "no_fullest": "عدة أيام مزدحمة بالقدر نفسه.",
+        "one_each": "لا يوجد يوم فيه أكثر من أمر واحد.",
+        "first": "أول ما يأتي {day}: {what}.",
+        "first_ones": "أول ما يأتي {day}: {what}.",
         "two_fullest": "أكثر الأيام ازدحامًا {day} و{other}.",
         "undated": "بلا تاريخ: {what}.",
         "done": "أُنجز اليوم: {what}.",
@@ -88,7 +104,41 @@ def words(material: Material) -> str:
     if not material.groups and not material.whole:
         return ""  # nothing is known, and the message says so by itself
     language, kind = WISHES[material.wish.strip()]
-    return filled(_Teller(material, language).tell(kind), material.numbered)
+    return filled(_Teller(material, language).tell(kind, greet=kind == "morning"), material.numbered)
+
+
+def plainly(material: Material) -> str:
+    """The same for a wish of somebody's own, when no model has said it right: what there is on the days it covers."""
+    if not material.asked or material.texts or (not material.groups and not material.whole):
+        return ""
+    language = "ar" if re.search(r"[\u0600-\u06ff]", material.wish) else "en"
+    kind = "weekly" if material.ahead > 1 else "evening" if material.ahead else "morning"
+    return filled(_Teller(material, language).tell(kind, greet=False), material.numbered)
+
+
+def here(name: str, wish: str, language: str) -> tuple[str, str]:
+    """A ready message in the language of the app, also when it was switched on in another one."""
+    about = WISHES.get(wish.strip())
+    if about is None or about[0] == language:
+        return name, wish
+    wish = next(other for other, one in WISHES.items() if one == (language, about[1]))
+    return NAMES[language][about[1]] if name == NAMES[about[0]][about[1]] else name, wish
+
+
+# Words that say for how many days a message is meant.
+NEXT_DAY = re.compile(r"\b(?:tomorrow|morgen)\b|غدا")
+DAYS_ON = re.compile(
+    r"\b(?:(?<!last )(?<!past )week|weekend|which day|what day|(?:next|coming|following) (?:few |\w+ )?days|"
+    r"mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|(?<!letzte )(?<!letzten )woche|wochenende|"
+    r"welcher tag|nachsten tage|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b|"
+    r"اسبوع(?! الماضي)|اي يوم|الايام القادمه"
+)
+
+
+def days_for(wish: str, ahead: int) -> int:
+    """At least the days that the wish itself speaks of. "Is tomorrow quiet?" can't be told from today alone."""
+    asks = plain(wish)
+    return max(ahead, 7 if DAYS_ON.search(asks) else 1 if NEXT_DAY.search(asks) else 0)
 
 
 class _Teller:
@@ -101,12 +151,13 @@ class _Teller:
             self.found[group.what] = list(enumerate(group.entries, number + 1))
             number += len(group.entries)
 
-    def tell(self, kind: str) -> str:
+    def tell(self, kind: str, greet: bool) -> str:
         now, late, coming = (self.found.get(what, []) for what in ("today", "overdue", "next"))
         tomorrow = [one for one in coming if one[1].day == self.today + timedelta(1)]
-        said = []
-        if kind == "morning" and self.material.now.hour < 12:
-            said.append(self.say["good_morning"])
+        said, told = [], {number for number, _ in (*now, *tomorrow)}
+        if greet:
+            hour = self.material.now.hour
+            said.append(self.say[f"good_{'morning' if hour < 12 else 'afternoon' if hour < 18 else 'evening'}"])
         if kind == "weekly" and not now and not coming:
             said.append(self._line("nothing_week", [], whole="nothing_week"))
         elif kind == "evening":
@@ -118,10 +169,17 @@ class _Teller:
             ahead = self.material.ahead > 0
             nothing = "nothing_tomorrow" if ahead and (kind != "weekly" or coming) else "nothing_later" if ahead else ""
             said.append(self._line("tomorrow", tomorrow, whole=nothing))
-            if len(coming) > len(tomorrow):
+            later = coming[len(tomorrow) :]
+            if later and not now and not tomorrow:  # "the rest" of nothing would make no sense
+                first = [one for one in later if one[1].day == later[0][1].day]
+                name = "first" if len(first) == 1 else "first_ones"
+                said.append(self.say[name].format(day=self._named(first[0][1].day), what=self._some(first)))
+                told |= {number for number, _ in first}
+                later = later[len(first) :]
+            if later:
                 said.append(self.say["later"])
         if kind == "weekly" and (now or coming):
-            said.append(self._fullest({one[0] for one in (*now, *tomorrow)}))
+            said.append(self._fullest(told))
         said.append(self._line("undated", self.found.get("undated", [])))
         said.append(self._line("done", self.found.get("done", [])))
         return " ".join(one for one in said if one)
@@ -151,9 +209,11 @@ class _Teller:
             return self.say[name].format(day=self._named(days[0]), what=self._some(entries))
         if len(days) == 2 and count[days[0]] > 1:
             return self.say["two_fullest"].format(day=self._named(days[0]), other=self._named(days[1]))
-        return self.say["no_fullest"]
+        return self.say["one_each" if count[days[0]] == 1 else "no_fullest"]
 
-    def _named(self, day: date) -> str:
+    def _named(self, day: date | None) -> str:
+        if day is None:
+            return ""
         ahead = (day - self.today).days
         if ahead < 2:
             return self.say["name_tomorrow" if ahead else "name_today"]

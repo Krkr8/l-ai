@@ -299,6 +299,10 @@ class Connectors:
         rows = self.store.all("SELECT id, name FROM connectors WHERE NOT enabled ORDER BY created_at")
         return [row["name"] for row in rows if allowed is None or row["id"] in allowed]
 
+    def names(self, ids: set[str]) -> list[str]:
+        rows = self.store.all("SELECT id, name FROM connectors ORDER BY created_at")
+        return [row["name"] for row in rows if row["id"] in ids]
+
     def private(self) -> set[str]:
         """The connectors whose words stay with the models on this computer."""
         return {row["id"] for row in self.store.all("SELECT id FROM connectors WHERE local_only")}

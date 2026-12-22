@@ -101,6 +101,33 @@ describe("today", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("leads to the tools that nobody has looked at yet", async (t) => {
+    const w = await world(t, { model: "speaks", connectors: { Tasks: "tasks" } });
+    const { page } = w;
+    await page.evaluate(
+      async ([address]) => {
+        await fetch("/api/connectors", { method: "POST", body: JSON.stringify({ address, name: "Chores" }) });
+      },
+      [`${w.connectors.address}/tasks/mcp`],
+    );
+    const chores = (await known(page)).connectors.find((one) => one.name === "Chores");
+    const wish = "Is tomorrow quiet, and how is the weather?";
+    await page.evaluate(
+      (values) => fetch("/api/scheduled", { method: "POST", body: JSON.stringify(values) }),
+      { name: "Both", days: [0], time: "04:00", wish, lookups: [{ connector: chores.id }] },
+    );
+    await to(page, "#/settings/scheduled");
+    await page.getByText("Nothing is looked up in Chores until you have looked at its tools.").waitFor();
+    const { scheduled } = await known(page);
+    await page.evaluate((id) => fetch(`/api/scheduled/${id}/send`, { method: "POST" }), scheduled[0].id);
+    await to(page, "#/today");
+    await page.getByText("Look at the tools of Chores first.").waitFor();
+    await page.getByText("knows the weather or the news").waitFor();
+    await button(page, "Look at its tools").click();
+    await page.getByText("Look at what Chores can do.").waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+
   it("never calls a day free when it looks nowhere, and leads to where that is chosen", async (t) => {
     const w = await world(t, { model: "speaks" });
     const { page } = w;

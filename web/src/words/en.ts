@@ -374,7 +374,7 @@ export const en = {
   "problem.cut_off": "The connection broke before the reply was finished. Try again.",
   "problem.refused": "The model declined to answer this.",
   "problem.failed": "Something went wrong while writing the reply. Try again.",
-  "problem.paused_before": "AI on this computer is paused, so this wasn't answered.",
+  "problem.paused_before": "AI on this computer was paused, so this wasn't answered.",
   "problem.paused": "AI on this computer was paused before this was finished.",
   "problem.no_file": "The file of this model isn't where it was. Put it back, or choose another model.",
   "problem.no_program":
@@ -657,6 +657,12 @@ export const en = {
   "schedule.go_on": "Go on",
   "schedule.looks_off": "{names} is switched off, so nothing is looked up there.",
   "schedule.looks_nowhere": "{names} can't be used any more. Choose where it looks.",
+  "schedule.trouble_unseen": "Look at the tools of {name} first. Until then, nothing is looked up there.",
+  "schedule.looks_unseen": "Nothing is looked up in {names} until you have looked at its tools.",
+  "schedule.why_live": "Nothing this message looks in knows the weather or the news, so it leaves them out.",
+  "schedule.day_today": "today",
+  "schedule.day_tomorrow": "tomorrow",
+  "schedule.day_later": "in {count} days",
   "schedule.trouble_removed": "{name} was removed, so nothing was looked up there.",
   "schedule.trouble_error": "{name} answered with an error.",
 

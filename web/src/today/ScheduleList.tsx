@@ -53,6 +53,7 @@ function ScheduleRow({ row }: { row: Row }) {
   const known = (one: WhatToLookUp) => there.find((other) => other.id === one.connector);
   const where = names(row.lookups.filter((one) => known(one)?.on));
   const off = names(row.lookups.filter((one) => known(one)?.on === false));
+  const waits = names(row.lookups.filter((one) => known(one)?.on && known(one)?.state === "unseen"));
   const lost = names(row.lookups.filter((one) => !known(one)));
   return (
     <li data-off={!row.on || undefined}>
@@ -74,6 +75,9 @@ function ScheduleRow({ row }: { row: Row }) {
             <small className="careful">{t("schedule.looks_nowhere_yet")}</small>
           )}
           {row.on && off && <small>{t("schedule.looks_off", { names: off })}</small>}
+          {row.on && waits && (
+            <small className="careful">{t("schedule.looks_unseen", { names: waits })}</small>
+          )}
           {row.on && lost && (
             <small className="careful">{t("schedule.looks_nowhere", { names: lost })}</small>
           )}

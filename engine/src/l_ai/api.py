@@ -213,6 +213,8 @@ class Api:
             await self.sources.server.rest()  # it starts again the new way
         if "rest_after" in values:
             self.sources.server.rest_later()
+        if "language" in values:
+            self.hub.tell("scheduled", scheduled=self.scheduled())  # the ready messages speak it too
         return JSONResponse({})
 
     async def on_desktop(self, request: Request) -> Response:

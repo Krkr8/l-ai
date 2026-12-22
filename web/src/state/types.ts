@@ -70,7 +70,7 @@ export type FactsData = {
   /** Whether anything was looked up at all. */
   looked: boolean;
   texts: { from: string; text: string }[];
-  trouble: { from: string; problem: string }[];
+  trouble: { from: string; problem: string; connector?: string }[];
 };
 
 /** Values can be words for days, such as "in 3 days". Without a tool the engine chooses. */

@@ -387,7 +387,7 @@ export const ar: Words = {
   "problem.cut_off": "انقطع الاتصال قبل أن ينتهي الرد. حاول من جديد.",
   "problem.refused": "رفض النموذج الإجابة عن هذا.",
   "problem.failed": "حدث خطأ أثناء كتابة الرد. حاول من جديد.",
-  "problem.paused_before": "الذكاء الاصطناعي على هذا الحاسوب متوقف مؤقتًا، لذلك لم يُجَب عن هذا.",
+  "problem.paused_before": "الذكاء الاصطناعي على هذا الحاسوب كان متوقفًا مؤقتًا، لذلك لم يُجَب عن هذا.",
   "problem.paused": "أُوقف الذكاء الاصطناعي على هذا الحاسوب قبل أن ينتهي هذا.",
   "problem.no_file": "ملف هذا النموذج ليس في مكانه. أعده إليه، أو اختر نموذجًا آخر.",
   "problem.no_program":
@@ -687,6 +687,12 @@ export const ar: Words = {
   "schedule.looks_off": "{names} متوقف، لذلك لا يُبحث فيه عن شيء.",
   "schedule.looks_nowhere": "لم يعد ممكنًا استخدام {names}. اختر أين تبحث الرسالة.",
   "schedule.trouble_removed": "أُزيل {name}، لذلك لم يُبحث فيه عن شيء.",
+  "schedule.trouble_unseen": "اطّلع على أدوات {name} أولًا. حتى ذلك الحين لا يُبحث فيه عن شيء.",
+  "schedule.looks_unseen": "لا يُبحث عن شيء في {names} حتى تطّلع على أدواته.",
+  "schedule.why_live": "لا شيء مما تبحث فيه هذه الرسالة يعرف الطقس أو الأخبار، لذلك تتركهما.",
+  "schedule.day_today": "اليوم",
+  "schedule.day_tomorrow": "غدًا",
+  "schedule.day_later": "بعد {count} أيام",
   "schedule.trouble_error": "أجاب {name} بخطأ.",
 
   "settings.title": "الإعدادات",

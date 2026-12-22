@@ -6,7 +6,7 @@ They are collected in the chat **Today**, at the top of the sidebar. You can ask
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/today-dark.png">
-  <img alt="The chat Today with a morning message: two sentences, and below them a list of what is overdue and what is due today" src="images/today-light.png">
+  <img alt="The chat Today with an evening message: what is still open today and what comes tomorrow, and below that the same as a list" src="images/today-light.png">
 </picture>
 
 ## Switch one on
@@ -35,7 +35,11 @@ If the computer was off or asleep, the message comes later, and says so. If too 
 
 **Morning**, **Evening** and **The week ahead** are written by the app itself, without a model. So they say exactly what was looked up, arrive at once, and also come while AI is paused. A model reads along only when a connector answers with a text that is no list, such as a web page.
 
-When you ask for something in your own words, a model writes the sentences above the list. Code does the rest: it looks things up, sorts them by day and writes the list. The model's sentences are checked too. When a day, a time or a number in them doesn't fit the lookup, you get the list alone. The same happens when no model is there or AI is paused.
+When you ask for something in your own words, a model writes the sentences above the list. Code does the rest: it looks things up, sorts them by day and writes the list. The model's sentences are checked too. Only those stay that name something on the list, count it, or greet you. If what is left isn't the whole answer, L-Ai writes the message itself.
+
+If you ask about tomorrow or the week, the message covers those days, even when **Days it should cover** says less. The weather or the news can only come from a connector that knows them. Without one, the message says so instead of guessing. For a joke or a poem the model writes freely, but it doesn't see your list, and L-Ai adds the facts below.
+
+While AI is paused, or when no model is there, you get the list alone.
 
 If a connector can't be reached, L-Ai tries again a few times. Then the message says what is missing.
 

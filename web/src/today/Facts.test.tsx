@@ -61,6 +61,10 @@ describe("a message that came by itself", () => {
     expect(stuck([{ from: "Tasks", problem: "switched_off" }]).textContent).toBe(
       "Tasks is switched off, so nothing was looked up there.",
     );
+    expect(stuck([{ from: "Tasks", problem: "unseen", connector: "x" }]).textContent).toContain(
+      "Look at the tools of Tasks first.",
+    );
+    expect(facts({ why: "live", looked: false }).textContent).toContain("the weather or the news");
     expect(facts({ trouble }).textContent).not.toContain("Nothing is due");
   });
 });

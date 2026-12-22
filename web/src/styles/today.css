@@ -210,7 +210,6 @@ p.looks {
 }
 .facts .when {
   color: var(--soft);
-  font-variant-numeric: tabular-nums;
 }
 .facts .when::first-letter {
   text-transform: uppercase;

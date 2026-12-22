@@ -126,9 +126,9 @@ I can put the bread on your list too:`;
   await shoot("connector", page, page.getByRole("dialog"));
   await page.getByRole("button", { name: "Use it like this", exact: true }).click();
 
-  // A morning message.
+  // A scheduled message that fits the hour in the picture.
   await to("#/today");
-  await page.getByRole("button", { name: /Morning/ }).click();
+  await page.getByRole("button", { name: new Date().getHours() < 12 ? /^Morning/ : /^Evening/ }).click();
   await page.getByRole("dialog").getByText("List tasks").first().waitFor();
   await page.getByRole("button", { name: "More", exact: true }).click();
   await choose(page, page.getByLabel("Days it should cover"), "The day after too");
