@@ -269,10 +269,11 @@ a.button {
   font-size: 14px;
 }
 #backup .saved .link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   color: var(--soft);
+}
+#backup .saved .link svg {
+  margin-inline-end: 5px;
+  vertical-align: -2px;
 }
 .restore {
   display: grid;

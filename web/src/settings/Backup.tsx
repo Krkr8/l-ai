@@ -6,7 +6,7 @@ import { Sheet } from "../pieces/Sheet";
 import * as actions from "../state/actions";
 import { Problem } from "../state/api";
 import { shared } from "../state/little";
-import { attempt, say } from "../state/page";
+import { attempt } from "../state/page";
 import { go } from "../state/route";
 import { get, useKnown } from "../state/store";
 import type { Backup, Looked } from "../state/types";
@@ -177,14 +177,7 @@ function Restore({ file, close }: { file: File; close: () => void }) {
         {!nothing && <Counts counts={step.added} />}
         {step.added.connectors > 0 && <p className="careful">{t("backup.sign_in_again")}</p>}
         <div className="buttons">
-          <button
-            type="button"
-            className="button main"
-            onClick={() => {
-              close();
-              say(t("backup.done"));
-            }}
-          >
+          <button type="button" className="button main" onClick={close}>
             {t("backup.fine")}
           </button>
         </div>

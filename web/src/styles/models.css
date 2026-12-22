@@ -756,6 +756,9 @@
     padding-block-end: var(--under);
     animation-name: rise;
   }
+  .sheet > header:not(:has(.icon:first-child)) {
+    padding-inline-start: 18px;
+  }
   .sheet .inside {
     padding-inline: 18px;
   }
