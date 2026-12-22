@@ -39,6 +39,8 @@ chmod +x L-Ai_*.AppImage
 ./L-Ai_*.AppImage
 ```
 
+If it says that FUSE is missing, as on Ubuntu, put `APPIMAGE_EXTRACT_AND_RUN=1 ` in front of the second line.
+
 On Ubuntu 22.04, Debian 12 and newer ones, you can install the `.deb` instead:
 
 ```sh

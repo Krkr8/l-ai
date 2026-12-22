@@ -59,7 +59,7 @@ npm run test:page
 
 The first line is needed only once. It fetches the browser for the tests.
 
-The check for secrets needs [gitleaks](https://github.com/gitleaks/gitleaks). Without it, that check is skipped on your computer and runs on GitHub.
+The check for secrets needs [gitleaks](https://github.com/gitleaks/gitleaks), and the checks of the window need Rust. Without them, these checks are skipped on your computer and run on GitHub.
 
 ## Build the installers
 

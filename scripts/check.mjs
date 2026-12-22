@@ -57,11 +57,17 @@ const ordered = (parts) => {
   return [...parts.slice(0, at), ...parts.slice(path), ...parts.slice(at, path)];
 };
 
+/** Not everybody needs everything. On GitHub all of it has to be there. */
+const optional = ["gitleaks", "cargo"].filter(
+  (one) => spawnSync(one, ["--version"], { shell: windows }).status !== 0,
+);
+const missing = (program) => !process.env.CI && optional.includes(program);
+
 const results = await Promise.all(
   list.map(([name, parts]) => {
     const [program, ...rest] = ordered(parts);
-    if (program === "gitleaks" && spawnSync("gitleaks", ["version"]).error) {
-      console.log(`- ${name}: skipped, gitleaks isn't installed (CI runs it)`);
+    if (missing(program)) {
+      console.log(`- ${name}: skipped, ${program} isn't installed (GitHub runs it)`);
       return true;
     }
     return new Promise((done) => {
