@@ -7,7 +7,7 @@
 //
 // Updating from within the app needs the .sig files beside the newer installer, as the build makes them.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
@@ -66,6 +66,33 @@ function engines() {
   } catch {
     return [];
   }
+}
+
+/** Every process of the open app: how much memory it has for itself, and its processor time until now in ms. */
+function used() {
+  if (windows) {
+    const script = `$all = Get-CimInstance Win32_Process; $ids = @($all | Where-Object Name -eq 'l-ai.exe' | ForEach-Object ProcessId)
+      do { $more = @($all | Where-Object { $ids -contains $_.ParentProcessId -and $ids -notcontains $_.ProcessId } | ForEach-Object ProcessId); $ids += $more } while ($more)
+      $all | Where-Object { $ids -contains $_.ProcessId } | ForEach-Object { "$($_.ProcessId) $($_.Name) $([long]$_.PrivatePageCount) $(($_.KernelModeTime + $_.UserModeTime) / 10000)" }`;
+    return powershell(script)
+      .split(/\r?\n/)
+      .map((line) => line.split(" "))
+      .map(([id, name, bytes, ms]) => ({ id, name, mb: bytes / 1e6, ms: Number(ms) }));
+  }
+  const kids = (id) => {
+    const found = spawnSync("pgrep", ["-P", id], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+    return [id, ...found.flatMap(kids)];
+  };
+  return run("pgrep", "-x", "l-ai")
+    .split("\n")
+    .flatMap(kids)
+    .filter((id, at, all) => all.indexOf(id) === at && existsSync(`/proc/${id}/smaps_rollup`))
+    .map((id) => {
+      const [, name, rest] = readFileSync(`/proc/${id}/stat`, "utf8").match(/\((.*)\) (.*)/);
+      const [user, system] = rest.split(" ").slice(11, 13).map(Number);
+      const kb = readFileSync(`/proc/${id}/smaps_rollup`, "utf8").match(/^Pss:\s+(\d+)/m)[1];
+      return { id, name, mb: kb / 1000, ms: (user + system) * 10 };
+    });
 }
 
 /** What PowerShell needs to look at windows and to press keys. */
@@ -382,6 +409,31 @@ const checks = {
     spawn(system.program, [], { env, stdio: "ignore" });
     await until("the window again", () => system.hasWindow());
     console.log(`     back after ${Date.now() - started} ms, with starting the program once more`);
+    await quit(app);
+  },
+  "rests while nobody uses it": async () => {
+    const app = await open();
+    const notes = [];
+    for (const what of ["open", "in the tray"]) {
+      if (what !== "open") {
+        system.close(app);
+        await until("the window to go", () => !system.hasWindow());
+      }
+      await sleep(8000);
+      const before = new Map(used().map((one) => [one.id, one.ms]));
+      const started = Date.now();
+      await sleep(15_000);
+      const now = used();
+      const spent = now.reduce((sum, one) => sum + one.ms - (before.get(one.id) ?? 0), 0);
+      const part = (100 * spent) / (Date.now() - started);
+      const memory = now.reduce((sum, one) => sum + one.mb, 0);
+      const list = now.map((one) => `${one.name} ${one.mb.toFixed(0)}`).join(", ");
+      notes.push(`${what}: ${memory.toFixed(0)} MB (${list}), ${part.toFixed(1)}% of one processor core`);
+      console.log(`     ${notes.at(-1)}`);
+      assert.ok(now.length >= 3, "not all of its processes were found");
+      assert.ok(part < 5, "it is busy with something");
+      assert.ok(memory < 700, "it uses a lot of memory");
+    }
     await quit(app);
   },
   "closes for good when the person wants that": async () => {
