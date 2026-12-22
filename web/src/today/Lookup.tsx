@@ -59,7 +59,11 @@ export function Lookup({ connector, ahead, chosen, change }: Props) {
         aria-controls={id}
         onClick={() => setOpen(!open)}
       >
-        <span>{tool ? sentence(tool, values) : t("schedule.nothing_fits", { name: connector.name })}</span>
+        <span>
+          {tool
+            ? sentence(tool, chosen.tool ? values : withoutDays(values))
+            : t("schedule.nothing_fits", { name: connector.name })}
+        </span>
         <ChevronDown size={15} />
       </button>
       {open && (
@@ -106,6 +110,12 @@ const text = (value: unknown) => (value === undefined || value === null ? "" : S
 /** Values that fit into one field. Lists and groups are left as they are. */
 const simple = (about: { type?: unknown }, value: unknown) =>
   typeof value !== "object" && ![about.type].flat().some((one) => one === "object" || one === "array");
+
+/** How far it looks follows from "Days it should cover". It asks for a day more, which reads like a mistake there. */
+const withoutDays = (values: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(values).filter(([, one]) => !/^(today|tomorrow|in \d+ days)$/.test(String(one))),
+  );
 
 /** Days are kept as English words, such as "in 3 days". The person reads them in their own language. */
 function inWords(value: unknown): unknown {

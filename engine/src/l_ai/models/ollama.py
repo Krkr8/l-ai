@@ -19,6 +19,7 @@ from .base import (
     client,
     complaint,
     connection_problem,
+    in_order,
 )
 
 
@@ -111,5 +112,7 @@ def _messages(turns: tuple[Turn, ...]) -> list[dict[str, Any]]:
             messages.append(message)
         else:
             images = {"images": [image.data for image in turn.images]} if turn.images else {}
-            messages.append({"role": "user", "content": turn.text, **images})
+            # Ollama puts each picture where its own sign for one stands.
+            text = "\n".join(one if isinstance(one, str) else "[img]" for one in in_order(turn))
+            messages.append({"role": "user", "content": text if turn.images else turn.text, **images})
     return messages

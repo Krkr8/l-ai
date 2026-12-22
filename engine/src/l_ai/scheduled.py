@@ -133,8 +133,10 @@ class Scheduled:
     # --- what the person sets
 
     def all(self) -> list[dict[str, Any]]:
+        # With the days that the person chose. How far a wish reaches beyond them is worked out when it is sent.
         return [
-            self._brief(self._here(row)) for row in self.store.all("SELECT * FROM scheduled ORDER BY time, created_at")
+            self._brief({**self._here(row), "ahead": row["ahead"]})
+            for row in self.store.all("SELECT * FROM scheduled ORDER BY time, created_at")
         ]
 
     def _brief(self, row: dict[str, Any]) -> dict[str, Any]:
@@ -157,7 +159,16 @@ class Scheduled:
     def _here(self, row: sqlite3.Row) -> dict[str, Any]:
         """As it counts now: a ready message in the language of the app, with all the days that its wish is about."""
         name, wish = ready.here(row["name"], row["wish"], self.settings.language)
-        return {**dict(row), "name": name, "wish": wish, "ahead": ready.days_for(wish, row["ahead"])}
+        return {**dict(row), "name": name, "wish": wish, "ahead": self._days(row, wish)}
+
+    def _days(self, row: sqlite3.Row, wish: str) -> int:
+        """As many days as the wish speaks of, but no more than a lookup shows that somebody filled in themselves."""
+        today = self.now().date()
+        days = ready.days_for(wish, row["ahead"], today)
+        ends = [
+            end for one in json.loads(row["lookups"]) if one["tool"] and (end := lookups.last_day(one["values"], today))
+        ]
+        return max(0, min([days, *((end - today).days for end in ends)]))
 
     def tell(self) -> None:
         self.hub.tell("scheduled", scheduled=self.all())
@@ -402,7 +413,7 @@ class Scheduled:
         now = self.now()
         away = self.replies.models.is_away(model)
         shown = self._material(row, list(came), now)
-        why, words = "", ""
+        why, words, missed = "", "", False
         given = [one for one in came if not (away and one.private)]
         material = self._material(row, given, now, whole=len(given) == len(came))
         listed_only = bool(came) and not shown.texts
@@ -417,9 +428,12 @@ class Scheduled:
             more = telling.wants_more(row["wish"])
             if listed_only and not shown.groups and not more:
                 words = plainly  # an empty list needs nobody who words it
-                raise Speechless("")
+                raise Speechless("partly" if words else "")
             if not came and wording.is_about_their_day(row["wish"]):
                 raise Speechless("nowhere")  # nobody looked, so whatever a model says about the day is a guess
+            if listed_only and plainly and not more and ready.is_far(row["wish"]):
+                words = plainly  # a model takes the days it sees for all there is
+                raise Speechless("" if telling.is_answered(row["wish"]) else "partly")
             found = self.replies.models.find(model)
             step = self.chats.new_part(chat, message, "step", data={"what": "wording", "state": "busy"})
             try:
@@ -430,8 +444,10 @@ class Scheduled:
                     made_up = await telling.write(found, telling.alone(material), self.settings["name"])
                     words = "\n\n".join(one for one in (made_up, plainly) if one)
                 else:
-                    words = await telling.write(found, material, self.settings["name"]) or plainly
-                why = "" if words else "untrue" if came else "nowhere"
+                    words = await telling.write(found, material, self.settings["name"])
+                    missed = listed_only and (not words or telling.may_miss(row["wish"], words))
+                    words = words or plainly
+                why = "partly" if words and missed else "" if words else "untrue" if came else "nowhere"
             finally:
                 self.chats.drop_part(message, step)
         except ModelProblem as problem:
@@ -440,7 +456,7 @@ class Scheduled:
             why = "no_model"
         except Speechless as speechless:
             why = str(speechless)
-        if telling.cant_know(shown) and why in ("", "untrue", "nowhere"):
+        if telling.cant_know(shown) and why in ("", "partly", "untrue", "nowhere"):
             why = "live"
         if words:
             self.chats.new_part(chat, message, "text", words)
@@ -456,7 +472,10 @@ class Scheduled:
         listed = wording.as_text(shown.groups, shown.texts, missing)
         self.chats.new_part(chat, message, "facts", listed, data)
         if came:
-            self.replies.turns.keep(message, Turn("assistant", f"{words}\n\n{listed}".strip()))
+            last = now.date() + timedelta(row["ahead"])
+            seen = f"[From the app: only what is due up to {dates.named(last)} was looked up.]" if listed_only else ""
+            told = "\n\n".join(one for one in (words, listed, seen) if one)
+            self.replies.turns.keep(message, Turn("assistant", told))
         if words or shown.numbered:
             return words.replace("**", "").replace("\\", "") or ", ".join(shown.numbered[:4])
         if missing:

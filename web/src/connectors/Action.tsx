@@ -28,11 +28,12 @@ function Lookup({ data, answer }: { data: ActionData; answer: string }) {
   const id = useId();
   const busy = data.state === "running";
   const sent = inOneLine(data.input);
+  const what = busy ? "action.looking" : data.state === "done" ? "action.looked" : "action.tried";
   return (
     <div className="steps lookup" data-busy={busy || undefined} data-state={data.state}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id}>
         <span className="one" dir="auto">
-          <b>{t(busy ? "action.looking" : "action.looked", { where: data.where })}</b> {titleOfTool(data)}
+          <b>{t(what, { where: data.where })}</b> {titleOfTool(data)}
           {sent && `, ${sent}`}
         </span>
         <ChevronDown size={15} />

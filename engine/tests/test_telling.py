@@ -72,8 +72,77 @@ def test_a_wish_covers_the_days_it_speaks_of() -> None:
         "What comes this week?": 7, "What should be done before the weekend?": 7, "What did I do last week?": 0,
         "What is on today?": 0, "ماذا لدي غدًا؟": 1, "ماذا ينتظرني هذا الأسبوع؟": 7, "ماذا أنجزت الأسبوع الماضي؟": 0,
     }.items():  # fmt: skip
-        assert ready.days_for(wish, 0) == days, wish
-        assert ready.days_for(wish, 7) == 7
+        assert ready.days_for(wish, 0, NOW.date()) == days, wish
+        assert ready.days_for(wish, 7, NOW.date()) == 7
+
+
+def test_a_wish_about_a_long_time_is_counted_by_the_app() -> None:
+    for wish, days in {
+        "How many tasks do I still have to do this month?": 9, "What comes next month?": 40,
+        "Is there anything in January?": ready.FAR, "How many tasks are open in total?": ready.FAR,
+        "Tell me only the tasks with high priority, and how many tasks are open in total.": ready.FAR,
+        "How many tasks do I have?": ready.FAR, "What is due in the next two weeks?": ready.FAR,
+        "كم مهمة مفتوحة لدي في المجموع؟": ready.FAR, "ماذا لدي هذا الشهر؟": 9,
+    }.items():  # fmt: skip
+        assert ready.days_for(wish, 0, NOW.date()) == days, wish
+        assert ready.is_far(wish), wish
+    for wish in ("How many tasks do I have today?", "How many are overdue?", "How many things come this week?",
+                 "Tell me all that is due today.", "What did I do last month?", "كم مهمة لدي اليوم؟"):  # fmt: skip
+        assert not ready.is_far(wish), wish
+
+
+def test_it_says_how_far_it_counted() -> None:
+    assert ready.plainly(mixed("How many tasks do I still have to do this month?", 9)) == (
+        "In all up to December 31: 6, 1 of them overdue. Today: **Dentist** and **Water the plants**. "
+        "Overdue: **Pay the bill**. Tomorrow: **Pick up 12 chairs** and **Return 3 books**. One more comes after that."
+    )
+    assert ready.plainly(mixed("كم مهمة لدي هذا الشهر؟", 9)).startswith("المجموع حتى 31 ديسمبر: 6، منها متأخر: 1. ")
+    empty = wording.Material("How many tasks are left this month?", NOW, [], [], True, 9)
+    assert ready.plainly(empty) == "Nothing is due up to December 31."
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You have two tasks this month.",
+        "You have one task left for this month.",
+        "There are three tasks open in total.",
+        "You have two high-priority tasks today.",
+        "You have two tasks with high priority today.",
+        "In total three tasks are open: [1], [2] and [3].",
+        "You have five tasks this week.",
+        "You finished nothing today.",
+        "You have done no tasks today.",
+    ],
+)
+def test_nobody_counts_what_was_not_looked_at(text: str) -> None:
+    assert telling.known(text, mixed("How many tasks do I have?"))[1], text
+    empty = wording.Material("What did I finish today?", NOW, mixed("", 0).groups[:1], [], True)
+    assert telling.known(text, empty)[1], text
+
+
+def test_what_an_answer_may_leave_out() -> None:
+    for wish, said, missing in (
+        ("How many tasks do I have today?", "You have two tasks today.", False),
+        ("How many tasks do I have today, and where do I start?", "You have two tasks today.", True),
+        ("What is on today and tomorrow?", "Today: **Dentist**.", False),
+        ("Which day is free?", "The fullest day is today.", True),
+        ("How many tasks do I have today, and when does the library close?", "Start with **Dentist**.", True),
+    ):
+        assert telling.may_miss(wish, said) == missing, wish
+
+
+def test_a_plain_count_is_a_whole_answer() -> None:
+    for wish in ("How many tasks do I still have to do this month?", "كم مهمة مفتوحة لدي في المجموع؟"):
+        assert telling.is_answered(wish), wish
+    for wish in ("How many important tasks do I have?", "How many tasks are open in total, and which are for today?",
+                 "What comes this month?", "How many tasks did I finish this month?"):  # fmt: skip
+        assert not telling.is_answered(wish), wish
+
+
+def test_a_count_of_one_day_stays() -> None:
+    for text in ("You have two tasks today.", "Two more things are due today: [2] and [3].", "One thing is overdue."):
+        assert telling.known(text, mixed("How many tasks do I have today?")) == (text, False)
 
 
 def test_the_app_says_it_plainly() -> None:
@@ -104,7 +173,7 @@ def test_the_first_thing_after_empty_days() -> None:
     about = wording.Material(wish, NOW, facts.groups(entries, NOW.date(), 7), [], True, 7)
     assert ready.words(about) == (
         "Nothing is due today. Nothing comes tomorrow. The first thing comes on Thursday: **A**. "
-        "The rest comes in the days after that. No day has more than one thing."
+        "One more comes after that. No day has more than one thing."
     )
 
 
@@ -119,6 +188,35 @@ def test_an_own_wish_is_answered_with_what_is_known(live: Live) -> None:
             "Still open today: **Water the tomatoes**. Tomorrow: **Return the library books**."
         )
         assert part(page, "facts")["data"]["why"] == "live" and part(page, "facts")["data"]["ahead"] == 1
+
+    live(check)
+
+
+def test_a_wish_that_reaches_further(live: Live) -> None:
+    """The person hears how far it looked, and that this may not be all they asked for."""
+
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        asked = len(here.models.log)
+        await add(here, morning(found, wish="How many tasks are open in total, and which are important?"))
+        rows = (await here.http.get("/api/state")).json()["scheduled"]
+        assert rows[0]["ahead"] == 0  # what the person chose stays what the form shows
+        page = await today(here)
+        said, data = part(page, "text")["text"], part(page, "facts")["data"]
+        assert said.startswith("In all up to ") and data["why"] == "partly" and data["ahead"] == ready.FAR
+        assert len(here.models.log) == asked  # no model counts
+
+    live(check)
+
+
+def test_a_lookup_of_ones_own_sees_no_further(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        own = [{"connector": found["id"], "tool": "list_tasks", "values": {"status": "open", "due_to": "in 3 days"}}]
+        await add(here, morning(found, wish="How many tasks are open in total?", lookups=own))
+        assert part(await today(here), "facts")["data"]["ahead"] == 3
 
     live(check)
 
@@ -170,3 +268,21 @@ def test_tools_that_nobody_has_looked_at(live: Live) -> None:
         ]
 
     live(check)
+
+
+@pytest.mark.parametrize(
+    ("wish", "text", "stays"),
+    [
+        ("How many today, and when does the library close?", "The library closes tomorrow with [5].", False),
+        ("How many today, and when does the library close?", "[2] and [3] are on today.", True),
+        ("When do I go to the dentist?", "The dentist is today: [2].", True),
+        ("When should I call the plumber?", "Call the plumber the day after tomorrow: [6].", True),
+        ("Where do I start?", "Start with [2].", True),
+        ("Who comes with me to the dentist?", "Nobody comes with you to [2].", False),
+        ("كم مهمة عندي اليوم، ومتى تغلق المكتبة؟", "غلق المكتبة غداً في [5].", False),
+        ("كم مهمة عندي اليوم، ومتى تغلق المكتبة؟", "لديك اليوم [2] و[3].", True),
+        ("متى أبدأ؟", "ابدأ بـ [2].", True),
+    ],
+)
+def test_what_no_list_tells_is_not_made_up(wish: str, text: str, stays: bool) -> None:
+    assert telling.known(text, mixed(wish, 3)) == ((text, False) if stays else ("", True))

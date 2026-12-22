@@ -18,6 +18,7 @@ from .base import (
     complaint,
     connection_problem,
     events,
+    in_order,
 )
 
 ADDRESS = "https://api.anthropic.com/v1"
@@ -164,9 +165,11 @@ def _messages(turns: tuple[Turn, ...]) -> list[dict[str, Any]]:
             ]
             messages.append({"role": "assistant", "content": content})
         else:
-            images = [
-                {"type": "image", "source": {"type": "base64", "media_type": image.type, "data": image.data}}
-                for image in turn.images
+            parts = [
+                {"type": "text", "text": one}
+                if isinstance(one, str)
+                else {"type": "image", "source": {"type": "base64", "media_type": one.type, "data": one.data}}
+                for one in in_order(turn)
             ]
-            messages.append({"role": "user", "content": [*images, {"type": "text", "text": turn.text}]})
+            messages.append({"role": "user", "content": parts})
     return [{"role": message["role"], "content": message["content"]} for message in messages]

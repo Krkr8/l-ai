@@ -182,6 +182,7 @@ export const ar: Words = {
   "wait.no_answer": "لا إجابة بعد",
   "step.many": { two: "خطوتان", few: "{count} خطوات", other: "{count} خطوة" },
 
+  "note.in_circles": "صار النموذج يكرر نفسه من هنا، فأوقفه L-Ai.",
   "note.too_long_to_finish": "صار الرد أطول مما يستطيع هذا النموذج، وينتهي هنا.",
 
   "code.copy": "نسخ الشيفرة",
@@ -197,6 +198,7 @@ export const ar: Words = {
   "action.label": "{where}: {title}",
   "action.looking": "يبحث في {where}:",
   "action.looked": "بحث في {where}:",
+  "action.tried": "حاول البحث في {where}:",
   "action.ask_change": "تنفيذ هذا في {where}؟",
   "action.ask_remove": "إزالة هذا من {where}؟",
   "action.ask_look": "البحث عن هذا في {where}؟",
@@ -689,6 +691,7 @@ export const ar: Words = {
   "schedule.trouble_removed": "أُزيل {name}، لذلك لم يُبحث فيه عن شيء.",
   "schedule.trouble_unseen": "اطّلع على أدوات {name} أولًا. حتى ذلك الحين لا يُبحث فيه عن شيء.",
   "schedule.looks_unseen": "لا يُبحث عن شيء في {names} حتى تطّلع على أدواته.",
+  "schedule.why_partly": "قد لا يجيب هذا عن كل ما طلبته. إنه يعرض ما هو مطلوب حتى {day}.",
   "schedule.why_live": "لا شيء مما تبحث فيه هذه الرسالة يعرف الطقس أو الأخبار، لذلك تتركهما.",
   "schedule.day_today": "اليوم",
   "schedule.day_tomorrow": "غدًا",

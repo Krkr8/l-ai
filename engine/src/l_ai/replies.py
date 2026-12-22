@@ -8,10 +8,10 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Protocol
 
-from . import dates, titles
+from . import circles, dates, titles
 from .actions import Actions
 from .chats import Chats, NotFound
 from .connectors import Connectors
@@ -23,7 +23,7 @@ from .mainfile import MainFile
 from .marks import Marks
 from .material import choose
 from .models import Ended, Image, Model, ModelProblem, Request, Text, Thought, Tool, ToolCall, Turn
-from .models.base import whole
+from .models.base import PICTURE, whole
 from .projects import Projects
 from .settings import Settings
 from .words import MARKS
@@ -61,7 +61,14 @@ SUGGEST = Tool(
         "required": ["line"],
     },
 )
-OFF = "In the settings of the app, {names} is off for now, so you can't look there. Say so only when they ask about it."
+OFF = (
+    "In the settings of the app, {names} is off for now, so you can't look there. Say so only when they ask about it. "
+    "What stands about it in this chat is from before that: never say that you looked it up now."
+)
+IN_CIRCLES = (
+    "[From the app, not from the person: you began to repeat the same words without end, so that was stopped. Answer "
+    "once more, briefly, and say everything only once.]"
+)
 NEWER = " Further below stands a newer list from {names}. Where they differ, only that one is right."
 OFF_SINCE = " That came from {names}, which is switched off now, so it may have changed since."
 ASKED, NO = "Shall I do this? {what}", "No, don't do that. [From the app: they pressed No on the card.]"
@@ -564,20 +571,26 @@ class Replies:
                 whole, (*fitted.turns, *extra, *nudge), tools, writing, think, careful=bool(dealing.offer.by_name)
             )
             text, calls, ended = "", [], None
+            looked, kept = 0, None  # what is left of it when it only repeats itself
             marks = Marks()
             try:
-                async for piece in model.answer(request):
-                    match piece:
-                        case Text(words):
-                            if words := marks.without(words):
-                                text += words
-                                writer.add("text", words)
-                        case Thought(words):
-                            writer.add("thought", words)
-                        case ToolCall():
-                            calls.append(piece)
-                        case Ended():
-                            ended = piece
+                async with contextlib.aclosing(model.answer(request)) as pieces:
+                    async for piece in pieces:
+                        match piece:
+                            case Text(words):
+                                if words := marks.without(words):
+                                    text += words
+                                    writer.add("text", words)
+                            case Thought(words):
+                                writer.add("thought", words)
+                            case ToolCall():
+                                calls.append(piece)
+                            case Ended():
+                                ended = piece
+                        if len(text) > looked + 150 and not circles.wants_it(dealing.said):
+                            looked, kept = len(text), circles.without(text)
+                            if kept is not None:
+                                break  # it would never stop by itself
             except ModelProblem as error:
                 known = error.facts.get("limit")
                 if error.kind == "too_long" and not smaller_once and not text:
@@ -594,6 +607,16 @@ class Replies:
                 text += rest
                 writer.add("text", rest)
             written = writer.end()
+            if kept is not None:
+                if written:
+                    self.chats.drop_part(message, written)
+                if not nudge:
+                    nudge = (Turn("assistant", kept or "…"), Turn("person", IN_CIRCLES))
+                    continue
+                text, ended = kept, Ended("done")
+                writer.add("text", text)
+                writer.end()
+                self.chats.new_part(chat, message, "note", data={"what": "in_circles"})
             assert ended is not None
             if ended.why == "length":
                 self.chats.new_part(chat, message, "note", data={"what": "too_long_to_finish"})
@@ -683,6 +706,22 @@ class Replies:
             seen |= self._looked_in(message["id"])
         return later
 
+    def _replaced(self, path: list[dict[str, Any]], until: str) -> dict[str, date]:
+        """For scheduled messages: the last day for which a later one brought a newer list from the same connectors."""
+        before = next((at for at, one in enumerate(path) if one["id"] == until), len(path))
+        known: dict[str, date] = {}
+        found: dict[str, date] = {}
+        for message in reversed(path[:before]):
+            about, data = _scheduled(message), _facts(message)
+            used = self._looked_in(message["id"])
+            if about is None or data is None or not used or data["trouble"]:
+                continue
+            if data["groups"] and used <= known.keys():
+                found[message["id"]] = min(known[one] for one in used)
+            last = date.fromisoformat(about["day"]) + timedelta(data["ahead"])
+            known |= {one: max(last, known.get(one, last)) for one in used}
+        return found
+
     async def _said(
         self, chat: str, until: str, model: Model, limit: int, notes: list[dict[str, Any]], dealing: Dealing
     ) -> list[Said]:
@@ -696,7 +735,7 @@ class Replies:
         path = self.chats.path(chat)
         if self.chats.row(chat)["kind"] == "today":
             path = _newest(_lately(path, until), until)
-        later = self._looked_later(path, until)
+        later, replaced = self._looked_later(path, until), self._replaced(path, until)
         for message in path:
             if message["id"] == until:
                 break
@@ -717,7 +756,13 @@ class Replies:
                     f'[From the app: the scheduled message "{about["name"]}", as things were {day} at {then:%H:%M}.'
                     f"{since}]"
                 )
+                rest = _after(message, replaced[message["id"]]) if message["id"] in replaced else None
+                if rest == "":
+                    continue  # all of it has come again since, as it is now
                 found.append(Said(message["id"], Turn("person", heading), private))
+                if rest:
+                    found.append(Said(message["id"], Turn("assistant", rest), private))
+                    continue
             if message["role"] == "assistant" and (kept := self.turns.of(message["id"])):
                 turns = dealing.answered(kept, message["id"])
                 if self._only_no(message["id"]):
@@ -731,19 +776,29 @@ class Replies:
                     found.append(Said(message["id"], Turn("assistant", rest), private))
                 continue
             text = _text(message)
+            seen: list[Image] = []
             images: list[Image] = []
             files = [part["data"] for part in message["parts"] if part["kind"] == "file"]
             if message["role"] == "person":
+                first: list[str] = []  # small models forget a picture that comes after other files
                 materials = await self._long_files(given, text, limit * 12 // 100)
                 for number, about in enumerate(files):
                     # Small files leave their room to the larger ones after them.
-                    room = limit * 45 // 100 - sum(map(tokens, materials))
+                    room = limit * 45 // 100 - sum(map(tokens, first + materials))
                     share = max(200, room // (len(files) - number))
                     material, pictures = await self._material(about, text, model, share, given, notes)
-                    materials.append(material)
-                    images += pictures
+                    if about["kind"] == "image" and pictures and len(files) > 1:  # it is one of the files
+                        name = only_visible(about["name"]).replace('"', "'")
+                        material = f'<file name="{name}">\nA picture:\n{material}\n</file>'
+                    if about["kind"] == "image":
+                        first.append(material)
+                        seen += pictures
+                    else:
+                        materials.append(material)
+                        images += pictures
+                images = seen + images
                 worked_out = dates.note(text, datetime.fromtimestamp(message["created"]))
-                text = "\n\n".join(one for one in (*materials, text, worked_out) if one.strip())
+                text = "\n\n".join(one for one in (*first, *materials, text, worked_out) if one.strip())
             if text.strip() or images:
                 role: Any = message["role"]
                 found.append(Said(message["id"], Turn(role, text, images=tuple(images)), private))
@@ -778,17 +833,18 @@ class Replies:
             if len(pictures) > most:
                 notes.append({"what": "file_in_part", "name": about["name"], "percent": 100 * most // len(pictures)})
         if about["kind"] == "image":
-            return ("" if images else f'<file name="{name}">\nA picture that you can\'t see.\n</file>'), images
+            return (PICTURE if images else f'<file name="{name}">\nA picture that you can\'t see.\n</file>'), images
+        places = "\n" + PICTURE * len(images) if images else ""
         pages = f' pages="{about["pages"]}"' if about.get("pages", 1) > 1 else ""
         if not text:
             scan = "Scanned pages, see the pictures." if images else "Scanned pages that you can't see."
-            return f'<file name="{name}"{pages}>\n{scan}\n</file>', images
+            return f'<file name="{name}"{pages}>\n{scan}{places}\n</file>', images
         used = await asyncio.to_thread(choose, text, question, room)
         if used.share < 1:
             given[about["id"]] = used.places
             percent = max(1, round(100 * used.share))
             notes.append({"what": "file_in_part", "name": about["name"], "percent": percent})
-        return f'<file name="{name}"{pages}>\n{_inside(used.text)}\n</file>', images
+        return f'<file name="{name}"{pages}>\n{_inside(used.text)}{places}\n</file>', images
 
     async def _long_files(self, given: dict[str, frozenset[int]], question: str, room: int) -> list[str]:
         """More of the files that were only used in part, when a later question is about another part of them."""
@@ -806,6 +862,21 @@ class Replies:
 
 def _scheduled(message: dict[str, Any]) -> dict[str, Any] | None:
     return next((part["data"] for part in message["parts"] if part["kind"] == "scheduled"), None)
+
+
+def _facts(message: dict[str, Any]) -> dict[str, Any] | None:
+    return next((part["data"] for part in message["parts"] if part["kind"] == "facts"), None)
+
+
+def _after(message: dict[str, Any], day: date) -> str:
+    """What a scheduled message found for the days after [day]."""
+    data = _facts(message) or {"groups": []}
+    lines = [
+        f"- {one['title']} ({one['day']} {one['time']})".replace(" )", ")")
+        for group in data["groups"] if group["what"] == "next"
+        for one in group["entries"] if one["day"] and one["day"] > day.isoformat()
+    ]  # fmt: skip
+    return "\n".join(["Coming up:", *lines]) if lines else ""
 
 
 def _quoted(names: list[str]) -> str:

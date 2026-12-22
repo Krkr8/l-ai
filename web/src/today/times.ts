@@ -64,6 +64,14 @@ const apart = (one: Date, other: Date) =>
       86_400_000,
   );
 
+/** The day [later] days after [day], written the same way. */
+export function dayAfter(day: string, later: number): string {
+  const then = midnight(day);
+  then.setDate(then.getDate() + later);
+  const two = (number: number) => String(number).padStart(2, "0");
+  return `${then.getFullYear()}-${two(then.getMonth() + 1)}-${two(then.getDate())}`;
+}
+
 /** A day as seen from [today]: "yesterday", "Friday", "3 March". */
 export function dayFrom(day: string, today: string): string {
   const then = midnight(day);

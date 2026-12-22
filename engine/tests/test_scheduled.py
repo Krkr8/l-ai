@@ -469,7 +469,7 @@ def test_the_ready_messages_are_those_of_the_page() -> None:
         ("en", "weekly", (0, 1, 2, 2, 2),
          "Today: **A**. Tomorrow: **B**. The rest comes in the days after that. "
          "The fullest day is Friday: **C**, **D** and **E**."),
-        ("en", "weekly", (0, 1, 2), "Today: **A**. Tomorrow: **B**. The rest comes in the days after that. "
+        ("en", "weekly", (0, 1, 2), "Today: **A**. Tomorrow: **B**. One more comes after that. "
          "No day has more than one thing."),
         ("en", "weekly", (1, 1, 7, 7), "Nothing is due today. Tomorrow: **A** and **B**. The rest comes in the days after that. "
          "The fullest days are tomorrow and next Wednesday."),
@@ -679,7 +679,7 @@ def test_made_up_words_never_arrive(live: Live) -> None:
         assert len(page.messages) == 3
         # Nothing of that can stay, so the app says it itself.
         assert part(page, "text")["text"] == "Today: **Water the tomatoes**. Nothing is overdue."
-        assert part(page, "facts")["data"]["why"] == "" and part(page, "facts")["data"]["groups"]
+        assert part(page, "facts")["data"]["why"] == "partly" and part(page, "facts")["data"]["groups"]
 
     live(check)
 
@@ -937,6 +937,39 @@ def test_a_list_from_before_the_switch_is_called_old(live: Live) -> None:
         await here.send(page, "And tomorrow?")
         await page.finished()
         assert part(page, "note") is None  # once is enough
+        speaks = {"model": "fake-openai/speaks"}
+        (await here.http.patch(f"/api/chats/{page.chat}", json=speaks)).raise_for_status()
+        honest = "Tasks is off, so this is the list from this morning."
+        here.models.orders = f"It was off before, but I was able to retrieve the list for you.\n---\n{honest}"
+        await here.send(page, "What is due today?")
+        await page.finished()
+        assert page.text() == honest
+
+    live(check)
+
+
+def test_of_an_older_list_only_the_later_days_are_left(live: Live) -> None:
+    """The week from this morning still says what comes on Friday, but no more what is overdue or due today."""
+
+    async def check(here: World) -> None:
+        def task(id: int, title: str, day: int) -> dict[str, Any]:
+            due = (date.today() + timedelta(day)).isoformat()
+            return {"id": id, "title": title, "due_date": due, "category": "", "priority": "", "notes": "", "status": "open"}  # fmt: skip
+
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        here.connectors.tasks = [task(1, "Call the baker", -1), task(2, "Sweep", 0), task(3, "Repot the fern", 4)]
+        here.models.orders = "Good morning. [2] is on today."
+        await add(here, morning(found, ahead=7))
+        await today(here)
+        here.connectors.tasks = [task(2, "Sweep", 0), task(4, "Oil the gate", 1)]
+        await add(here, morning(found, name="Evening", time="07:45", ahead=1))
+        page = await today(here)
+        await here.send(page, "What is overdue?")
+        await page.finished()
+        body = json.dumps(here.models.log[-1]["body"])
+        assert "Oil the gate" in body and "Repot the fern" in body
+        assert "Call the baker" not in body and body.count("Sweep") == body.split("Evening")[1].count("Sweep")
 
     live(check)
 

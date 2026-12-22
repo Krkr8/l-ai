@@ -238,6 +238,21 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.equal(await field.inputValue(), w.engine.data);
   });
 
+  it("after a model was added on the start page, one goes on writing", async (t) => {
+    const { page, engine, problems } = await world(t);
+    gguf(join(engine.data, "wren.gguf"), "Wren 3B");
+    await page.keyboard.press("Control+K");
+    await page.keyboard.type("Add a model");
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /^A model file/ }).click();
+    await dialog.getByLabel("Folder or file").fill(join(engine.data, "wren.gguf"));
+    await dialog.getByLabel("Folder or file").press("Enter");
+    await dialog.waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.activeElement?.matches(".box textarea"));
+    assert.deepEqual(problems, []);
+  });
+
   it("a model file is used where it is, and missed when it is gone", async (t) => {
     const w = await world(t, { model: "echo" });
     const { page } = w;

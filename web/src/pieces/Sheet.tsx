@@ -9,6 +9,8 @@ type Props = {
   title: string;
   /** Shown before the title when there is something to go back to. */
   back?: (() => void) | undefined;
+  /** Asked when it has closed: true when the cursor is somewhere better than where it came from. */
+  closed?: () => boolean;
   children: ReactNode;
 };
 
@@ -23,7 +25,7 @@ export function toFirstField(sheet: Element | null | undefined) {
 }
 
 /** A window inside the window. On a phone it covers the page from below. */
-export function Sheet({ open, close, title, back, children }: Props) {
+export function Sheet({ open, close, title, back, closed, children }: Props) {
   // A click beside it closes it, but not when something was entered: that would be gone by accident.
   const entered = useRef(false);
   return (
@@ -39,6 +41,7 @@ export function Sheet({ open, close, title, back, children }: Props) {
           onInteractOutside={(event) => {
             if (entered.current) event.preventDefault();
           }}
+          onCloseAutoFocus={(event) => closed?.() && event.preventDefault()}
           onOpenAutoFocus={(event) => {
             // Not on the cross: Enter would close what was just opened.
             event.preventDefault();

@@ -7,7 +7,7 @@ import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import type { FactsData, Part, ScheduledData } from "../state/types";
 import { problem, t, type Word } from "../words";
-import { clock, dayFrom, wholeDay } from "./times";
+import { clock, dayAfter, dayFrom, wholeDay } from "./times";
 
 /** Above a message that came by itself: what it is, and which time it is for. */
 export function Heading({ data, created }: { data: ScheduledData; created: number }) {
@@ -68,7 +68,9 @@ export function Facts({ part, about, paused }: { part: Part; about: ScheduledDat
   const nothing = data.looked && !data.groups.length && !data.texts.length && !data.trouble.length;
   return (
     <div className="facts">
-      {data.why && data.why !== "nowhere" && <p className="aside">{whyNoWords(data.why, paused)}</p>}
+      {data.why && data.why !== "nowhere" && (
+        <p className="aside">{whyNoWords(data.why, paused, dayAfter(today, data.ahead))}</p>
+      )}
       {!data.looked && <Nowhere id={about.scheduled} sure={data.why === "nowhere"} />}
       {data.groups.map((group) => (
         <section key={group.what} data-what={group.what}>
@@ -126,7 +128,8 @@ function Nowhere({ id, sure }: { id: string; sure: boolean }) {
   );
 }
 
-function whyNoWords(why: string, paused: boolean): string {
+function whyNoWords(why: string, paused: boolean, until: string): string {
+  if (why === "partly") return t("schedule.why_partly", { day: wholeDay(until) });
   if (why === "paused") return t(paused ? "schedule.why_paused" : "schedule.why_was_paused");
   if (why === "untrue") return t("schedule.why_untrue");
   if (why === "private") return t("schedule.why_private");

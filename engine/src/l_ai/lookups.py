@@ -82,6 +82,15 @@ def _in(days: int) -> str:
     return "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days"
 
 
+def last_day(values: dict[str, Any], today: date) -> date | None:
+    """The last day that a lookup shows with these values. None when nothing in them says so."""
+    days = []
+    for name, value in dates.put_right(values, None, today).items():
+        if TO.search(re.sub(r"([a-z])([A-Z])", r"\1_\2", name)) and isinstance(value, str) and dates.ISO.match(value):
+            days.append(date.fromisoformat(value[:10]))
+    return min(days, default=None)
+
+
 def ready(values: dict[str, Any], schema: dict[str, Any], day: date) -> tuple[dict[str, Any], str]:
     """The values as they are sent on [day], and what is wrong with them, if anything."""
     values = dates.put_right(values, schema, day)

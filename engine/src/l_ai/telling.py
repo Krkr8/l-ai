@@ -9,18 +9,25 @@ import re
 from collections.abc import Iterator
 from dataclasses import replace
 
+from . import dates
 from .models import Ended, Model, ModelProblem, Request, Text, Turn
 from .wording import (
     AGAIN,
+    COUNTS,
+    DONE,
     EQUAL,
     FULLEST,
     HOW_MANY,
+    IN_ALL,
+    JUST_ONE,
     LATE,
     MARK,
+    NO_DATE,
     NONE,
     NOTHING_AT_ALL,
     SOME,
     THEIR_DAY,
+    THINGS,
     Material,
     ask,
     check,
@@ -52,6 +59,29 @@ QUIET = re.compile(
     r"\b(?:free|quiet|calm|empty|clear|relax\w*|easy|light|lighter|nothing else|nothing more|all set|"
     r"(?:that is|that's|that’s) (?:all|it)|frei|ruhig|leer|entspann\w*|sonst nichts)\b|"
     r"هادي|هاديه|فارغ|خفيف|\bحر\b|\bحره\b|استرخ"
+)
+BEYOND = re.compile(
+    r"\b(?:months?|years?|ever|everything|all (?:of )?(?:your|the|my) \w+|left to do|monat\w*|jahr\w*)\b|"
+    r"شهر|سنه|عام\b|المتبقيه"
+)
+NUMBER = rf"(?:\d+|one|a|single|{'|'.join(one for one in COUNTS if one.isascii())})"
+OF_A_KIND = re.compile(  # "two high-priority tasks", "two tasks with high priority": nobody has counted those
+    rf"\b{NUMBER} (?!(?:more|other|open|new|overdue|single|further|due|weitere|offene)\b)(?!{THINGS}\b)"
+    rf"[\w-]+(?: [\w-]+)? {THINGS}\b|"
+    rf"\b{NUMBER}(?: \w+)? {THINGS} (?:with|about|that|which|from|labell?ed|marked|mit|uber|من نوع|ذات)\b"
+)
+DID = re.compile(r"\b(?:did i|finish|complete|got done|geschafft)\b|انجزت|انهيت|اكملت")
+SPECIAL = re.compile(  # only some of the tasks
+    r"\b(?:only|just|priority|priorities|important|urgent|high|low|big|small|about|with|called|for \w+|nur|wichtig\w*|"
+    r"dringend\w*|mit|uber)\b|فقط|مهمه جدا|اولويه|عاجل|هام|عن\b"
+)
+ASKS_FACT = re.compile(  # "when does the library close": a list of what is due doesn't tell that
+    r"\b(?:when|what time|where|why|who|whose|how long|how much|wann|wo|warum|wer|wie lange)\b|"
+    r"\b(?:و)?(?:متي|اين|لماذا|من هو|من هي)\b"
+)
+USUAL = re.compile(  # words in such a question that say nothing about its subject
+    rf"(?:{THINGS}|have|does|will|must|should|need|that|this|with|from|today|tomorrow|week|first|next|start|begin|"
+    r"habe|heute|morgen|woche|muss|soll|عندي|لدي|اليوم|غدا|هذا|هذه|مهمه|مهام|مهامي|الاسبوع|علي|ابدا)"
 )
 GOES_ON = re.compile(r"\s*(?i:then|after that|afterwards|next|also|finally|and|but|dann|danach|auch|ثم|بعد ذلك|وبعد)\b")
 DAY = re.compile(r"\b(today|tomorrow|heute|morgen)\b|(اليوم|غدا)")
@@ -99,6 +129,26 @@ def wants_more(wish: str) -> bool:
 def cant_know(material: Material) -> bool:
     """Somebody wants to hear the weather or the news, and nothing that was looked up is about that."""
     return ASKS_LIVE.search(plain(material.wish)) is not None and not material.texts
+
+
+def may_miss(wish: str, said: str) -> bool:
+    """Asks for something that a list of what is due often doesn't tell: a free day, what is done or has no date.
+
+    Or for several things, and all that was [said] is how many there are."""
+    asks = plain(wish)
+    return (_several(asks) and "**" not in said) or any(
+        one.search(asks) for one in (QUIET, DONE, DID, NO_DATE, ASKS_FACT)
+    )
+
+
+def is_answered(wish: str) -> bool:
+    """Whether the app has said everything itself: somebody only wants to know how many things there are."""
+    asks = plain(wish)
+    return HOW_MANY.search(asks) is not None and not (_several(asks) or SPECIAL.search(asks) or may_miss(wish, "**"))
+
+
+def _several(asks: str) -> bool:
+    return re.search(r"\b(?:and|und)\b|[,،;]| و(?=\w)|[?؟.].*\w", asks) is not None
 
 
 def alone(material: Material) -> Material:
@@ -151,6 +201,8 @@ def _may_stay(sentence: str, material: Material) -> bool:
         return False
     if not material.groups or material.texts:
         return True  # no list to hold it against
+    if _counts_too_much(sentence, words, material) or _tells_a_fact(words, material):
+        return False
     if _is_empty_as_said(words, material):
         return True
     if QUIET.search(words):
@@ -158,6 +210,53 @@ def _may_stay(sentence: str, material: Material) -> bool:
     return bool(
         "◆" in words or GREETS.match(sentence) or FULLEST.search(words) or EQUAL.search(words) or SOME.search(words)
     ) and not (NOTHING_AT_ALL.search(words) and "◆" not in words)
+
+
+def _tells_a_fact(words: str, material: Material) -> bool:
+    """ "The library closes tomorrow": asked for, and made up out of a task that only has the library in its name."""
+    asks = plain(material.wish)
+    listed = {_stem(word) for group in material.groups for one in group.entries for word in _words(one.title)}
+    said = {_stem(word) for word in _words(words)}
+    for one in ASKS_FACT.finditer(asks):
+        clause = re.split(r"[?؟.,،;]|\band\b|\bund\b", asks[one.end() :])[0]
+        about = {_stem(word) for word in _words(clause) if not USUAL.fullmatch(word)}
+        if (about - listed) & said:
+            return True
+    return False
+
+
+def _words(text: str) -> list[str]:
+    return [word for word in re.findall(r"[^\W\d_]+", plain(text)) if len(word) > 3 or not word.isascii()]
+
+
+def _stem(word: str) -> str:
+    """Rough: enough to see that "closes" is "close", and that "تغلق" is "غلق"."""
+    if word.isascii():
+        return re.sub(r"(?:ing|es|ed|s|e|en|t)$", "", word) if len(word) > 4 else word.rstrip("se")
+    bare = re.sub(r"^(?:و|ف)?(?:ال|لل|[بلك]ال|س?[يتنا])(?=\w{3})", "", word)
+    return re.sub(r"(?:ون|ين|ات|ه)$", "", bare) if len(bare) > 4 else bare
+
+
+def _counts_too_much(sentence: str, words: str, material: Material) -> bool:
+    """A number of things is only known for one day, or for what is overdue. The app counts the rest itself."""
+    if DONE.search(words) and not any(group.what == "done" for group in material.groups):
+        return True
+    counted = JUST_ONE.search(words) or any(
+        word in COUNTS or word.isdecimal() for word in _without_dates(sentence, material)
+    )
+    if not counted or not (SOME.search(words) or "◆" in words or HOW_MANY.search(plain(material.wish))):
+        return False
+    if IN_ALL.search(words) or BEYOND.search(words) or OF_A_KIND.search(words):
+        return True
+    one_day = any(one.exact for one in dates.find(MARK.sub(" ◆ ", sentence), material.now.date()))
+    return "◆" not in words and not one_day and not LATE.search(words)
+
+
+def _without_dates(sentence: str, material: Material) -> list[str]:
+    bare = MARK.sub(" ", sentence)
+    for one in reversed(dates.find(bare, material.now.date())):
+        bare = bare[: one.at[0]] + " " + bare[one.at[1] :]
+    return plain(re.sub(r"\d{1,2}:\d{2}", " ", bare)).split()
 
 
 def _is_empty_as_said(words: str, material: Material) -> bool:

@@ -108,6 +108,21 @@ class Turn:
     replay: Any = None  # for an assistant: what the same model needs back unchanged, in the same reply
 
 
+PICTURE = "\ufffc"  # stands in a text where a picture belongs
+
+
+def in_order(turn: Turn) -> list[str | Image]:
+    """The text and the pictures as they follow each other. A small model takes a picture for the file it stands in."""
+    pieces = turn.text.split(PICTURE)
+    if len(pieces) - 1 != len(turn.images):  # a part was left out, or the sign was in a text already
+        return [*turn.images, *filter(None, ["".join(pieces).strip()])]
+    found: list[str | Image] = []
+    for piece, image in zip(pieces, (*turn.images, None), strict=True):
+        found += [piece.strip()] if piece.strip() else []
+        found += [image] if image else []
+    return found
+
+
 @dataclass(frozen=True)
 class Request:
     system: str

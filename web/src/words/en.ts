@@ -174,6 +174,7 @@ export const en = {
   "wait.no_answer": "No answer yet",
   "step.many": "{count} steps",
 
+  "note.in_circles": "The model only repeated itself from here on, so L-Ai stopped it.",
   "note.too_long_to_finish": "The reply got too long for this model and ends here.",
 
   "code.copy": "Copy code",
@@ -189,6 +190,7 @@ export const en = {
   "action.label": "{where}: {title}",
   "action.looking": "Looking in {where}:",
   "action.looked": "Looked in {where}:",
+  "action.tried": "Tried to look in {where}:",
   "action.ask_change": "Do this in {where}?",
   "action.ask_remove": "Remove this from {where}?",
   "action.ask_look": "Look this up in {where}?",
@@ -659,6 +661,7 @@ export const en = {
   "schedule.looks_nowhere": "{names} can't be used any more. Choose where it looks.",
   "schedule.trouble_unseen": "Look at the tools of {name} first. Until then, nothing is looked up there.",
   "schedule.looks_unseen": "Nothing is looked up in {names} until you have looked at its tools.",
+  "schedule.why_partly": "This may not answer all you asked. It says what is due up to {day}.",
   "schedule.why_live": "Nothing this message looks in knows the weather or the news, so it leaves them out.",
   "schedule.day_today": "today",
   "schedule.day_tomorrow": "tomorrow",

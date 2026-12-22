@@ -379,6 +379,26 @@ def test_a_model_that_cannot_see_says_so(live: Live) -> None:
     live(check)
 
 
+def test_a_picture_beside_other_files_is_one_of_them(live: Live) -> None:
+    async def check(world: World) -> None:
+        picture = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (300).to_bytes(4) + (200).to_bytes(4) + bytes(9)
+        cat = (await put(world, "cat.png", picture)).json()["file"]
+        plan = (await put(world, "plan.txt", b"Water every second day")).json()["file"]
+        page = await world.chat("echo")
+        await ask_with(world, page, "What do these files say?", plan["id"], cat["id"])
+        body = asked(world)
+        assert "cat.png" in body and "Water every second day" in body
+        before, seen, after = world.models.log[-1]["body"]["messages"][-1]["content"]
+        assert seen["type"] == "image_url"  # it stands where its file is
+        assert before["text"] == '<file name="cat.png">\nA picture:'  # and before the others
+        assert after["text"].startswith("</file>") and "plan.txt" in after["text"]
+        page = await world.chat("echo")
+        await ask_with(world, page, "What is this?", cat["id"])
+        assert "cat.png" not in asked(world)  # alone it needs no words
+
+    live(check)
+
+
 def test_choosing_from_a_long_text() -> None:
     text = "\n".join(
         f"[Page {number}]\nWords about topic{number} and other things. " + "Filler text. " * 60

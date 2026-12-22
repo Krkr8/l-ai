@@ -41,6 +41,11 @@ def alive(pid: int) -> bool:
     return Path(f"/proc/{pid}").exists()
 
 
+def started_with(world: World) -> list[str]:
+    assert world.engine.server.process
+    return Path(f"/proc/{world.engine.server.process.pid}/cmdline").read_text().split("\0")
+
+
 def test_the_first_message_starts_the_model(live: Live, tmp_path: Path) -> None:
     async def check(world: World) -> None:
         page = await chat_with(world, tmp_path)
@@ -61,6 +66,15 @@ def test_the_first_message_starts_the_model(live: Live, tmp_path: Path) -> None:
         assert other.text() == "You said: Hi"
         assert first
         assert not alive(first.pid)
+        assert "--mmproj" not in started_with(world)
+
+        gguf(tmp_path / "seeing" / "mmproj-F16.gguf", kind="clip")
+        seeing = await chat_with(world, tmp_path / "seeing", "Finch")
+        await world.send(seeing, "Hi")
+        await seeing.finished()
+        words = started_with(world)
+        assert words[words.index("--mmproj") + 1].endswith("mmproj-F16.gguf")
+        assert words[words.index("--image-max-tokens") + 1] == "1024"
 
     live(check)
 

@@ -256,8 +256,10 @@ class LocalServer:
         memory = (await asyncio.to_thread(computer.look)).memory
         room = min(file.limit, 8192 if memory < 12 * computer.GB else 16384)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        # With more pieces a picture takes twice as long, and small models see things in it that aren't there.
+        eyes = ["--mmproj", str(file.eyes), "--image-max-tokens", "1024"] if file.eyes else []
         parts = [
-            str(program), "--model", str(file.path), *(["--mmproj", str(file.eyes)] if file.eyes else []),
+            str(program), "--model", str(file.path), *eyes,
             "--host", "127.0.0.1", "--port", str(self.port), "--ctx-size", str(room), "--parallel", "1",
             "--cache-ram", "1024", "--no-ui", "--offline", "--jinja",
             "--verbosity", "4",  # says where the model was put; never what is written to it

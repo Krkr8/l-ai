@@ -27,6 +27,23 @@ export function useComputer(now = true): Computer | undefined {
   return found;
 }
 
+let fresh = false; // a model was just added
+
+/** Closes the window after a model was added. A question may wait in the box, so the cursor goes there. */
+function done(name: string) {
+  fresh = true;
+  adding.set(null);
+  say(t("add.done", { name }));
+}
+
+function toTheBox(): boolean {
+  const added = fresh;
+  fresh = false;
+  if (!added || !document.querySelector(".box textarea")) return false;
+  dispatchEvent(new Event("write-now"));
+  return true;
+}
+
 /** The window for adding models. [adding] says which way was chosen. */
 export function Add() {
   const way = adding.use();
@@ -46,6 +63,7 @@ export function Add() {
       open={way !== null}
       close={() => adding.set(null)}
       title={title}
+      closed={toTheBox}
       back={shown !== "choose" ? () => adding.set("choose") : undefined}
     >
       {shown === "choose" && <Ways offers />}
@@ -136,8 +154,7 @@ function AddFile() {
   const pick = async (path: string) => {
     try {
       const { model } = await actions.addFile(path);
-      adding.set(null);
-      say(t("add.done", { name: path.split(/[\\/]/).at(-1) ?? model }));
+      done(path.split(/[\\/]/).at(-1) ?? model);
     } catch (error) {
       setTrouble(problem(error instanceof Problem ? error.code : "unknown"));
     }
@@ -203,8 +220,7 @@ function Connect({ place }: { place: Place }) {
         ...(place.kind === "address" ? { address, ...(name.trim() ? { name: name.trim() } : {}) } : {}),
       });
       if (found.source.models.length < found.available.length) return setAdded(found);
-      adding.set(null);
-      say(t("add.done", { name: found.source.name }));
+      done(found.source.name);
     } catch (error) {
       const code = error instanceof Problem ? error.code : "unknown";
       const detail = error instanceof Problem ? error.facts?.detail : undefined;
@@ -218,16 +234,7 @@ function Connect({ place }: { place: Place }) {
   }, []);
 
   if (added)
-    return (
-      <Choose
-        source={added.source}
-        models={added.available}
-        done={() => {
-          adding.set(null);
-          say(t("add.done", { name: added.source.name }));
-        }}
-      />
-    );
+    return <Choose source={added.source} models={added.available} done={() => done(added.source.name)} />;
   const busy = doing.state === "busy";
   const goesTo = place.kind === "address" ? otherComputer(address) : null;
   if (doing.state === "trouble" && doing.code === "no_keyring")

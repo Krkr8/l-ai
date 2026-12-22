@@ -55,6 +55,7 @@ describe("a message that came by itself", () => {
       "AI is paused, so this is only the list.Nothing is due.",
     );
     expect(facts({ why: "paused" }).textContent).toContain("AI was paused");
+    expect(facts({ why: "partly", ahead: 13 }).textContent).toContain("what is due up to Tuesday, March 31.");
     expect(facts({ looked: false }).textContent).toBe("");
     const trouble = [{ from: "Tasks", problem: "unreachable" }];
     expect(stuck(trouble).textContent).toContain("Tasks can't be reached");

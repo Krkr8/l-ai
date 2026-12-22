@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 from . import dates
 from .facts import Entry
-from .wording import Material, count_days, filled, fullest_days
+from .wording import FULLEST, HOW_MANY, LATE, Material, count_days, filled, fullest_days
 from .words import plain
 
 # What they ask for, as the page writes it. Whoever changes a word of it gets a model.
@@ -39,8 +39,13 @@ TEXTS = {
         "tomorrow": "Tomorrow: {what}.",
         "nothing_tomorrow": "Nothing comes tomorrow.",
         "later": "The rest comes in the days after that.",
+        "one_later": "One more comes after that.",
         "nothing_later": "Nothing else comes in the next seven days.",
         "nothing_week": "Nothing is due today or in the next seven days.",
+        "nothing_until": "Nothing is due up to {day}.",
+        "nothing_later_until": "Nothing else comes up to {day}.",
+        "counted": "In all up to {day}: {count}.",
+        "counted_late": "In all up to {day}: {count}, {late} of them overdue.",
         "fullest": "The fullest day is {day}: {what}.",
         "fullest_told": "The fullest day is {day}.",
         "no_fullest": "Several days are equally full.",
@@ -53,6 +58,7 @@ TEXTS = {
         "name_today": "today",
         "name_tomorrow": "tomorrow",
         "name_next": "next {day}",
+        "date": "{month} {day}",
         "and": " and ",
         "comma": ", ",
         "more": "{what} and {count} more",
@@ -70,8 +76,13 @@ TEXTS = {
         "tomorrow": "غدًا: {what}.",
         "nothing_tomorrow": "لا شيء غدًا.",
         "later": "ويأتي الباقي في الأيام التالية.",
+        "one_later": "ويأتي أمر آخر بعد ذلك.",
         "nothing_later": "لا يأتي شيء آخر في الأيام السبعة القادمة.",
         "nothing_week": "لا شيء مطلوب اليوم ولا في الأيام السبعة القادمة.",
+        "nothing_until": "لا شيء مطلوب حتى {day}.",
+        "nothing_later_until": "لا يأتي شيء آخر حتى {day}.",
+        "counted": "المجموع حتى {day}: {count}.",
+        "counted_late": "المجموع حتى {day}: {count}، منها متأخر: {late}.",
         "fullest": "أكثر الأيام ازدحامًا {day}: {what}.",
         "fullest_told": "أكثر الأيام ازدحامًا {day}.",
         "no_fullest": "عدة أيام مزدحمة بالقدر نفسه.",
@@ -84,6 +95,7 @@ TEXTS = {
         "name_today": "اليوم",
         "name_tomorrow": "غدًا",
         "name_next": "{day} القادم",
+        "date": "{day} {month}",
         "and": " و",
         "comma": "، ",
         "more": "{what} و{count} غيرها",
@@ -92,6 +104,24 @@ TEXTS = {
 DAYS = {
     "en": dates.DAYS,
     "ar": ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"),
+}
+
+MONTHS = {
+    "en": dates.MONTHS,
+    "ar": (
+        "يناير",
+        "فبراير",
+        "مارس",
+        "أبريل",
+        "مايو",
+        "يونيو",
+        "يوليو",
+        "أغسطس",
+        "سبتمبر",
+        "أكتوبر",
+        "نوفمبر",
+        "ديسمبر",
+    ),
 }
 
 
@@ -135,10 +165,50 @@ DAYS_ON = re.compile(
 )
 
 
-def days_for(wish: str, ahead: int) -> int:
+FAR = 62  # days, for somebody who asks about all there is
+SPAN = re.compile(
+    r"\b(?:today|tonight|heute|this (?:morning|afternoon|evening)|yesterday|gestern|(?:last|past) \w+|letzten?)\b|"
+    r"اليوم|الليله|امس|الماضي"
+)
+THIS_MONTH = re.compile(r"\b(?:(?:this|the|of the) month|(?:diesen|diesem|dieser) monats?)\b|(?:هذا|نهايه) (?:ال)?شهر")
+NEXT_MONTH = re.compile(r"\b(?:(?:next|coming|following) month|nachsten? monats?)\b|الشهر (?:القادم|المقبل)")
+ALL_OF_IT = re.compile(
+    r"\b(?:in total|total|altogether|overall|in all|(?:this|next|the whole) year|insgesamt|(?:next|coming) months|"
+    r"(?:in|next) (?:the )?(?:next )?(?:\d+|two|three|four|five|six|a few|several|couple of) "
+    r"(?:weeks|months)|fortnight|"
+    + "|".join(f"(?:in|until|till|before|by|for|of|next|bis|im) {month.lower()}" for month in (
+        *dates.MONTHS, "januar", "februar", "marz", "mai", "juni", "juli", "oktober", "dezember"))
+    + r")\b|المجموع|اجمالي|بالكامل|هذا العام|هذه السنه|الاشهر القادمه|الاسابيع القادمه|"
+    r"(?:في|حتي|قبل|شهر) (?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)"
+)  # fmt: skip
+
+
+def days_for(wish: str, ahead: int, today: date) -> int:
     """At least the days that the wish itself speaks of. "Is tomorrow quiet?" can't be told from today alone."""
     asks = plain(wish)
-    return max(ahead, 7 if DAYS_ON.search(asks) else 1 if NEXT_DAY.search(asks) else 0)
+    days = 7 if DAYS_ON.search(asks) else 1 if NEXT_DAY.search(asks) else 0
+    if THIS_MONTH.search(asks):
+        days = max(days, (_end_of_month(today) - today).days)
+    if NEXT_MONTH.search(asks):
+        days = max(days, (_end_of_month(_end_of_month(today) + timedelta(1)) - today).days)
+    return max(ahead, FAR if _is_about_all(asks) else days)
+
+
+def is_far(wish: str) -> bool:
+    """About more than a week. Then the app counts and tells by itself: a model takes what it sees for all there is."""
+    asks = plain(wish)
+    return any(one.search(asks) for one in (THIS_MONTH, NEXT_MONTH)) or _is_about_all(asks)
+
+
+def _is_about_all(asks: str) -> bool:
+    if ALL_OF_IT.search(asks):
+        return True
+    spans = (SPAN, LATE, NEXT_DAY, DAYS_ON, THIS_MONTH, NEXT_MONTH)
+    return HOW_MANY.search(asks) is not None and not any(one.search(asks) for one in spans)
+
+
+def _end_of_month(day: date) -> date:
+    return (day.replace(day=28) + timedelta(4)).replace(day=1) - timedelta(1)
 
 
 class _Teller:
@@ -158,8 +228,15 @@ class _Teller:
         if greet:
             hour = self.material.now.hour
             said.append(self.say[f"good_{'morning' if hour < 12 else 'afternoon' if hour < 18 else 'evening'}"])
+        week = self.material.ahead == 7
+        if not greet and HOW_MANY.search(plain(self.material.wish)) and self.material.whole and (now or late or coming):
+            said.append(
+                self.say["counted_late" if late else "counted"].format(
+                    day=self._last_day(), count=len(now) + len(late) + len(coming), late=len(late)
+                )
+            )
         if kind == "weekly" and not now and not coming:
-            said.append(self._line("nothing_week", [], whole="nothing_week"))
+            said.append(self._line("", [], whole="nothing_week" if week else "nothing_until"))
         elif kind == "evening":
             said.append(self._line("open", now, whole="nothing_open"))
         else:
@@ -167,7 +244,8 @@ class _Teller:
         said.append(self._line("late", late, whole="nothing_late" if kind == "morning" else ""))
         if kind != "weekly" or now or coming:
             ahead = self.material.ahead > 0
-            nothing = "nothing_tomorrow" if ahead and (kind != "weekly" or coming) else "nothing_later" if ahead else ""
+            nothing = "nothing_later" if week else "nothing_later_until"
+            nothing = "" if not ahead else "nothing_tomorrow" if kind != "weekly" or coming else nothing
             said.append(self._line("tomorrow", tomorrow, whole=nothing))
             later = coming[len(tomorrow) :]
             if later and not now and not tomorrow:  # "the rest" of nothing would make no sense
@@ -177,8 +255,8 @@ class _Teller:
                 told |= {number for number, _ in first}
                 later = later[len(first) :]
             if later:
-                said.append(self.say["later"])
-        if kind == "weekly" and (now or coming):
+                said.append(self.say["later" if len(later) > 1 else "one_later"])
+        if kind == "weekly" and (now or coming) and (week or FULLEST.search(plain(self.material.wish))):
             said.append(self._fullest(told))
         said.append(self._line("undated", self.found.get("undated", [])))
         said.append(self._line("done", self.found.get("done", [])))
@@ -188,7 +266,7 @@ class _Teller:
         """What there is, or that there is nothing. Nobody knows that when a part couldn't be looked up."""
         if entries:
             return self.say[name].format(what=self._some(entries))
-        return self.say[whole] if whole and self.material.whole else ""
+        return self.say[whole].format(day=self._last_day()) if whole and self.material.whole else ""
 
     def _some(self, entries: list[tuple[int, Entry]]) -> str:
         """Three at most: all of them stand in the list below."""
@@ -211,11 +289,21 @@ class _Teller:
             return self.say["two_fullest"].format(day=self._named(days[0]), other=self._named(days[1]))
         return self.say["one_each" if count[days[0]] == 1 else "no_fullest"]
 
+    def _last_day(self) -> str:
+        """The day up to which all of this is true."""
+        day = self.today + timedelta(self.material.ahead)
+        return self._named(day) if self.material.ahead < 2 else self._date(day)
+
+    def _date(self, day: date) -> str:
+        return self.say["date"].format(day=day.day, month=MONTHS[self.language][day.month - 1])
+
     def _named(self, day: date | None) -> str:
         if day is None:
             return ""
         ahead = (day - self.today).days
         if ahead < 2:
             return self.say["name_tomorrow" if ahead else "name_today"]
+        if ahead > 7:
+            return self._date(day)
         name = DAYS[self.language][day.weekday()]
         return self.say["name_next"].format(day=name) if ahead == 7 else name

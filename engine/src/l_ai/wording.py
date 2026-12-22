@@ -236,6 +236,7 @@ def tidy(text: str, titles: list[str]) -> str:
             text = re.sub(rf"(?<!\w)[\"“„«*]*{re.escape(title)}[\"”“»*]*(?!\w)", f"[{number}]", text, flags=re.I)
     for number, title in enumerate(titles, 1):  # "you call Call the plumber"
         text = re.sub(rf"\b{re.escape((title.split() or [title])[0])}\s+\[{number}\]", f"[{number}]", text, flags=re.I)
+    text = re.sub(r"\b(Today|Tomorrow) is (?=\[\d)", r"\1: ", text)  # "Tomorrow is Return the books"
     text = re.sub(r"[(\[]\s*(\[\d+\])\s*[)\]]", r"\1", text)
     text = re.sub(r"\[(\d+)\](?:[\s:,–-]*\[\1\])+", r"[\1]", text)
     text = re.sub(r"(?<=\d\])[ \t]+(?=\[\d)", ", ", text).strip()

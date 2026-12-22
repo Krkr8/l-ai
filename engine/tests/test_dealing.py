@@ -589,6 +589,21 @@ def test_nothing_is_promised_for_later(live: Live) -> None:
     live(check)
 
 
+def test_nobody_reads_the_names_of_tools(live: Live) -> None:
+    async def check(here: World) -> None:
+        here.models.orders = "It is noted there. I can use `suggest_for_main_file` for that.\n---\nShall I offer it?"
+        page = await here.chat("speaks")
+        await here.send(page, "What does the plan say?")
+        assert (await page.finished())["state"] == "done"
+        assert page.text() == "Shall I offer it?"
+        here.models.orders = "The function is called suggest_for_main_file."
+        await here.send(page, "What is suggest_for_main_file?")
+        await page.finished()
+        assert "suggest_for_main_file" in page.text()  # who asks for it gets it
+
+    live(check)
+
+
 def test_raw_data_is_no_answer(live: Live) -> None:
     async def check(here: World) -> None:
         raw = '{"tasks": [{"id": 11, "title": "Water the tomatoes"}]}\n\n[Worked out by the app: today is Tuesday]'

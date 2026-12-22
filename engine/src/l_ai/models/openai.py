@@ -18,6 +18,7 @@ from .base import (
     complaint,
     connection_problem,
     events,
+    in_order,
 )
 
 
@@ -150,7 +151,10 @@ def _message(turn: Turn) -> dict[str, Any]:
         return message
     if not turn.images:
         return {"role": "user", "content": turn.text}
-    images = [
-        {"type": "image_url", "image_url": {"url": f"data:{image.type};base64,{image.data}"}} for image in turn.images
+    parts = [
+        {"type": "text", "text": one}
+        if isinstance(one, str)
+        else {"type": "image_url", "image_url": {"url": f"data:{one.type};base64,{one.data}"}}
+        for one in in_order(turn)
     ]
-    return {"role": "user", "content": [*images, {"type": "text", "text": turn.text}]}
+    return {"role": "user", "content": parts}

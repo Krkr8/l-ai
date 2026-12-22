@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 
 from .models import Answering, Ended, ModelProblem, Request, Text, Turn
+from .models.base import PICTURE
 from .store import Store
 
 SUMMARY_TOKENS = 700
@@ -129,7 +130,9 @@ class Memory:
 
     async def _sum_up(self, model: Answering, before: str, chunk: list[Said]) -> str:
         names = {"person": "Person", "assistant": "Assistant", "tool": "Result"}
-        record = "\n\n".join(f"{names[one.turn.role]}: {one.turn.text}" for one in chunk)
+        record = "\n\n".join(
+            f"{names[one.turn.role]}: {one.turn.text.replace(PICTURE, '[a picture]')}" for one in chunk
+        )
         ask = f"What was noted so far:\n{before}\n\n" if before else ""
         ask += f"The conversation that followed:\n{record}\n\nWrite the complete new notes, at most 400 words."
         text, ended = "", None

@@ -49,7 +49,7 @@ function Said({ message, free }: { message: Message; free: boolean }) {
   const text = textOf(message.parts);
   const lines = text.split("\n");
   const long = text.length > LONG || lines.length > MANY;
-  if (editing) return <Editor message={message} text={text} close={() => setEditing(false)} />;
+  if (editing) return <Editor message={message} text={text} files={files} close={() => setEditing(false)} />;
   return (
     <article className="said" data-message={message.id} aria-label={t("message.you")}>
       {files.length > 0 && <Sent files={files} />}
@@ -83,13 +83,17 @@ function Said({ message, free }: { message: Message; free: boolean }) {
   );
 }
 
-function Editor({ message, text, close }: { message: Message; text: string; close: () => void }) {
+type Editing = { message: Message; text: string; files: FileBrief[]; close: () => void };
+
+/** The files stay with the message, so they stay in sight. */
+function Editor({ message, text, files, close }: Editing) {
   const [value, setValue] = useState(text);
   const save = async () => {
     if (value.trim() && (await attempt(actions.edit(message.id, value.trim())))) close();
   };
   return (
     <article className="said editing" data-message={message.id}>
+      {files.length > 0 && <Sent files={files} />}
       <form
         onSubmit={(event) => {
           event.preventDefault();

@@ -34,7 +34,7 @@ def clean(text: str) -> str | None:
     """None when this can't be a title. The first words of the chat are better then."""
     line = next((line.strip() for line in text.splitlines() if line.strip()), "")
     line = line.strip("#*_`\"'“”„«»‘’ ")
-    for start in ("title:", "titel:", "titre:", "título:", "العنوان:"):
+    for start in ("title of this conversation:", "title:", "titel:", "titre:", "título:", "العنوان:"):
         if line.lower().startswith(start):
             line = line[len(start) :]
     line = " ".join(line.strip("#*_`\"'“”„«»‘’ ").rstrip(".").split())

@@ -219,6 +219,11 @@ describe("attached files", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await page.getByRole("dialog").locator("img").waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await page.locator(".chips").count(), 0);
+    // While one edits the message, its files stay in sight: they are sent again.
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.locator(".said.editing").getByRole("button", { name: "Show balcony.png" }).waitFor();
+    await page.locator(".said.editing").getByText("watering plan.md").waitFor();
+    await page.keyboard.press("Escape");
     assert.deepEqual(w.problems, []);
   });
 

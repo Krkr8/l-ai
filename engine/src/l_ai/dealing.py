@@ -95,6 +95,17 @@ LATER = re.compile(
     r"\bich (?:versuche|probiere) (?:es|das) (?:spater|gleich|noch einmal|nochmal|erneut)|\bich erinnere dich\b|"
     r"\b(?:ساحاول|ساعيد المحاول|ساذكرك|ساخبرك (?:عندما|حين))"
 )
+NOT_LOOKED = (
+    "[From the app, not from the person: that isn't true. You looked nothing up for this answer: {names} is off. What "
+    "you know about it stands further above and may be out of date. Answer once more, and say only that.]"
+)
+LOOKED = re.compile(
+    r"\bi (?:(?:was|am|m|ve|have|just|now|still|could|can|did|also|already|been|successfully) )*(?:able to )?"
+    r"(?:retrieved?|fetch(?:ed)?|look(?:ed)? (?:it |that |this |them )?up|access(?:ed)?|pull(?:ed)?|got the list|"
+    r"check(?:ed)? (?:it|the list|your (?:list|tasks)))\b|"
+    r"\b(?:habe|konnte)\b.{0,80}\b(?:abgerufen|abrufen|nachgesehen|nachgeschaut)\b|"
+    r"\b(?:تمكنت من|استطعت|استرجعت|جلبت|بحثت في)"
+)
 NEGATION = re.compile(r"\b(?:not|nothing|no|never|t|cannot|nicht|nichts|keine?n?|لم|لن|ليس|ما)\b")
 REMEMBER = re.compile(
     r"\b(?:remember|main file|keep in mind|don t forget that|merk\w*|hauptdatei|behalte)\b|تذكر|احفظ|الملف الرئيسي"
@@ -103,6 +114,10 @@ REMEMBER = re.compile(
 NOT_RAW = (
     "[From the app, not from the person: that was raw data, which nobody wants to read. Answer what the person said "
     "once more, in normal words.]"
+)
+NOT_NAMED = (
+    "[From the app, not from the person: they don't know the names of your tools. Answer once more, in normal words "
+    "and without such a name.]"
 )
 WANTS_RAW = re.compile(r"\b(?:json|raw|rohdaten|code)\b")
 TELLS = re.compile(
@@ -158,6 +173,11 @@ def claims_it_wrote(text: str) -> bool:
         MAIN_FILE.search(one) and WROTE.search(one) and not NEGATION.search(one)
         for one in map(plain, re.split(r"[.!?:;\n]+", text))
     )
+
+
+def claims_it_looked(text: str) -> bool:
+    """Whether an answer says that something was looked up for it."""
+    return any(LOOKED.search(one) and not NEGATION.search(one) for one in map(plain, re.split(r"[.!?:;,\n]+", text)))
 
 
 def promises_more(text: str) -> bool:
@@ -462,10 +482,15 @@ class Dealing:
             return NOT_RAW, "broken"
         if self.only_says_so(text):
             return NOT_DONE, "note"
+        if any(name in text and name not in self.said for name in ("suggest_for_main_file", FIND.name)):
+            return NOT_NAMED, ""
         if self._suggested() and claims_it_saved(text):
             return NOT_SAVED, "drop"
         if not self._suggested() and claims_it_wrote(text):
             return NOT_OFFERED, "note"
+        off = self.connectors.switched_off(self.allowed)
+        if off and claims_it_looked(text) and not self.actions.of(self.message):
+            return NOT_LOOKED.format(names=", ".join(f'"{name}"' for name in off)), ""
         if promises_more(text):
             return NOT_LATER, ""
         return "", ""
