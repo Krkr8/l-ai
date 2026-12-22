@@ -15,6 +15,7 @@ import uvicorn
 from starlette.types import ASGIApp
 
 from connector_server import FakeConnectors
+from l_ai import backup
 from l_ai.engine import Engine
 from l_ai.guard import Keys
 from l_ai.server import listen
@@ -177,7 +178,7 @@ class World:
         return answer
 
 
-MODELS = ["echo", "slow", "fast", "bursts", "thinking", "waits", "tools", "bad-tools", "broken-json", "cut-off", "doer", "speaks", "boaster",
+MODELS = ["echo", "slow", "fast", "bursts", "thinking", "waits", "tools", "bad-tools", "broken-json", "cut-off", "doer", "speaks", "plays", "boaster",
           "error-inside", "too-short", "empty", "suggests", "quiet", "wrong-key", "no-credit", "rate-limit", "overloaded"]  # fmt: skip
 
 
@@ -195,6 +196,14 @@ def sources(address: str) -> list[dict[str, Any]]:
         }
         for kind in ("openai", "anthropic", "address")
     ]
+
+
+def _can_be_restored(engine: Engine, folder: Path) -> None:
+    """Whatever a test has made: a backup of it is one that L-Ai takes back."""
+    target = folder / "everything.zip"
+    backup.write(engine.store.folder, target, "", {}, "the tests")
+    backup.read(target)
+    target.unlink()
 
 
 @asynccontextmanager
@@ -241,6 +250,7 @@ async def world(folder: Path, before: World | None = None) -> AsyncIterator[Worl
         here = World(engine, http, fake, connectors, connector_home, opened, noticed, shell)
         try:
             yield here
+            _can_be_restored(engine, folder)
         finally:
             for open_page in here.pages:
                 await open_page.close()

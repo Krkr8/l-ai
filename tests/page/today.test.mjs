@@ -88,6 +88,40 @@ describe("today", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("shows a message that was sent by hand, wherever one was reading", async (t) => {
+    const w = await world(t, { model: "speaks" });
+    const { page } = w;
+    await w.orders("Drink some water.");
+    await page.evaluate(
+      (values) => fetch("/api/scheduled", { method: "POST", body: JSON.stringify(values) }),
+      { name: "Reminder", days: [0], time: "04:00", wish: "Remind me to drink some water", lookups: [] },
+    );
+    const { scheduled } = await known(page);
+    const send = () =>
+      page.evaluate((id) => fetch(`/api/scheduled/${id}/send`, { method: "POST" }), scheduled[0].id);
+    for (let count = 0; count < 9; count++) {
+      await send();
+      await until(async () => (await known(page)).chats.every((one) => !one.writing));
+    }
+    await to(page, "#/today");
+    const box = page.locator(".conversation");
+    const below = () => box.evaluate((one) => one.scrollHeight - one.clientHeight - one.scrollTop);
+    await box.hover();
+    await page.mouse.wheel(0, -900);
+    await page.waitForFunction(() => {
+      const one = document.querySelector(".conversation");
+      return one.scrollHeight - one.clientHeight - one.scrollTop > 300;
+    });
+    await to(page, "#/settings/scheduled");
+    await page.locator(".schedules button").filter({ hasText: "Reminder" }).click();
+    await button(page.getByRole("dialog"), "Save and send one now").click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await box.waitFor();
+    await page.waitForTimeout(700);
+    assert.ok((await below()) < 60, `${await below()} pixels are hidden below`);
+    assert.deepEqual(w.problems, []);
+  });
+
   it("explains itself without connectors", async (t) => {
     const w = await world(t, { model: "speaks" });
     const { page } = w;

@@ -17,7 +17,7 @@ from .context import shorten
 from .dealing import RESULTS, wrapped
 from .facts import Entry, Group
 from .models import Request, Turn
-from .words import plain
+from .words import LATE, NONE, plain
 
 SYSTEM = (
     "You are {name}. You write one short message that the person gets at a time they set. Write in the language of "
@@ -56,6 +56,10 @@ FREE = (
     "what the person wants to hear, only greet them: the app tells them the rest. You don't know the weather, the news "
     "or the name of the person either, unless it stands here."
 )
+MADE_UP = (
+    "Write that yourself, short and good. Write nothing else: no greeting, no explanation, and nothing about the "
+    "person's day, tasks or calendar, which you don't know. The app adds what is due below your words."
+)
 AGAIN = "That can't be sent: {why}. Write the whole message again."
 GROUPS = {
     "overdue": "Should have been done before today",
@@ -90,6 +94,7 @@ class Material:
     ahead: int = 0
     main: str = ""  # what the person wrote for all chats
     whole: bool = True  # whether everything could be looked up, and may be told
+    made_up: bool = False  # only a joke or the like, which stands above what the app says
 
     @property
     def numbered(self) -> list[str]:
@@ -98,7 +103,7 @@ class Material:
 
 def ask(material: Material, name: str, limit: int) -> Request:
     today = material.now.date()
-    parts = [f"It is {dates.named(today)}, {material.now:%H:%M}."]
+    parts = [] if material.made_up else [f"It is {dates.named(today)}, {material.now:%H:%M}."]
     if material.main:
         parts.append(f"What the person wrote about themselves:\n{shorten(material.main, limit // 5)}")
     number, lines = 0, []
@@ -114,7 +119,17 @@ def ask(material: Material, name: str, limit: int) -> Request:
     for where, text in material.texts:
         parts.append(wrapped(where, "lookup", shorten(text, limit * 4 // 10 // len(material.texts))))
     parts.append(f"What the person wants in this message: {material.wish}")
-    told = LISTED if lines else READ if material.texts else NOTHING if material.asked else FREE
+    told = (
+        LISTED
+        if lines
+        else READ
+        if material.texts
+        else NOTHING
+        if material.asked
+        else MADE_UP
+        if material.made_up
+        else FREE
+    )
     asks = HOW_MANY.search(plain(material.wish)) is not None
     parts.append(told.replace("{draft}", draft(material)).replace("{count}", COUNT if asks else DONT_COUNT))
     if not material.whole:
@@ -327,6 +342,8 @@ def _wrong_days(text: str, bare: str, source: str, material: Material, today: da
             fits = any(day and (day == found.first or day.weekday() == found.first.weekday()) for day in days)
             if found.exact and found.first != today and not fits:
                 return f'"{found.words}" is the wrong day for what that sentence names'
+            if found.exact and found.first > today and found.first not in days and not PASSED.search(plain(sentence)):
+                return f'"{found.words}" is over for what that sentence names, say that it is overdue'
     if material.groups and not material.texts:
         listed = {one.weekday() for one in known if one != today}
         for sentence in re.split(r"(?<=[.!?؟])\s+|\n+", bare):
@@ -409,13 +426,10 @@ def _wrong_names(bare: str, source: str) -> str:
     return ""
 
 
-LATE = re.compile(
-    r"\b(?:overdue|from before|past due|(?:was|were) due|should have been|left over|uberfallig|liegen geblieben|"
-    r"liegengeblieben|verpasst)\b|متاخر|تاخر|فات موعد"
+PASSED = re.compile(  # "it was due on Sunday" speaks of the last one, "pay it on Sunday" of the next one
+    rf"{LATE.pattern}|\b(?:since|from|last|was|were|been|missed|already|still|seit|vom|letzten?|war|waren|noch)\b|"
+    r"منذ|كان|الماضي|ما زال|لا يزال|من يوم"
 )
-
-
-NONE = re.compile(r"\b(?:nothing|no|not|none|neither|without|weder|ohne|nicht|nichts|keine?|kein)\b|لا |ليس|لم |دون ")
 NOTHING_AT_ALL = re.compile(
     r"\b(?:nothing|no (?:other |more |further )?(?:tasks?|entries|things)|none|nichts|keine (?:weiteren )?aufgaben?)\b|"
     r"لا شيء|لا يوجد|لا توجد|ليس لديك|ليس عندك"
@@ -475,7 +489,8 @@ ASKS_FOR_THEIR_DAY = re.compile(
 HOW_IT_IS = re.compile(
     r"\byou(?: ve| have| ll have| will have| ve got| have got)\b(?: \w+){0,3} (?:time|moments?|day|evening|week|"
     r"morning|afternoon|weekend|hours?)\b|"
-    r"\b(?:(?:your|the|this|a)(?: coming| next| whole)? (?:day|evening|week|morning|afternoon|weekend)(?: ahead)?|"
+    r"\b(?:(?:your|the|this|a)(?: coming| next| whole)? (?:day|evening|week|morning|afternoon|weekend|calendar|"
+    r"schedule|agenda|(?:to do |task )?list)(?: ahead)?|"
     r"today|tomorrow) (?:is|looks|will be|seems|feels|has|holds|brings)\b(?! (?:"
     + "|".join(day for day in dates.WEEKDAYS if day.isascii())
     + r"|the|\d))|"

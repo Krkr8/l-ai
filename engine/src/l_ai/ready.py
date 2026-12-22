@@ -9,8 +9,8 @@ from datetime import date, timedelta
 
 from . import dates
 from .facts import Entry
-from .wording import FULLEST, HOW_MANY, LATE, Material, count_days, filled, fullest_days
-from .words import plain
+from .wording import FULLEST, HOW_MANY, Material, count_days, filled, fullest_days
+from .words import LATE, plain
 
 # What they ask for, as the page writes it. Whoever changes a word of it gets a model.
 WISHES = {
@@ -53,6 +53,10 @@ TEXTS = {
         "first": "The first thing comes on {day}: {what}.",
         "first_ones": "The first things come on {day}: {what}.",
         "two_fullest": "The fullest days are {day} and {other}.",
+        "on_day": "On {day}: {what}.",
+        "on_day_counted": "{count} on {day}: {what}.",
+        "nothing_on_day": "Nothing is due on {day}.",
+        "day_and_date": "{day}, {date}",
         "undated": "Without a date: {what}.",
         "done": "Done today: {what}.",
         "name_today": "today",
@@ -90,6 +94,10 @@ TEXTS = {
         "first": "أول ما يأتي {day}: {what}.",
         "first_ones": "أول ما يأتي {day}: {what}.",
         "two_fullest": "أكثر الأيام ازدحامًا {day} و{other}.",
+        "on_day": "يوم {day}: {what}.",
+        "on_day_counted": "يوم {day}، العدد {count}: {what}.",
+        "nothing_on_day": "لا شيء مطلوب يوم {day}.",
+        "day_and_date": "{day}، {date}",
         "undated": "بلا تاريخ: {what}.",
         "done": "أُنجز اليوم: {what}.",
         "name_today": "اليوم",
@@ -142,6 +150,8 @@ def plainly(material: Material) -> str:
     if not material.asked or material.texts or (not material.groups and not material.whole):
         return ""
     language = "ar" if re.search(r"[\u0600-\u06ff]", material.wish) else "en"
+    if days := asked_days(material.wish, material.now.date()):
+        return filled(_Teller(material, language).tell_days(days), material.numbered)
     kind = "weekly" if material.ahead > 1 else "evening" if material.ahead else "morning"
     return filled(_Teller(material, language).tell(kind, greet=False), material.numbered)
 
@@ -166,6 +176,15 @@ DAYS_ON = re.compile(
 
 
 FAR = 62  # days, for somebody who asks about all there is
+MOST_DAYS = 366  # for somebody who names a day that is far away
+SEVERAL_DAYS = re.compile(  # in front of a day: it is where several of them begin or end
+    r"\b(?:by|until|till|before|up to|to|through|within|from|since|after|between|starting|bis|vor|binnen|von|ab|"
+    r"seit|nach|zwischen)(?: (?:the|dem|den|zum))?\s*$|(?:^|\s)(?:حتي|الي|قبل|خلال|من|منذ|بعد|بين)(?: يوم)?\s*$|"
+    r"[-–]\s*$"
+)
+LONG = re.compile(
+    r"^(?:by|until|till|before|within|bis|خلال)\b|^(?:in|بعد)\b.*(?:week|month|woche|monat|اسبوع|اسابيع|شهر)"
+)
 SPAN = re.compile(
     r"\b(?:today|tonight|heute|this (?:morning|afternoon|evening)|yesterday|gestern|(?:last|past) \w+|letzten?)\b|"
     r"اليوم|الليله|امس|الماضي"
@@ -191,20 +210,37 @@ def days_for(wish: str, ahead: int, today: date) -> int:
         days = max(days, (_end_of_month(today) - today).days)
     if NEXT_MONTH.search(asks):
         days = max(days, (_end_of_month(_end_of_month(today) + timedelta(1)) - today).days)
-    return max(ahead, FAR if _is_about_all(asks) else days)
+    named = [(one.last - today).days for one in dates.find(wish, today)]
+    return max(ahead, FAR if _is_about_all(wish, today) else days, *(min(one, MOST_DAYS) for one in named))
 
 
-def is_far(wish: str) -> bool:
+def asked_days(wish: str, today: date) -> list[date]:
+    """The days that a wish names, when one of them is after tomorrow: "on Friday", "the 25th".
+
+    None of them when it means several: "until Friday", "from Monday to Friday", "in two weeks"."""
+    found = [one for one in dates.find(wish, today) if one.last >= today]
+    for one in found:
+        if not one.exact or SEVERAL_DAYS.search(plain(wish[: one.at[0]])) or LONG.search(plain(one.words).strip()):
+            return []
+    days = sorted({one.first for one in found})
+    return days if days and (days[-1] - today).days > 1 else []
+
+
+def is_far(wish: str, today: date) -> bool:
     """About more than a week. Then the app counts and tells by itself: a model takes what it sees for all there is."""
     asks = plain(wish)
-    return any(one.search(asks) for one in (THIS_MONTH, NEXT_MONTH)) or _is_about_all(asks)
+    if any((one.last - today).days > 7 for one in dates.find(wish, today)):
+        return True
+    return any(one.search(asks) for one in (THIS_MONTH, NEXT_MONTH)) or _is_about_all(wish, today)
 
 
-def _is_about_all(asks: str) -> bool:
+def _is_about_all(wish: str, today: date) -> bool:
+    asks = plain(dates.without(wish, today))  # "by January 5" is about that day, and "in January" about a long time
     if ALL_OF_IT.search(asks):
         return True
     spans = (SPAN, LATE, NEXT_DAY, DAYS_ON, THIS_MONTH, NEXT_MONTH)
-    return HOW_MANY.search(asks) is not None and not any(one.search(asks) for one in spans)
+    named = dates.find(wish, today) or any(one.search(asks) for one in spans)
+    return HOW_MANY.search(asks) is not None and not named
 
 
 def _end_of_month(day: date) -> date:
@@ -260,6 +296,28 @@ class _Teller:
             said.append(self._fullest(told))
         said.append(self._line("undated", self.found.get("undated", [])))
         said.append(self._line("done", self.found.get("done", [])))
+        return " ".join(one for one in said if one)
+
+    def tell_days(self, days: list[date]) -> str:
+        """Only what was asked for, and what is overdue: everything else stands in the list."""
+        asks = plain(self.material.wish)
+        now, late, coming = (self.found.get(what, []) for what in ("today", "overdue", "next"))
+        said = []
+        for day in days:
+            there = [one for one in coming if one[1].day == day]
+            if day == self.today:
+                said.append(self._line("today", now, whole="nothing_today"))
+                continue
+            if day == self.today + timedelta(1):
+                said.append(self._line("tomorrow", there, whole="nothing_tomorrow"))
+                continue
+            name = self.say["day_and_date"].format(day=DAYS[self.language][day.weekday()], date=self._date(day))
+            if there:
+                how = "on_day_counted" if HOW_MANY.search(asks) else "on_day"
+                said.append(self.say[how].format(day=name, count=len(there), what=self._some(there)))
+            elif self.material.whole:
+                said.append(self.say["nothing_on_day"].format(day=name))
+        said.append(self._line("late", late, whole="nothing_late" if LATE.search(asks) else ""))
         return " ".join(one for one in said if one)
 
     def _line(self, name: str, entries: list[tuple[int, Entry]], whole: str = "") -> str:

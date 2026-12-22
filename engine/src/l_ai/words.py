@@ -119,3 +119,11 @@ def is_hidden(letter: str) -> bool:
 def visible(text: str) -> str:
     """A name without letters that nobody sees, which could turn it round or hide something."""
     return " ".join("".join(letter for letter in text if letter.isspace() or not is_hidden(letter)).split())
+
+
+# What a sentence is about, in English, German and Arabic. For text as [plain] writes it.
+LATE = re.compile(
+    r"\b(?:overdue|from before|past due|(?:was|were) due|should have been|left over|uberfallig|liegen geblieben|"
+    r"liegengeblieben|verpasst)\b|متاخر|تاخر|فات موعد"
+)
+NONE = re.compile(r"\b(?:nothing|no|not|none|neither|without|weder|ohne|nicht|nichts|keine?|kein)\b|لا |ليس|لم |دون ")

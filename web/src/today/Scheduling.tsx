@@ -9,6 +9,7 @@ import { attempt, say, scheduling } from "../state/page";
 import { go } from "../state/route";
 import { get, useKnown } from "../state/store";
 import type { Connector, Schedule, WhatToLookUp } from "../state/types";
+import { showEnd } from "../talk/Conversation";
 import { language, t, type Word } from "../words";
 import { type Example, isReady, wishOf } from "./examples";
 import { Lookup } from "./Lookup";
@@ -141,7 +142,9 @@ function Form({ id, first, entered, kept }: FormProps) {
   };
   const sendNow = async () => {
     const saved = await save();
-    if (!saved || !(await attempt(actions.sendNow(saved)))) return;
+    const sent = saved && (await attempt(actions.sendNow(saved)));
+    if (!sent) return;
+    showEnd(sent.chat);
     scheduling.set(null);
     go({ at: "today" });
   };

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import IO, Any
 
 from .files import LARGEST, LARGEST_TEXT
+from .ready import MOST_DAYS
 
 FORMAT = "l-ai-backup"
 VERSION = 1
@@ -45,7 +46,7 @@ SETTINGS = ("name", "language", "style", "mode", "notify", "rest_after", "welcom
 TYPES = {"image/png": "image", "image/jpeg": "image", "application/pdf": "pdf", "text/plain": "text"}
 STEPS = ("summing_up", "fetching_program", "starting_model")
 NOTES = ("main_in_part", "file_in_part", "cant_see", "no_tools", "nothing_changed", "left_out", "too_long_to_finish",
-         "switched_off")  # fmt: skip
+         "switched_off", "out_of_reach", "from_before", "in_circles")  # fmt: skip
 ENDED = ("done", "refused", "unsure", "not_sent", "no", "dropped", "stopped")
 GROUPS = ("overdue", "today", "next", "undated", "done")
 
@@ -605,7 +606,7 @@ def _facts(data: Fields) -> dict[str, Any]:
             found.append({"from": item.text("from", 80), inner: item.text(inner, 1500 if inner == "text" else 40)})
         pairs.append(found)
     return {
-        "groups": groups, "ahead": data.whole("ahead", 0, 0, 7), "why": data.text("why", 40),
+        "groups": groups, "ahead": data.whole("ahead", 0, 0, MOST_DAYS), "why": data.text("why", 40),
         "looked": data.flag("looked", bool(groups)), "texts": pairs[0], "trouble": pairs[1],
     }  # fmt: skip
 

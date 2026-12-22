@@ -113,6 +113,8 @@ export const en = {
   "note.cant_see": "This model can't see pictures, so it doesn't know what “{name}” shows.",
   "note.no_tools": "This model can't use connectors. Choose another one to look things up or change them.",
   "note.nothing_changed": "Nothing was changed in this reply, whatever it says.",
+  "note.out_of_reach": "Nothing new came from “{name}”. What this chat knows from it is from {time}.",
+  "note.from_before": "Tried again, but nothing came from “{name}”. This is still the message from {time}.",
   "note.switched_off": "“{name}” is switched off. What this chat knows from it is from {time}.",
   "note.left_out": "Parts of this chat stay on this computer, so this model didn't get them.",
 

@@ -1,12 +1,12 @@
 """What a model may say in a scheduled message: only what can be known. The rest, the app says itself."""
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from conftest import Check, World
-from l_ai import facts, ready, telling, wording
+from l_ai import dates, facts, ready, telling, wording
 from test_scheduled import add, at, morning, part, today
 
 Live = Callable[[Check], None]
@@ -85,10 +85,10 @@ def test_a_wish_about_a_long_time_is_counted_by_the_app() -> None:
         "كم مهمة مفتوحة لدي في المجموع؟": ready.FAR, "ماذا لدي هذا الشهر؟": 9,
     }.items():  # fmt: skip
         assert ready.days_for(wish, 0, NOW.date()) == days, wish
-        assert ready.is_far(wish), wish
+        assert ready.is_far(wish, NOW.date()), wish
     for wish in ("How many tasks do I have today?", "How many are overdue?", "How many things come this week?",
                  "Tell me all that is due today.", "What did I do last month?", "كم مهمة لدي اليوم؟"):  # fmt: skip
-        assert not ready.is_far(wish), wish
+        assert not ready.is_far(wish, NOW.date()), wish
 
 
 def test_it_says_how_far_it_counted() -> None:
@@ -286,3 +286,95 @@ def test_tools_that_nobody_has_looked_at(live: Live) -> None:
 )
 def test_what_no_list_tells_is_not_made_up(wish: str, text: str, stays: bool) -> None:
     assert telling.known(text, mixed(wish, 3)) == ((text, False) if stays else ("", True))
+
+
+def test_days_that_a_wish_names() -> None:
+    christmas, saturday, twelfth = date(2026, 12, 25), date(2026, 12, 26), date(2027, 1, 12)
+    for wish, days in {
+        "Is anything on for the 25th?": [christmas], "What is due on Friday?": [christmas],
+        "Tell me what is due on January 12.": [twelfth], "Was ist am Freitag fällig?": [christmas],
+        "ماذا لدي يوم الجمعة؟": [christmas], "What is due today and on Saturday?": [NOW.date(), saturday],
+        "And the day after tomorrow?": [NOW.date() + timedelta(2)],
+        "What is on at Christmas?": [christmas], "What is due before New Year?": [],
+        # Where several days begin or end, and what the app tells anyway.
+        "What is due until Friday?": [], "What is due by the 30th?": [], "From Monday to Friday?": [],
+        "What is due between Monday and Friday?": [], "What comes in two weeks?": [], "What is on tomorrow?": [],
+        "What comes this week?": [], "ماذا لدي حتى يوم الجمعة؟": [],
+    }.items():  # fmt: skip
+        assert ready.asked_days(wish, NOW.date()) == days, wish
+    assert ready.days_for("Tell me what is due on January 12.", 0, NOW.date()) == 21
+    assert ready.days_for("What is due on 1 December 2030?", 0, NOW.date()) == ready.MOST_DAYS
+    for wish, ahead in {"How many are due by January 12?": 21, "What is left before New Year's Eve?": 9,
+                       "How many tasks are due by January?": ready.FAR}.items():  # fmt: skip
+        assert ready.days_for(wish, 0, NOW.date()) == ahead and ready.is_far(wish, NOW.date()), wish
+
+
+def test_what_a_model_makes_up_isnt_asked_about_the_list() -> None:
+    for wish, alone in {
+        "A short joke, and what is on for Saturday.": "A short joke", "A poem about cats, dogs and birds": "",
+        "Tell me what is due today and cheer me up.": "cheer me up.", "نكتة قصيرة، وماذا لدي يوم السبت؟": "نكتة قصيرة",
+        "Say hello. Tell me a joke. What is overdue?": "Say hello. Tell me a joke",
+    }.items():  # fmt: skip
+        assert telling.alone(mixed(wish)).wish == (alone or wish), wish
+
+
+def test_beside_a_joke_nothing_is_said_about_the_day() -> None:
+    about = telling.alone(mixed("A short joke, and what is on for Saturday."))
+    asked = wording.ask(about, "L-Ai", 4000).turns[0].text
+    assert "A short joke" in asked and "Saturday" not in asked and "December" not in asked
+    assert wording.check("It's Wednesday, and the calendar is almost full. You're doing great.", about)
+    assert not wording.check("Why was the calendar so popular? It had a lot of dates.", about)
+
+
+def test_the_day_of_something_overdue_is_over() -> None:
+    about = mixed("What should I finish?")
+    assert "is over" in wording.check("Finish [2] today, and [1] on Saturday.", about)
+    for fine in ("[1] was due on Saturday.", "[1] is overdue since Saturday.", "[1] is overdue."):
+        assert not wording.check(fine, about), fine
+
+
+def test_a_named_day_comes_first() -> None:
+    def said(wish: str, ahead: int = 7) -> str:
+        return ready.plainly(mixed(wish, ahead))
+
+    late = " Overdue: **Pay the bill**."
+    assert said("What is due on Thursday?") == f"On Thursday, December 24: **Call the plumber**.{late}"
+    assert said("Is anything on for the 25th?") == f"Nothing is due on Friday, December 25.{late}"
+    assert said("How many are due on Thursday?") == f"1 on Thursday, December 24: **Call the plumber**.{late}"
+    assert said("What is on today and on Friday?") == (
+        f"Today: **Dentist** and **Water the plants**. Nothing is due on Friday, December 25.{late}"
+    )
+    assert said("ماذا لدي يوم الجمعة؟").startswith("لا شيء مطلوب يوم الجمعة، 25 ديسمبر.")
+    partly = wording.Material("What is due on Friday?", NOW, [], [], False, 7)
+    assert ready.plainly(partly) == ""  # nobody knows that when a part couldn't be looked up
+
+
+def test_whether_the_named_days_are_all_that_was_asked_for() -> None:
+    for wish in (
+        "What is due on Friday?",
+        "What is due on Friday, and what is overdue?",
+        "What is due today and on Saturday?",
+        "What is on at Christmas or New Year's Eve?",
+        "ماذا لدي يوم الجمعة؟",
+    ):
+        assert telling.is_told(wish, NOW.date()), wish
+    for wish in ("What is due on Friday, and which is important?", "Am I free on Friday?",
+                 "Is anything due on Friday or at Easter?"):  # fmt: skip
+        assert not telling.is_told(wish, NOW.date()), wish
+    assert telling.may_miss("What is left before Easter?", "**Dentist**")
+    assert telling.may_miss("ماذا لدي قبل العيد؟", "**Dentist**")
+
+
+def test_the_app_answers_for_a_named_day(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        asked, day = len(here.models.log), date.today() + timedelta(20)
+        here.connectors.tasks[0]["due_date"] = day.isoformat()
+        await add(here, morning(found, wish=f"What is due on {day.day} {dates.MONTHS[day.month - 1]}?"))
+        page = await today(here)
+        data = part(page, "facts")["data"]
+        assert here.connectors.tasks[0]["title"] in part(page, "text")["text"].split(". ")[0]
+        assert data["why"] == "" and data["ahead"] == 20 and len(here.models.log) == asked
+
+    live(check)

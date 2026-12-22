@@ -31,6 +31,14 @@ function reach(messages: Message[], from: number, pixels: number): number {
 /** Where a chat was scrolled to when it was left: a message, and how far its top was from the top of the window. */
 const left = new Map<string, { message: string; top: number }>();
 
+const open = new Map<string, () => void>();
+
+/** Shows the end of a chat, now or when it is opened next, wherever it was left. */
+export function showEnd(chat: string) {
+  left.delete(chat);
+  open.get(chat)?.();
+}
+
 export type Handle = { toEnd: () => void };
 
 export function Conversation({ chat, handle }: { chat: string; handle: React.Ref<Handle> }) {
@@ -152,6 +160,12 @@ function Shown({ chat, messages, handle }: { chat: string; messages: Message[]; 
     toEnd(range.beyond > 0);
   }, [range.beyond, messages, toEnd]);
   useImperativeHandle(handle, () => ({ toEnd: down }), [down]);
+  useEffect(() => {
+    open.set(chat, down);
+    return () => {
+      open.delete(chat);
+    };
+  }, [chat, down]);
   // The end was only drawn after `toEnd` when messages had been left out.
   useLayoutEffect(() => {
     if (range.beyond === 0 && following.current) toEnd(true);

@@ -154,6 +154,14 @@ RULES: list[tuple[str, Make]] = [
     (rf"{B}(?:on|by|until|till|before|for)\s+the\s+(\d{{1,2}})(?:st|nd|rd|th){E}",
      lambda m, today: _coming(today, int(m[1]))),
     (rf"{B}(?:am|bis zum)\s+(\d{{1,2}})\.(?!\d)", lambda m, today: _coming(today, int(m[1]))),
+    # The days that are the same each year, and known by a name
+    (rf"{B}(?:christmas eve|heilig(?:er |en )?abend){E}", lambda _, today: _named(today, "24", 12, None)),
+    (rf"{B}(?:new year(?:[' ]?s)? eve|silvester){E}", lambda _, today: _named(today, "31", 12, None)),
+    (rf"{B}(?:the\s+)?(?:new year(?:[' ]?s)?(?: day)?|neujahr|راس السنه){E}",
+     lambda _, today: _named(today, "1", 1, None)),
+    (rf"{B}(?:boxing day){E}", lambda _, today: _named(today, "26", 12, None)),
+    (rf"{B}(?:(?:christmas|xmas)(?: day)?|weihnachten|الكريسماس|كريسماس){E}",
+     lambda _, today: _named(today, "25", 12, None)),
     # English
     (rf"{B}(?:the\s+)?day after tomorrow{E}", _fixed(2)),
     (rf"{B}(?:tomorrow|tmrw|tmr){E}", _fixed(1)),
@@ -240,6 +248,13 @@ def find(text: str, today: date) -> list[Found]:
             at = places[start], places[end - 1] + 1
             found.append(Found(" ".join(text[at[0] : at[1]].split()), first, last, at))
     return sorted(found, key=lambda one: one.at)
+
+
+def without(text: str, today: date) -> str:
+    """The text without the dates in it."""
+    for one in reversed(find(text, today)):
+        text = f"{text[: one.at[0]]} {text[one.at[1] :]}"
+    return text
 
 
 def _even(text: str) -> tuple[str, list[int]]:

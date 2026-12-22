@@ -3,6 +3,7 @@
 import asyncio
 import json
 import re
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -994,5 +995,83 @@ def test_changing_and_removing(live: Live) -> None:
         (await here.http.delete(f"/api/scheduled/{id}")).raise_for_status()
         assert (await here.http.get("/api/state")).json()["scheduled"] == []
         assert (await here.http.post(f"/api/messages/{page.messages[-1]['id']}/retry", json={})).status_code == 404
+
+    live(check)
+
+
+def test_trying_again_never_loses_a_good_message(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        here.models.orders = "Start with [1]."
+        await add(here, morning(found))
+        page = await today(here)
+        good, message = page.messages[-1]["parts"], page.messages[-1]["id"]
+        kept = [tuple(one)[1:] for one in here.engine.store.all("SELECT * FROM turns WHERE message = ?", message)]
+        usual = here.engine.connectors.call
+
+        async def again() -> list[dict[str, Any]]:
+            (await here.http.post(f"/api/messages/{message}/retry", json={})).raise_for_status()
+            assert (await page.finished())["state"] == "done"
+            return list(page.messages[-1]["parts"])
+
+        def same(parts: list[dict[str, Any]]) -> bool:
+            return [(one["kind"], one["text"], one["data"]) for one in parts] == [
+                (one["kind"], one["text"], one["data"]) for one in good
+            ]
+
+        here.engine.scheduled.waits = (0.01, 60)  # type: ignore[assignment]  # who sits there waits only once
+        answer = Outcome("not_sent", "", LinkProblem("unreachable"))
+        away = here.engine.connectors.call = AsyncMock(return_value=answer)  # type: ignore[method-assign]
+        parts = await again()
+        assert away.await_count == 2
+        assert same(parts[:-1])
+        note = parts[-1]["data"]
+        assert (note["what"], note["name"]) == ("from_before", "tasks") and note["since"] < time.time()
+        parts = await again()  # and once more: it is still from the first time
+        assert same(parts[:-1]) and parts[-1]["data"] == note
+        turns = here.engine.store.all("SELECT * FROM turns WHERE message = ?", message)
+        assert [tuple(one)[1:] for one in turns] == kept
+
+        rows = here.engine.actions.of(message)
+        assert [bool(here.engine.actions.result(row)) for row in rows] == [True, False, False]
+        assert len(here.engine.actions.said_by(found["id"])) == 1
+
+        begun = asyncio.Event()
+
+        async def slow(*_: Any) -> Outcome:
+            begun.set()
+            await asyncio.sleep(60)
+            raise AssertionError
+
+        here.engine.connectors.call = slow  # type: ignore[method-assign,assignment]
+        (await here.http.post(f"/api/messages/{message}/retry", json={})).raise_for_status()
+        await begun.wait()
+        (await here.http.post(f"/api/chats/{page.chat}/stop", json={})).raise_for_status()
+        assert (await page.finished())["state"] == "done"
+        parts = page.messages[-1]["parts"]
+        assert same(parts[:-1]) and parts[-1]["data"] == note  # that one was tried in vain is still true
+
+        here.engine.connectors.call = usual  # type: ignore[method-assign]
+        here.connectors.tasks[0]["title"] = "Water the lemon tree"
+        parts = await again()
+        assert not same(parts) and parts[-1]["kind"] != "note" and "lemon tree" in json.dumps(parts)
+
+    live(check)
+
+
+def test_a_try_that_found_something_replaces_one_that_did_not(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        usual, answer = here.engine.connectors.call, Outcome("not_sent", "", LinkProblem("unreachable"))
+        here.engine.connectors.call = AsyncMock(return_value=answer)  # type: ignore[method-assign]
+        await add(here, morning(found), ())
+        page = await today(here)
+        for call, trouble in ((AsyncMock(return_value=answer), 1), (usual, 0)):
+            here.engine.connectors.call = call  # type: ignore[method-assign]
+            (await here.http.post(f"/api/messages/{page.messages[-1]['id']}/retry", json={})).raise_for_status()
+            await page.finished()
+            assert len(part(page, "facts")["data"]["trouble"]) == trouble and part(page, "note") is None
 
     live(check)

@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from . import dates, facts, lookups, ready, telling, wording
-from .chats import Chats, NotFound
+from .chats import Chats, Kept, NotFound
 from .connectors import Connectors
 from .dealing import wrapped
 from .hub import Hub
@@ -179,7 +179,7 @@ class Scheduled:
         known = {**values}
         example = known.pop("example", None)
         columns = self._checked(known)
-        now = time.time()
+        now = self.now().timestamp()
         if id is None:
             if not {"name", "days", "time", "wish"} <= columns.keys() or len(self.all()) >= MOST:
                 raise CantSchedule
@@ -367,11 +367,22 @@ class Scheduled:
         self.chats.tell_message(message)
         self._run(chat, message, model, row, slot is not None)
 
-    def _run(self, chat: str, message: str, model: str | None, row: dict[str, Any], quietly: bool) -> None:
+    def _run(
+        self, chat: str, message: str, model: str | None, row: dict[str, Any], quietly: bool, before: Kept | None = None
+    ) -> None:
+        about = self.chats.kept(message).data("scheduled")
+        patient = bool(about and about["slot"]) and before is None  # nobody sits there and waits for it
+
         async def work() -> None:
             try:
-                text = await self._write(chat, message, model, row)
+                try:
+                    text = await self._write(chat, message, model, row, patient)
+                finally:
+                    if before:
+                        self._put_back(message, before)
             except asyncio.CancelledError as cancelled:
+                if before and cancelled.args != ("paused",):
+                    return  # it is as if nobody had tried again
                 if cancelled.args != ("ending",):  # the person stopped it. Otherwise it is written after the next start
                     self._finished(message)
                 raise
@@ -401,14 +412,33 @@ class Scheduled:
         scheduled = self.row(about["scheduled"])
         if row["chat"] in self.replies.jobs:
             return
+        before = self.chats.kept(message) if row["state"] == "done" else None
         self.chats.empty(message, "scheduled")
         self.chats.begin_again(message)
-        self._run(row["chat"], message, scheduled["model"] or self.settings["model"], scheduled, False)
+        self._run(row["chat"], message, scheduled["model"] or self.settings["model"], scheduled, False, before)
 
-    async def _write(self, chat: str, message: str, model: str | None, row: dict[str, Any]) -> str:
+    def _put_back(self, message: str, before: Kept) -> None:
+        """What stood there comes back when a new try was stopped, or found less than the one before."""
+        old, new = before.data("facts"), self.chats.kept(message).data("facts")
+        if old is None or (new and len(new["trouble"]) <= len(old["trouble"])):
+            return
+        note = before.data("note")  # it was tried before already, and that didn't help either
+        since = (note or {}).get("since") or before.finished
+        self.chats.put_back(message, before)
+        if new:
+            known = {one["from"] for one in old["trouble"]}
+            names = ", ".join(one["from"] for one in new["trouble"] if one["from"] not in known)
+            note = {"what": "from_before", "name": names, "since": since}
+        if note:
+            self.chats.new_part(str(self.chats.message_row(message)["chat"]), message, "note", data=note)
+
+    async def _write(self, chat: str, message: str, model: str | None, row: dict[str, Any], patient: bool) -> str:
         """Looks everything up and writes it down. Gives a short text for the desktop."""
         came = await asyncio.gather(
-            *(self._look_up(chat, message, row, number, one) for number, one in enumerate(json.loads(row["lookups"])))
+            *(
+                self._look_up(chat, message, row, number, one, patient)
+                for number, one in enumerate(json.loads(row["lookups"]))
+            )
         )
         now = self.now()
         away = self.replies.models.is_away(model)
@@ -431,9 +461,11 @@ class Scheduled:
                 raise Speechless("partly" if words else "")
             if not came and wording.is_about_their_day(row["wish"]):
                 raise Speechless("nowhere")  # nobody looked, so whatever a model says about the day is a guess
-            if listed_only and plainly and not more and ready.is_far(row["wish"]):
+            days = ready.asked_days(row["wish"], now.date())
+            if listed_only and plainly and not more and (days or ready.is_far(row["wish"], now.date())):
                 words = plainly  # a model takes the days it sees for all there is
-                raise Speechless("" if telling.is_answered(row["wish"]) else "partly")
+                enough = telling.is_told(row["wish"], now.date()) if days else telling.is_answered(row["wish"])
+                raise Speechless("" if enough else "partly")
             found = self.replies.models.find(model)
             step = self.chats.new_part(chat, message, "step", data={"what": "wording", "state": "busy"})
             try:
@@ -443,6 +475,7 @@ class Scheduled:
                 if listed_only and more:  # the model makes it up, and the app says what there is
                     made_up = await telling.write(found, telling.alone(material), self.settings["name"])
                     words = "\n\n".join(one for one in (made_up, plainly) if one)
+                    missed = telling.may_miss(row["wish"], "**")
                 else:
                     words = await telling.write(found, material, self.settings["name"])
                     missed = listed_only and (not words or telling.may_miss(row["wish"], words))
@@ -500,7 +533,9 @@ class Scheduled:
         whole = whole and not any(one.problem for one in came)
         return wording.Material(row["wish"], now, groups, texts, asked, row["ahead"], whole=whole)
 
-    async def _look_up(self, chat: str, message: str, row: dict[str, Any], number: int, about: dict[str, Any]) -> Came:
+    async def _look_up(
+        self, chat: str, message: str, row: dict[str, Any], number: int, about: dict[str, Any], patient: bool
+    ) -> Came:
         """One lookup. Only tools that look things up, whatever stands in the database."""
         id, where = about["connector"], about["name"]
         try:
@@ -522,7 +557,7 @@ class Scheduled:
         call = ToolCall(f"look-{number}-{new_id()}", usable.name, json.dumps(values, ensure_ascii=False))
         action = self.replies.actions.add(usable, values, chat, message, call.id, "running")
         try:
-            for wait in (*self.waits, None):
+            for wait in (*(self.waits if patient else self.waits[:1]), None):
                 outcome = await self.connectors.call(usable, values)
                 if wait is None or not outcome.problem or outcome.problem.code not in AWAKE:
                     break

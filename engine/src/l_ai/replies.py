@@ -535,6 +535,7 @@ class Replies:
         dealing = self._dealing(chat, message, away)
         smaller_once = False
         nudge: tuple[Turn, ...] = ()
+        nudged = 0  # what had been looked up by then. What came after it is the answer to the nudge
         prepared = 0
         for round in range(len([one for one in self.turns.of(message) if one.turn.calls]), MOST_ROUNDS + 1):
             limit = min(model.limit, self.limits.get(model.name, model.limit))
@@ -560,15 +561,16 @@ class Replies:
                 self._note(chat, message, notes)
             tools = (*dealing.tools(), SUGGEST) if knows_tools else ()
             extra = dealing.so_far(limit)
+            turns = (*extra[:nudged], *nudge, *extra[nudged:]) if nudge else tuple(extra)
 
-            fixed = tokens(system) + sum(weight(turn) + 20 for turn in (*extra, *nudge))
+            fixed = tokens(system) + sum(weight(turn) + 20 for turn in turns)
             fixed += sum(tokens(tool.description) + tokens(json.dumps(tool.inputs)) + 20 for tool in tools)
             fitted = await self.memory.fit(sized, said, fixed, writing, lambda: step("summing_up"), away)
             if fitted.summed_up:
                 self._end_step(chat, message)
             whole = with_summary(system, fitted.summary)
             request = Request(
-                whole, (*fitted.turns, *extra, *nudge), tools, writing, think, careful=bool(dealing.offer.by_name)
+                whole, (*fitted.turns, *turns), tools, writing, think, careful=bool(dealing.offer.by_name)
             )
             text, calls, ended = "", [], None
             looked, kept = 0, None  # what is left of it when it only repeats itself
@@ -611,7 +613,7 @@ class Replies:
                 if written:
                     self.chats.drop_part(message, written)
                 if not nudge:
-                    nudge = (Turn("assistant", kept or "…"), Turn("person", IN_CIRCLES))
+                    nudge, nudged = (Turn("assistant", kept or "…"), Turn("person", IN_CIRCLES)), len(extra)
                     continue
                 text, ended = kept, Ended("done")
                 writer.add("text", text)
@@ -624,7 +626,7 @@ class Replies:
             if untrue:
                 if not nudge:
                     # What isn't true doesn't stay. The model gets one more chance to do it, or to say it right.
-                    nudge = (Turn("assistant", text), Turn("person", untrue))
+                    nudge, nudged = (Turn("assistant", text), Turn("person", untrue)), len(extra)
                     if written:
                         self.chats.drop_part(message, written)
                     continue
@@ -640,6 +642,8 @@ class Replies:
                     raise ModelProblem("broken", "The answer was empty.")
                 if extra:
                     self.turns.keep(message, Turn("assistant", text))
+                for note in self._out_of_reach(chat, message):
+                    self.chats.new_part(chat, message, "note", data=note)
                 return False
             if round == MOST_ROUNDS:
                 break
@@ -695,6 +699,21 @@ class Replies:
     def _looked_in(self, message: str) -> set[str]:
         """The connectors that told something in this reply."""
         return {one.connector for one in self.turns.of(message) if one.connector and not one.turn.failed}
+
+    def _out_of_reach(self, chat: str, message: str) -> list[dict[str, Any]]:
+        """What this chat told before from a connector that didn't answer now: a model repeats it as if it were new."""
+        tried = [one for one in self.actions.of(message) if not one["changes"]]
+        reached = {one["connector"] for one in tried if one["state"] == "done"}
+        silent = {one["connector"]: one["connector_name"] for one in tried if self.actions.problem(one)}
+        since: dict[str, float] = {}
+        for earlier in self.chats.path(chat):
+            if earlier["id"] == message:
+                break
+            since |= dict.fromkeys(self._looked_in(earlier["id"]), earlier["created"])
+        return [
+            {"what": "out_of_reach", "name": name, "since": since[id]}
+            for id, name in silent.items() if id not in reached and id in since
+        ]  # fmt: skip
 
     def _looked_later(self, path: list[dict[str, Any]], until: str) -> dict[str, set[str]]:
         """For each message: the connectors that told something again after it."""
@@ -833,11 +852,13 @@ class Replies:
             if len(pictures) > most:
                 notes.append({"what": "file_in_part", "name": about["name"], "percent": 100 * most // len(pictures)})
         if about["kind"] == "image":
-            return (PICTURE if images else f'<file name="{name}">\nA picture that you can\'t see.\n</file>'), images
+            return (
+                PICTURE if images else f'<file name="{name}">\nA picture. The assistant can\'t see pictures.\n</file>'
+            ), images
         places = "\n" + PICTURE * len(images) if images else ""
         pages = f' pages="{about["pages"]}"' if about.get("pages", 1) > 1 else ""
         if not text:
-            scan = "Scanned pages, see the pictures." if images else "Scanned pages that you can't see."
+            scan = "Scanned pages, see the pictures." if images else "Scanned pages. The assistant can't see them."
             return f'<file name="{name}"{pages}>\n{scan}{places}\n</file>', images
         used = await asyncio.to_thread(choose, text, question, room)
         if used.share < 1:

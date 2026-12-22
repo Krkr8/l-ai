@@ -105,7 +105,7 @@ class Actions:
         row = self.row(id)
         ended = None if state in OPEN else time.time()
         self.store.run("UPDATE actions SET state = ?, finished_at = ? WHERE id = ?", state, ended, id)
-        part = self.store.one("SELECT data FROM parts WHERE id = ?", row["part"])
+        part = self.store.one("SELECT data FROM parts WHERE id = ? AND message = ?", row["part"], row["message"])
         if part is None or row["message"] is None:
             return  # the chat is gone, only the activity is left
         if text:
@@ -119,19 +119,19 @@ class Actions:
         self.save(id, outcome.state, outcome.text, outcome.problem.code if outcome.problem else None)
 
     def result(self, row: Any) -> str:
-        part = self.store.one("SELECT text FROM parts WHERE id = ?", row["part"])
+        part = self.store.one("SELECT text FROM parts WHERE id = ? AND message = ?", row["part"], row["message"])
         return str(part["text"]) if part else ""
 
     def said_by(self, connector: str) -> list[str]:
         """What a connector answered lately, in all chats, the newest first."""
         rows = self.store.all(
-            "SELECT parts.text FROM actions JOIN parts ON parts.id = actions.part WHERE connector = ? "
-            "AND state = 'done' ORDER BY actions.created_at DESC LIMIT 60", connector,
+            "SELECT parts.text FROM actions JOIN parts ON parts.id = actions.part AND parts.message = actions.message "
+            "WHERE connector = ? AND state = 'done' ORDER BY actions.created_at DESC LIMIT 60", connector,
         )  # fmt: skip
         return [str(row["text"]) for row in rows]
 
     def problem(self, row: Any) -> str:
-        part = self.store.one("SELECT data FROM parts WHERE id = ?", row["part"])
+        part = self.store.one("SELECT data FROM parts WHERE id = ? AND message = ?", row["part"], row["message"])
         return str(json.loads(part["data"]).get("problem") or "") if part else ""
 
     # --- the person decides
@@ -140,7 +140,7 @@ class Actions:
         """True for exactly one answer, however many devices send one at the same time."""
         row = self.row(id)
         if yes and row["changes"] and row["state"] == "asking":
-            part = self.store.one("SELECT data FROM parts WHERE id = ?", row["part"])
+            part = self.store.one("SELECT data FROM parts WHERE id = ? AND message = ?", row["part"], row["message"])
             data = json.loads(part["data"]) if part else {}
             at = self._done_before(row["connector"], row["tool"], json.loads(row["input"]))
             if at and at > (data.get("again") or 0) and row["message"]:
@@ -193,7 +193,8 @@ class Actions:
     def activity(self, before: float | None = None, most: int = 60) -> list[dict[str, Any]]:
         rows = self.store.all(
             "SELECT actions.*, chats.title AS chat_title, chats.deleted_at, parts.data FROM actions "
-            "LEFT JOIN chats ON chats.id = chat LEFT JOIN parts ON parts.id = actions.part "
+            "LEFT JOIN chats ON chats.id = chat "
+            "LEFT JOIN parts ON parts.id = actions.part AND parts.message = actions.message "
             "WHERE actions.created_at < ? ORDER BY actions.created_at DESC LIMIT ?",
             before or time.time() + 1, most,
         )  # fmt: skip

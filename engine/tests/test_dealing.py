@@ -6,12 +6,14 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
 from conftest import Page, World, world
 from connector_server import days
 from l_ai.dealing import STAYS
+from l_ai.link import LinkProblem, Outcome
 
 Live = Callable[[Any], None]
 
@@ -788,5 +790,53 @@ def test_the_way_back_from_a_sign_in_opens_nothing_else(live: Live) -> None:
             assert (await browser.get(f"{home}/callback/../api/state")).status_code in (400, 403, 404)
         state = (await here.http.get("/api/state")).json()["connectors"][0]
         assert (state["signed"], state["state"]) == ("yes", "unseen")
+
+    live(check)
+
+
+def test_an_old_list_is_called_old_when_nothing_new_comes(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks")
+        page, look = await here.chat("doer"), "Which are open?\ncall tasks_list_tasks {}"
+
+        async def notes() -> list[dict[str, Any]]:
+            await here.send(page, look)
+            await page.finished()
+            return [one["data"] for one in page.messages[-1]["parts"] if one["kind"] == "note"]
+
+        usual = here.engine.connectors.call
+        answer = Outcome("not_sent", "", LinkProblem("unreachable"))
+        here.engine.connectors.call = AsyncMock(return_value=answer)  # type: ignore[method-assign]
+        assert await notes() == []  # nothing is known from before, so nothing can be old
+        here.engine.connectors.call = usual  # type: ignore[method-assign]
+        assert await notes() == []
+        then = page.messages[-1]["created"]
+        here.engine.connectors.call = AsyncMock(return_value=answer)  # type: ignore[method-assign]
+        for _ in range(2):  # each time, because each answer may repeat the old list
+            assert await notes() == [{"what": "out_of_reach", "name": "tasks", "since": then}]
+
+    live(check)
+
+
+@pytest.mark.parametrize(
+    ("values", "said", "asked"),
+    [
+        ({"due_from": days(1)}, "One task comes. Nothing is overdue.", True),
+        ({"due_from": days(1)}, "لا توجد مهام متأخرة.", True),
+        ({"due_from": days(1)}, "Nothing else comes this week.", False),
+        ({"due_to": days(1)}, "Nothing is overdue.", False),
+        ({"due_from": days(-90)}, "Nothing is overdue.", False),
+    ],
+)
+def test_nothing_is_called_overdue_or_not_from_later_days(
+    live: Live, values: dict[str, Any], said: str, asked: bool
+) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks")
+        here.models.orders = json.dumps([{"call": ["tasks_list_tasks", values]}, {"say": said}])
+        page = await here.chat("plays")
+        await here.send(page, "What comes, and is something overdue?")
+        assert (await page.finished())["state"] == "done"
+        assert ("You only looked from a later day on" in sent(here)) is asked
 
     live(check)

@@ -8,6 +8,7 @@ counted, or greet. What is left out, the app says itself (see ready.py).
 import re
 from collections.abc import Iterator
 from dataclasses import replace
+from datetime import date
 
 from . import dates
 from .models import Ended, Model, ModelProblem, Request, Text, Turn
@@ -20,10 +21,8 @@ from .wording import (
     HOW_MANY,
     IN_ALL,
     JUST_ONE,
-    LATE,
     MARK,
     NO_DATE,
-    NONE,
     NOTHING_AT_ALL,
     SOME,
     THEIR_DAY,
@@ -32,10 +31,11 @@ from .wording import (
     ask,
     check,
     filled,
+    is_about_their_day,
     tidy,
     told_again,
 )
-from .words import plain
+from .words import LATE, NONE, plain
 
 WEATHER = (
     r"weather|forecast|temperatures?|degrees|sunn?y|sunshine|cloud(?:y|s)?|rain(?:y|s|ing)?|snow(?:y|s|ing)?|wind(?:y|s)|"
@@ -78,6 +78,9 @@ SPECIAL = re.compile(  # only some of the tasks
 ASKS_FACT = re.compile(  # "when does the library close": a list of what is due doesn't tell that
     r"\b(?:when|what time|where|why|who|whose|how long|how much|wann|wo|warum|wer|wie lange)\b|"
     r"\b(?:و)?(?:متي|اين|لماذا|من هو|من هي)\b"
+)
+OCCASION = re.compile(  # nobody has worked out when that is
+    r"\b(?:easter|ramadan|eid|holidays?|vacation|ostern|ferien|urlaub)\b|\b(?:ال)?(?:عيد|رمضان|عطله|اجازه)\b"
 )
 USUAL = re.compile(  # words in such a question that say nothing about its subject
     rf"(?:{THINGS}|have|does|will|must|should|need|that|this|with|from|today|tomorrow|week|first|next|start|begin|"
@@ -137,7 +140,7 @@ def may_miss(wish: str, said: str) -> bool:
     Or for several things, and all that was [said] is how many there are."""
     asks = plain(wish)
     return (_several(asks) and "**" not in said) or any(
-        one.search(asks) for one in (QUIET, DONE, DID, NO_DATE, ASKS_FACT)
+        one.search(asks) for one in (QUIET, DONE, DID, NO_DATE, ASKS_FACT, OCCASION)
     )
 
 
@@ -147,13 +150,30 @@ def is_answered(wish: str) -> bool:
     return HOW_MANY.search(asks) is not None and not (_several(asks) or SPECIAL.search(asks) or may_miss(wish, "**"))
 
 
+def is_told(wish: str, today: date) -> bool:
+    """Whether what is due on the days it names is all that a wish asks for, or that and what is overdue."""
+    asks = plain(dates.without(wish, today))
+    asks = re.sub(r"(?:\b(?:and|und|or|oder)\b|[,،و])\s*(?=[?؟.!,]|$)", " ", asks)
+    return not (SPECIAL.search(asks) or may_miss(asks, "**") or (_several(asks) and not LATE.search(asks)))
+
+
 def _several(asks: str) -> bool:
     return re.search(r"\b(?:and|und)\b|[,،;]| و(?=\w)|[?؟.].*\w", asks) is not None
 
 
 def alone(material: Material) -> Material:
-    """Only for what a model may make up. It doesn't see the list, so it can't say anything wrong about it."""
-    return replace(material, groups=[], texts=[], asked=False)
+    """Only for what a model may make up. It doesn't see the list, so it can't say anything wrong about it.
+
+    It isn't asked what is due either: "I don't know what is on for Saturday" would spoil the joke."""
+    parts = re.split(r"((?:[,،;.!?؟]\s*|\s)(?:(?:and|und)\s|و(?=\w))|[,،;.!?؟]\s+)", material.wish)
+    today = material.now.date()
+
+    def is_listed(part: str) -> bool:
+        return not wants_more(part) and (is_about_their_day(part) or bool(dates.find(part, today)))
+
+    kept = [at for at in range(0, len(parts), 2) if not is_listed(parts[at])]
+    wish = "".join(parts[at] + (parts[at + 1] if at + 2 in kept else "") for at in kept).strip()
+    return replace(material, wish=wish or material.wish, groups=[], texts=[], asked=False, made_up=True)
 
 
 def known(text: str, material: Material) -> tuple[str, bool]:
@@ -253,9 +273,7 @@ def _counts_too_much(sentence: str, words: str, material: Material) -> bool:
 
 
 def _without_dates(sentence: str, material: Material) -> list[str]:
-    bare = MARK.sub(" ", sentence)
-    for one in reversed(dates.find(bare, material.now.date())):
-        bare = bare[: one.at[0]] + " " + bare[one.at[1] :]
+    bare = dates.without(MARK.sub(" ", sentence), material.now.date())
     return plain(re.sub(r"\d{1,2}:\d{2}", " ", bare)).split()
 
 

@@ -3,6 +3,7 @@
 import json
 import sqlite3
 import time
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from .hub import Hub
@@ -26,6 +27,19 @@ WITH RECURSIVE path (id, depth) AS (
 
 class NotFound(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class Kept:
+    """All that a message says, to put it back when writing it once more went wrong."""
+
+    parts: list[Row]
+    turns: list[Row]
+    finished: float
+
+    def data(self, kind: str) -> Any:
+        """What belongs to the first part of a kind. None when there is no such part."""
+        return next((json.loads(part["data"]) for part in self.parts if part["kind"] == kind), None)
 
 
 class Chats:
@@ -280,8 +294,35 @@ class Chats:
     def empty(self, message: str, keep: str) -> None:
         """Takes everything out of a message except parts of the kind [keep], to write it once more."""
         with self.store.together():
+            self.store.run("UPDATE actions SET part = NULL WHERE message = ?", message)  # its number is given again
             self.store.run("DELETE FROM parts WHERE message = ? AND kind != ?", message, keep)
             self.store.run("DELETE FROM turns WHERE message = ?", message)
+
+    def kept(self, message: str) -> Kept:
+        return Kept(
+            self.store.all("SELECT * FROM parts WHERE message = ? ORDER BY position", message),
+            self.store.all("SELECT * FROM turns WHERE message = ? ORDER BY id", message),
+            self.message_row(message)["finished_at"] or time.time(),
+        )
+
+    def put_back(self, message: str, kept: Kept) -> None:
+        """Without the notes, which were about the last try."""
+        parts = [part for part in kept.parts if part["kind"] != "note"]
+        with self.store.together():
+            self.store.run("UPDATE actions SET part = NULL WHERE message = ?", message)
+            for table, rows in (("parts", parts), ("turns", kept.turns)):
+                self.store.run(f"DELETE FROM {table} WHERE message = ?", message)
+                for row in rows:
+                    names = [name for name in row.keys() if name != "id"]  # noqa: SIM118
+                    marks = ", ".join("?" * len(names))
+                    values = (row[name] for name in names)
+                    new = self.store.run(
+                        f"INSERT INTO {table} ({', '.join(names)}) VALUES ({marks})", *values
+                    ).lastrowid
+                    if table == "parts" and row["kind"] == "action":
+                        id = json.loads(row["data"])["action"]
+                        self.store.run("UPDATE actions SET part = ? WHERE id = ?", new, id)
+        self.tell_message(message)
 
     def begin_again(self, message: str) -> None:
         """A reply that waited, or broke off, goes on."""

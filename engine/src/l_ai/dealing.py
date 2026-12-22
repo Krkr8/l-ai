@@ -21,7 +21,7 @@ from .models import Tool, ToolCall, Turn
 from .origins import Origins, asks_for_search, words_of
 from .store import Store
 from .toolbox import FIND, Usable, stems
-from .words import MARKS, plain
+from .words import LATE, MARKS, NONE, plain
 
 if TYPE_CHECKING:
     from .link import Outcome
@@ -95,6 +95,15 @@ LATER = re.compile(
     r"\bich (?:versuche|probiere) (?:es|das) (?:spater|gleich|noch einmal|nochmal|erneut)|\bich erinnere dich\b|"
     r"\b(?:ساحاول|ساعيد المحاول|ساذكرك|ساخبرك (?:عندما|حين))"
 )
+NOT_OVERDUE = (
+    "[From the app, not from the person: you can't know whether something is overdue. You only looked from a later day "
+    "on. If the person asked about it, look that up now without a first day. Otherwise answer once more, and leave it "
+    "out.]"
+)
+FROM = re.compile(
+    r"(?:^|_)(?:from|after|since|start|min|gte)(?:$|_)|(?:From|After|Since|Start|Min)(?:$|[A-Z])", re.ASCII
+)
+ISO_DAY = re.compile(r"\d{4}-\d\d-\d\d")
 NOT_LOOKED = (
     "[From the app, not from the person: that isn't true. You looked nothing up for this answer: {names} is off. What "
     "you know about it stands further above and may be out of date. Answer once more, and say only that.]"
@@ -178,6 +187,11 @@ def claims_it_wrote(text: str) -> bool:
 def claims_it_looked(text: str) -> bool:
     """Whether an answer says that something was looked up for it."""
     return any(LOOKED.search(one) and not NEGATION.search(one) for one in map(plain, re.split(r"[.!?:;,\n]+", text)))
+
+
+def says_none_is_late(text: str) -> bool:
+    """Whether an answer says that nothing is overdue."""
+    return any(LATE.search(one) and NONE.search(one) for one in map(plain, re.split(r"[.!?:;\n]+", text)))
 
 
 def promises_more(text: str) -> bool:
@@ -493,7 +507,18 @@ class Dealing:
             return NOT_LOOKED.format(names=", ".join(f'"{name}"' for name in off)), ""
         if promises_more(text):
             return NOT_LATER, ""
+        if says_none_is_late(text) and self._only_ahead():
+            return NOT_OVERDUE, ""
         return "", ""
+
+    def _only_ahead(self) -> bool:
+        """Whether everything that was looked up now begins today or later, so nothing overdue can be in it."""
+        looked = [one for one in self.actions.of(self.message) if one["state"] == "done" and not one["changes"]]
+        today = datetime.now().date().isoformat()
+        return bool(looked) and all(
+            any(FROM.search(name) and ISO_DAY.match(str(value)) and str(value)[:10] >= today for name, value in values)
+            for values in (json.loads(one["input"]).items() for one in looked)
+        )
 
     def _suggested(self) -> bool:
         return any(part["kind"] == "suggestion" for part in self.chats.message(self.message)["parts"])

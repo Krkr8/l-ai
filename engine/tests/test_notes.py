@@ -374,7 +374,7 @@ def test_a_model_that_cannot_see_says_so(live: Live) -> None:
         page = await world.chat("echo")
         reply = await ask_with(world, page, "What is this?", file["id"])
         assert {"what": "cant_see", "name": "cat.png"} in [part["data"] for part in reply["parts"]]
-        assert "can't see" in asked(world)
+        assert "can't see" in asked(world) and "you can't" not in asked(world)
 
     live(check)
 
