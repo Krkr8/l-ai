@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, places
-from .backup import SETTINGS, Damaged, NoRoom, Plan, check_room, copy_into, read, write
+from .backup import SETTINGS, Damaged, Foreign, NoRoom, Plan, check_room, copy_into, read, write
 from .chats import Chats
 from .files import Files
 from .hub import Hub
@@ -151,7 +151,9 @@ class Backups:
             plan = await asyncio.to_thread(read, path)
         except Damaged as error:
             path.unlink(missing_ok=True)
-            raise CantBackUp("backup_damaged", str(error)) from error
+            log.info("not restored: %s", error)
+            # Where the mistake is helps whoever wrote the file, but not somebody who picked a wrong one.
+            raise CantBackUp("backup_damaged", "" if isinstance(error, Foreign) else str(error)) from error
         except OSError as error:
             path.unlink(missing_ok=True)
             raise CantBackUp("no_room" if error.errno == errno.ENOSPC else "cant_write", str(error)) from error
@@ -271,7 +273,8 @@ class Restoring:
             for one in self.plan.scheduled:
                 self._scheduled(one)
             for name, value in self.plan.settings.items():
-                if name != "welcomed" or value:
+                wanted = value if name == "welcomed" else self.store.setting(name) is None
+                if wanted:  # what somebody chose here stays as it is
                     self.store.set(name, value)
         return self.added
 
@@ -299,8 +302,11 @@ class Restoring:
         self.added["connectors"] += 1
 
     def _project(self, one: dict[str, Any]) -> None:
-        if self.store.one("SELECT 1 FROM projects WHERE id = ?", one["id"]):
-            self.store.run("UPDATE projects SET deleted_at = NULL WHERE id = ?", one["id"])
+        here = self.store.one("SELECT deleted_at FROM projects WHERE id = ?", one["id"])
+        if here:
+            if here["deleted_at"] is not None:
+                self.store.run("UPDATE projects SET deleted_at = NULL WHERE id = ?", one["id"])
+                self.added["projects"] += 1
             return
         connectors = one["connectors"]
         if connectors is not None:
@@ -340,6 +346,7 @@ class Restoring:
             self.added["chats"] += 1
         elif here["deleted_at"] is not None:
             self.store.run("UPDATE chats SET deleted_at = NULL WHERE id = ?", id)
+            self.added["chats"] += 1
         groups: dict[str | None, str | None] = {}  # parent: the version the backup shows
         added = []
         for message in one["messages"]:

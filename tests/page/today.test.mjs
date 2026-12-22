@@ -1,7 +1,7 @@
 // Scheduled messages, used like a person does: switching one on, changing it, and one that comes at its time.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { shots, until, world } from "./world.mjs";
+import { choose, shots, until, world } from "./world.mjs";
 
 const to = (page, hash) => page.evaluate((value) => (location.hash = value), hash);
 const button = (where, name) => where.getByRole("button", { name, exact: true });
@@ -54,7 +54,7 @@ describe("today", { concurrency: process.env.CI ? 2 : 4 }, () => {
     const tasks = sheet.getByRole("switch", { name: "Tasks" });
     if ((await tasks.getAttribute("aria-checked")) === "false") await tasks.click();
     await sheet.getByRole("button", { name: /List tasks\. / }).click();
-    await sheet.getByLabel("What it looks up").selectOption({ label: "List tasks" });
+    await choose(page, sheet.getByLabel("What it looks up"), "List tasks");
     await sheet.getByLabel("Category").fill("Garden");
     await page.screenshot({ path: `${shots}/m6-lookup.png` });
     await w.orders("In the garden it is [1].");

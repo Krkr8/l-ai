@@ -12,6 +12,8 @@ export const finding = shared(false);
 export const renaming = shared<`${"side" | "top"} ${string}` | null>(null);
 /** Whether a chat that hasn't begun yet should think first. */
 export const freshThink = shared<boolean | null>(null);
+/** The model for the next new chat, when it is another one than usual. */
+export const freshModel = shared<string | null>(null);
 /** The way in which a model is being added, while that window is open. */
 export const adding = shared<string | null>(null);
 /** A connector that is being added or signed in to, while that window is open. Without an id it isn't known yet. */

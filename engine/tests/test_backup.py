@@ -138,6 +138,15 @@ def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> Non
             assert status == 200 and set(said["added"].values()) == {0}
             assert counts(there) == again
 
+            # What was deleted here comes back, and that is said. What was chosen here since stays.
+            await there.http.patch("/api/settings", json={"name": "Ida"})
+            await there.http.delete(f"/api/chats/{other.chat}")
+            await there.http.delete(f"/api/projects/{project['id']}")
+            status, said = await restore(there, content)
+            assert status == 200 and (said["added"]["chats"], said["added"]["projects"]) == (1, 1)
+            assert counts(there) == again
+            assert there.engine.settings["name"] == "Ida" and there.engine.settings["style"] == "petrol"
+
             # Whatever came from the backup is a chat like any other, and what stays here still does.
             follow = await there.follow(page.chat)
             await there.send(follow, "And now?")
@@ -297,6 +306,10 @@ def test_a_broken_or_hostile_backup_harms_nothing(live: Live) -> None:
         for name, content, problem in hostile():
             status, said = await restore(here, content)
             assert (status, said["problem"]) == (400, problem), name
+            if name in ("not a zip", "no head", "another app"):
+                assert not (said.get("facts") or {}).get("detail"), (
+                    "whoever picked a wrong file can't do anything with it"
+                )
             assert counts(here) == before, name
         # A message that pretends to belong to a chat here, in a backup that is fine otherwise: all or nothing.
         sneaky = zipped({"backup.json": HEAD, "chats/a.json": {"id": "new-chat", "messages": [

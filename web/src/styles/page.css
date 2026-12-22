@@ -295,6 +295,10 @@ kbd {
   border-radius: inherit;
   text-align: start;
 }
+.chat .open:focus-visible,
+.project-row .fold:focus-visible {
+  outline-offset: -2px; /* what is outside the row is cut */
+}
 .chat .icon {
   width: 28px;
   height: 28px;
@@ -417,6 +421,10 @@ kbd {
   }
 }
 @media (hover: none) {
+  .chat .open:focus-visible,
+  .project-row .fold:focus-visible {
+    outline-offset: -2px; /* what is outside the row is cut */
+  }
   .chat .icon {
     opacity: 1;
   }

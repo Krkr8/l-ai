@@ -7,7 +7,7 @@ import * as actions from "../state/actions";
 import { randomKey } from "../state/api";
 import { attach, at as attachedAt, copiedPictures, MOST, put, settled, useAttached } from "../state/attached";
 import { useChosen } from "../state/models";
-import { attempt, finding, say } from "../state/page";
+import { attempt, finding, freshModel, say } from "../state/page";
 import { get, Problem, useKnown } from "../state/store";
 import { problem, t } from "../words";
 import { draftOf, keepDraft } from "./drafts";
@@ -100,7 +100,8 @@ export function Box({
     put(place, []);
     change(""); // at once: what is written from now on belongs to the next message
     try {
-      const to = chat ?? (await actions.startChat(writes, project));
+      const to =
+        chat ?? (await actions.startChat(writes, project, project || plain ? null : freshModel.get()));
       if (chat) await actions.send(chat, writes);
       key.current = { text: "", key: "" };
       const since = draftOf(place);
@@ -169,7 +170,7 @@ export function Box({
             className="icon attach"
             onClick={() => picking.current?.click()}
             aria-label={t("attach.add")}
-            title={t("attach.add")}
+            data-tip={t("attach.add")}
           >
             <Paperclip size={18} />
           </button>
@@ -191,7 +192,7 @@ export function Box({
               type="button"
               className="round"
               aria-label={t("box.stop")}
-              title={t("box.stop")}
+              data-tip={t("box.stop")}
               onClick={() => actions.stop(chat)}
             >
               <Square size={13} fill="currentColor" />
@@ -202,7 +203,7 @@ export function Box({
               type="submit"
               className="round"
               aria-label={t("box.send")}
-              title={t("box.send")}
+              data-tip={t("box.send")}
               disabled={!ready || sending}
             >
               <ArrowUp size={19} strokeWidth={2.25} />

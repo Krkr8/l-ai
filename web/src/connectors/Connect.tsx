@@ -56,6 +56,8 @@ export function connectProblem(code: string, name = ""): string {
     no_address: "connect.no_address",
     not_safe: "connect.not_safe",
     name_taken: "connect.name_taken",
+    missing_name: "connect.missing_name",
+    missing_address: "connect.missing_address",
     wrong_token: "connect.wrong_token",
     declined: "connect.declined",
     too_late: "connect.too_late",
@@ -148,7 +150,14 @@ function Address({ first, done }: AddressProps) {
   const [trouble, setTrouble] = useState("");
   const exa = address.includes(EXA.host);
   const offered = !address && !connectors.some((one) => one.address.includes(EXA.host));
+  const form = useRef<HTMLFormElement>(null);
   const connect = async () => {
+    const missing = address.trim() ? (name.trim() ? "" : "name") : "address";
+    if (missing) {
+      setTrouble(`missing_${missing}`);
+      form.current?.querySelectorAll<HTMLInputElement>("input")[missing === "name" ? 1 : 0]?.focus();
+      return;
+    }
     setBusy(true);
     setTrouble("");
     try {
@@ -170,6 +179,7 @@ function Address({ first, done }: AddressProps) {
   return (
     <form
       className="form"
+      ref={form}
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy) void connect();
@@ -179,14 +189,20 @@ function Address({ first, done }: AddressProps) {
       <Field
         name={t("connect.address")}
         value={address}
-        change={setAddress}
+        change={(value) => {
+          setAddress(value);
+          setTrouble("");
+        }}
         hint="https://example.org/mcp"
         first
       />
       <Field
         name={t("connect.name")}
         value={name}
-        change={setName}
+        change={(value) => {
+          setName(value);
+          setTrouble("");
+        }}
         hint={t("connect.name_hint")}
         own
         most={40}
@@ -205,7 +221,7 @@ function Address({ first, done }: AddressProps) {
       </details>
       <Refused code={trouble} />
       <div className="buttons">
-        <button type="submit" className="button main" disabled={busy || !address.trim() || !name.trim()}>
+        <button type="submit" className="button main" disabled={busy}>
           {t(busy ? "connect.asking" : "add.connect")}
         </button>
       </div>

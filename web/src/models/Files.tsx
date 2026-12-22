@@ -37,7 +37,7 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
           type="button"
           className="icon"
           aria-label={t("files.up")}
-          title={t("files.up")}
+          data-tip={t("files.up")}
           disabled={!here || here.parent === null}
           onClick={() => open(here?.parent ?? undefined)}
         >
@@ -111,7 +111,7 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
 
 const FileRow = ({ one, pick }: { one: Entry; pick: (path: string) => void }) => (
   <li>
-    <button type="button" onClick={() => pick(one.path)} title={one.path}>
+    <button type="button" onClick={() => pick(one.path)} data-tip={one.path}>
       <FileBox size={17} />
       <bdi className="one">{one.name}</bdi>
       {one.size !== undefined && <small>{size(one.size)}</small>}

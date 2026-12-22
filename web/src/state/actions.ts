@@ -1,6 +1,6 @@
 /** What a person can do. */
 import { ask } from "./api";
-import { freshThink } from "./page";
+import { freshModel, freshThink } from "./page";
 import { keep } from "./store";
 import type {
   ActionState,
@@ -26,9 +26,20 @@ import type {
 export type Writing = { text: string; files: string[]; key: string };
 
 /** A new chat begins with its first message, so there are never empty ones. */
-export async function startChat(writing: Writing, project: string | null): Promise<string> {
-  const opened = await ask<Opened>("POST", "/chats", { ...writing, project, think: freshThink.get() });
+export async function startChat(
+  writing: Writing,
+  project: string | null,
+  model: string | null,
+): Promise<string> {
+  const think = freshThink.get();
+  const opened = await ask<Opened>("POST", "/chats", {
+    ...writing,
+    project,
+    think,
+    ...(model ? { model } : {}),
+  });
   freshThink.set(null);
+  if (model) freshModel.set(null);
   keep(opened);
   return opened.chat.id;
 }

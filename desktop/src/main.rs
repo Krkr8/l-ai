@@ -193,6 +193,9 @@ fn take(app: &AppHandle, choices: Value) {
         let keys = choices["keys"].as_str();
         known["shortcut"] = quick::listen(app, keys).into();
     }
+    if !same("mode") && !(before.is_null() && choices["mode"] == "system") {
+        windows::dress(app, &choices["mode"]);
+    }
     if !same("start")
         && let Ok(program) = start::program(&app.env())
     {

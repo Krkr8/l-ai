@@ -12,12 +12,31 @@ type Props = {
   children: ReactNode;
 };
 
+/** Where typing starts: the first field for words. Not on a touch screen, where that would bring up the keyboard. */
+export function toFirstField(sheet: Element | null | undefined) {
+  if (matchMedia("(pointer: coarse)").matches) return false;
+  const field = sheet?.querySelector<HTMLElement>(
+    '.inside :is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="time"])):not(.files *)',
+  );
+  field?.focus();
+  return !!field;
+}
+
 /** A window inside the window. On a phone it covers the page from below. */
 export const Sheet = ({ open, close, title, back, children }: Props) => (
   <Dialog.Root open={open} onOpenChange={(value) => !value && close()}>
     <Dialog.Portal>
       <Dialog.Overlay className="shade" />
-      <Dialog.Content className="sheet" aria-describedby={undefined}>
+      <Dialog.Content
+        className="sheet"
+        aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          // Not on the cross: Enter would close what was just opened.
+          event.preventDefault();
+          const sheet = event.currentTarget as HTMLElement;
+          if (!sheet.contains(document.activeElement) && !toFirstField(sheet)) sheet.focus();
+        }}
+      >
         <header>
           {back && (
             <button type="button" className="icon" onClick={back} aria-label={t("add.back")}>

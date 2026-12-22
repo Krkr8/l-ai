@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { Choice } from "../pieces/Choice";
 import { Sheet } from "../pieces/Sheet";
 import * as actions from "../state/actions";
 import { headings, save } from "../state/mainfile";
@@ -63,14 +64,15 @@ function Form({ text }: { text: string }) {
       </label>
       <div className="line">
         <label htmlFor={id}>{t("note.place")}</label>
-        <select id={id} className="select" value={place} onChange={(event) => setPlace(event.target.value)}>
-          <option value="">{t("note.at_end")}</option>
-          {places.map((name, index) => (
-            <option key={name} value={index}>
-              {t("note.under", { name })}
-            </option>
-          ))}
-        </select>
+        <Choice
+          id={id}
+          value={place}
+          options={[
+            { value: "", name: t("note.at_end") },
+            ...places.map((name, index) => ({ value: String(index), name: t("note.under", { name }) })),
+          ]}
+          change={setPlace}
+        />
       </div>
       <div className="buttons">
         <button type="submit" className="button main" disabled={!value.trim()}>

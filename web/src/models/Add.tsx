@@ -156,6 +156,20 @@ function AddFile() {
 
 // --- a program or a cloud
 
+/** The computer that an address leads to, when it is another one. */
+export function otherComputer(address: string): string | null {
+  const text = address.trim();
+  if (!text) return null;
+  try {
+    const { hostname } = new URL(/^[a-z]+:\/\//i.test(text) ? text : `http://${text}`);
+    return /^(localhost|127(\.\d+){3}|\[::1\]|.*\.localhost)$/.test(hostname) || !/[.:\]]/.test(hostname)
+      ? null
+      : hostname;
+  } catch {
+    return null; // not finished yet
+  }
+}
+
 type Doing = { state: "asking" | "busy" } | { state: "trouble"; code: string; detail?: string };
 
 function Connect({ place }: { place: Place }) {
@@ -202,6 +216,7 @@ function Connect({ place }: { place: Place }) {
       />
     );
   const busy = doing.state === "busy";
+  const goesTo = place.kind === "address" ? otherComputer(address) : null;
   if (doing.state === "trouble" && doing.code === "no_keyring")
     return (
       <div className="form">
@@ -244,6 +259,12 @@ function Connect({ place }: { place: Place }) {
             // biome-ignore lint/a11y/noAutofocus: the window was opened to fill this in
             autoFocus
           />
+          {goesTo && (
+            <small className="goes">
+              <Cloud size={14} className="away" />
+              {t("add.address_leaves", { name: goesTo })}
+            </small>
+          )}
         </label>
       )}
       {!program && (

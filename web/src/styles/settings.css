@@ -306,7 +306,6 @@ a.button {
 .counts dd {
   font-size: 19px;
   font-weight: 500;
-  font-variant-numeric: tabular-nums;
 }
 .choices {
   display: grid;

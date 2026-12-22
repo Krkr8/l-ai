@@ -19,7 +19,9 @@ everyLook("today", plan, async (w, { mode, look }) => {
     await button("More").click();
     await button("Send one now").or(button("Save and send one now")).scrollIntoViewIfNeeded();
     await look("schedule-more");
-    await page.getByLabel("Days it should cover").selectOption("7");
+    await page.getByLabel("Days it should cover").click();
+    await look("schedule-list");
+    await page.getByRole("option").last().click();
     await w.orders("Good morning! Today it is [1]. Tomorrow comes [2], and on the day after that [3].");
     await button("Save and send one now").click();
   }

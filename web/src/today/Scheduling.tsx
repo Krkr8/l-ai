@@ -1,7 +1,8 @@
 import { ChevronDown, Trash2 } from "lucide-react";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Toggle } from "../models/Picker";
-import { Sheet } from "../pieces/Sheet";
+import { Choice } from "../pieces/Choice";
+import { Sheet, toFirstField } from "../pieces/Sheet";
 import * as actions from "../state/actions";
 import { useChoices } from "../state/models";
 import { attempt, say, scheduling } from "../state/page";
@@ -80,6 +81,12 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
     ? connectors.filter((one) => one.local_only && draft.lookups.some((other) => other.connector === one.id))
     : [];
 
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    // It comes a moment after the window around it. An existing one is mostly opened to look at it.
+    if (!id) toFirstField(form.current?.closest(".sheet"));
+  }, [id]);
+
   const save = async () => {
     if (!fine) return undefined;
     const wish = { ...draft, name: draft.name.trim(), time: clock };
@@ -112,7 +119,7 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
   const gone = draft.lookups.filter((one) => !connectors.some((other) => other.id === one.connector));
 
   return (
-    <form className="form scheduling" onSubmit={submit}>
+    <form className="form scheduling" ref={form} onSubmit={submit}>
       <label className="line">
         <span>{t("schedule.name")}</span>
         <input
@@ -128,7 +135,7 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
         <fieldset className="days">
           <legend>{t("schedule.days")}</legend>
           {week().map((day) => (
-            <label key={day} title={weekday(day)}>
+            <label key={day} data-tip={weekday(day)}>
               <input
                 type="checkbox"
                 checked={draft.days.includes(day)}
@@ -232,18 +239,12 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
         {draft.lookups.length > 0 && (
           <div className="setting">
             <label htmlFor={`${base}-ahead`}>{t("schedule.ahead")}</label>
-            <select
+            <Choice
               id={`${base}-ahead`}
-              className="select"
               value={draft.ahead}
-              onChange={(event) => change({ ahead: Number(event.target.value) as Draft["ahead"] })}
-            >
-              {AHEAD.map((one) => (
-                <option key={one} value={one}>
-                  {t(`schedule.ahead_${one}`)}
-                </option>
-              ))}
-            </select>
+              options={AHEAD.map((one) => ({ value: one, name: t(`schedule.ahead_${one}`) }))}
+              change={(ahead) => change({ ahead })}
+            />
           </div>
         )}
       </section>
@@ -263,40 +264,30 @@ function Form({ id, first }: { id: string | null; first: Draft }) {
           <div id={`${base}-more`} className="unfolded">
             <div className="setting">
               <label htmlFor={`${base}-model`}>{t("schedule.model")}</label>
-              <select
+              <Choice
                 id={`${base}-model`}
-                className="select"
                 value={draft.model ?? ""}
-                onChange={(event) => change({ model: event.target.value || null })}
-              >
-                <option value="">{t("schedule.model_usual")}</option>
-                {draft.model && !choices.some((one) => one.id === draft.model) && (
-                  <option value={draft.model}>{t("model.gone")}</option>
-                )}
-                {choices.map((one) => (
-                  <option key={one.id} value={one.id}>
-                    {one.model.label}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", name: t("schedule.model_usual") },
+                  ...(draft.model && !choices.some((one) => one.id === draft.model)
+                    ? [{ value: draft.model, name: t("model.gone") }]
+                    : []),
+                  ...choices.map((one) => ({ value: one.id, name: one.model.label })),
+                ]}
+                change={(model) => change({ model: model || null })}
+              />
             </div>
             <div className="setting">
               <label htmlFor={`${base}-useful`}>
                 {t("schedule.useful")}
                 <small>{t("schedule.useful_why")}</small>
               </label>
-              <select
+              <Choice
                 id={`${base}-useful`}
-                className="select"
                 value={draft.useful}
-                onChange={(event) => change({ useful: Number(event.target.value) })}
-              >
-                {HOURS.map((one) => (
-                  <option key={one} value={one}>
-                    {hours(one)}
-                  </option>
-                ))}
-              </select>
+                options={HOURS.map((one) => ({ value: one, name: hours(one) }))}
+                change={(useful) => change({ useful })}
+              />
             </div>
           </div>
         )}

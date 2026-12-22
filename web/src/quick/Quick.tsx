@@ -1,6 +1,7 @@
 import { ArrowUpRight, SquarePen } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Notice, useLook } from "../App";
+import { Tips } from "../pieces/Tips";
 import * as actions from "../state/actions";
 import { useKnown } from "../state/store";
 import { Box } from "../talk/Box";
@@ -109,6 +110,7 @@ export function Quick({ clear }: { clear: boolean }) {
       )}
       <Notice />
       <Announce writing={writing} name={name} />
+      <Tips />
     </main>
   );
 }

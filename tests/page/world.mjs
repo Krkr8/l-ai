@@ -43,6 +43,12 @@ export const freePort = async () => {
   });
 };
 
+/** Takes one entry of a drop-down list. */
+export async function choose(page, list, name) {
+  await list.click();
+  await page.getByRole("option", { name, exact: true }).click();
+}
+
 /** The fake model server, in the place of every program and cloud. */
 const places = (address) => ({
   ollama: address,

@@ -41,7 +41,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
       className="icon"
       onClick={copy}
       aria-label={copied ? t("message.copied") : label}
-      title={label}
+      data-tip={label}
     >
       {copied ? <Check size={16} /> : <Copy size={16} />}
     </button>

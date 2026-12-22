@@ -29,6 +29,7 @@ def test_it_hears_what_is_chosen_once(live: Live) -> None:
     async def check(here: World) -> None:
         here.engine.desktop.tell()
         assert (chosen(here)["keys"], chosen(here)["keep"], chosen(here)["start"]) == ("Ctrl+Alt+Space", True, False)
+        assert chosen(here)["mode"] == "system"
         many = len(here.shell)
         (await here.http.patch("/api/settings", json={"style": "onyx"})).raise_for_status()
         assert len(here.shell) == many  # that is nothing for the desktop

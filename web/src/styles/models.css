@@ -45,6 +45,10 @@
 }
 .picker-button[data-plain] {
   max-width: min(60%, 22rem);
+  gap: 8px;
+  height: 36px;
+  padding-inline: 12px 10px;
+  font-size: inherit;
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--text);
@@ -267,6 +271,7 @@
 
 .rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long name is cut, it never makes the list wider */
 }
 .rows li > :is(button, label) {
   display: flex;
@@ -285,6 +290,7 @@
 }
 .rows .one {
   flex: 1;
+  min-width: 0;
 }
 .rows small {
   font-size: 13px;
@@ -373,6 +379,15 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 4px 24px 24px;
+}
+/* What a long window is for stays in reach. */
+.sheet :is(.scheduling, .agree) > .buttons {
+  position: sticky;
+  inset-block-end: -24px; /* over the space below, too */
+  z-index: 1;
+  margin-block-end: -24px;
+  padding-block: 12px 24px;
+  background: var(--card);
 }
 .sheet .rows {
   margin-inline: -10px;
@@ -587,22 +602,33 @@
 }
 .select {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   max-width: 55%;
   height: 36px;
-  padding-inline: 12px 34px;
+  padding-inline: 12px 10px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  /* One grey that can be seen on light and on dark: a picture can't take the colours of the page. */
-  background: var(--card)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23888c94' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 5 4 4 4-4'/%3E%3C/svg%3E")
-    no-repeat right 12px center;
-  font: inherit;
-  color: inherit;
-  text-overflow: ellipsis;
-  appearance: none;
+  background: var(--card);
+  text-align: start;
 }
-.select:dir(rtl) {
-  background-position: left 12px center;
+.select svg {
+  color: var(--soft);
+}
+.select[data-state="open"] {
+  background: var(--hover);
+}
+.line .select {
+  max-width: 100%;
+  width: fit-content;
+}
+.goes {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--soft);
+  font-size: 13px;
 }
 .sources {
   margin-block: 10px 14px;
@@ -697,7 +723,12 @@
 .welcome .switch {
   justify-content: center;
 }
-.welcome .switch legend,
+.welcome .switch legend {
+  margin-block-end: 9px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--soft);
+}
 .welcome .styles legend {
   position: absolute;
   clip-path: inset(50%);

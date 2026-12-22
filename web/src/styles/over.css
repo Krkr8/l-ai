@@ -43,6 +43,62 @@
   }
 }
 
+.choice {
+  min-width: var(--radix-select-trigger-width);
+  max-width: min(24rem, calc(100vw - 16px));
+  max-height: min(20rem, var(--radix-select-content-available-height));
+  overflow: hidden;
+  transform-origin: var(--radix-select-content-transform-origin);
+}
+.choice [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  outline: none;
+  cursor: pointer;
+  user-select: none;
+}
+.choice [role="option"] .one {
+  flex: 1;
+}
+.choice svg {
+  display: block;
+  color: var(--tone);
+}
+@media (hover: none) {
+  .choice [role="option"] {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+.tip {
+  position: fixed;
+  z-index: 60;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 16px));
+  padding: 5px 10px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 14%);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: tip 140ms var(--ease); /* it can be read from its first moment */
+}
+@keyframes tip {
+  from {
+    transform: translateY(-3px);
+  }
+}
+
 @keyframes open {
   from {
     opacity: 0;

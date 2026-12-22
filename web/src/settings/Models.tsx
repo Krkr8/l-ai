@@ -5,6 +5,7 @@ import { Choose, useComputer } from "../models/Add";
 import { Fetching, useDownloads } from "../models/Fetching";
 import { Files } from "../models/Files";
 import { Picker, Toggle } from "../models/Picker";
+import { Choice } from "../pieces/Choice";
 import { Sheet } from "../pieces/Sheet";
 import { hasLocal } from "../side/Sidebar";
 import * as actions from "../state/actions";
@@ -122,7 +123,7 @@ function SourceEntry({ source }: { source: Source }) {
   const here = useHere();
   const [window, setWindow] = useState<"models" | "key" | null>(null);
   const [models, setModels] = useState<Model[]>([]);
-  const away = source.models.every((one) => one.away);
+  const away = source.models.length > 0 && source.models.every((one) => one.away);
   const choose = async () => {
     const found = await attempt(actions.available(source.id));
     if (!found) return;
@@ -137,7 +138,11 @@ function SourceEntry({ source }: { source: Source }) {
         name={source.name}
         about={
           <>
-            {count === 1 ? t("settings.models_one") : t("settings.models_count", { count })}
+            {count === 0
+              ? t("settings.models_zero")
+              : count === 1
+                ? t("settings.models_one")
+                : t("settings.models_count", { count })}
             {away && `. ${t("model.leaves")}.`}
           </>
         }
@@ -270,44 +275,26 @@ function ThisComputer() {
       </div>
       <div className="setting">
         <label htmlFor={`${base}-rest`}>{t("settings.rest")}</label>
-        <select
+        <Choice
           id={`${base}-rest`}
-          className="select"
           value={settings.rest_after}
-          onChange={(event) =>
-            attempt(
-              actions.changeSettings({ rest_after: Number(event.target.value) as Settings["rest_after"] }),
-            )
-          }
-        >
-          {RESTS.map((minutes) => (
-            <option key={minutes} value={minutes}>
-              {rest(minutes)}
-            </option>
-          ))}
-        </select>
+          options={RESTS.map((minutes) => ({ value: minutes, name: rest(minutes) }))}
+          change={(rest_after) => attempt(actions.changeSettings({ rest_after }))}
+        />
       </div>
       <div className="setting">
         <label htmlFor={`${base}-graphics`}>
           {t("settings.graphics")}
           {nvidia && <small>{t("settings.graphics_why")}</small>}
         </label>
-        <select
+        <Choice
           id={`${base}-graphics`}
-          className="select"
           value={settings.graphics}
-          onChange={(event) =>
-            attempt(actions.changeSettings({ graphics: event.target.value as Settings["graphics"] }))
-          }
-        >
-          {(["auto", "vulkan", "cuda", "cpu"] as const)
+          options={(["auto", "vulkan", "cuda", "cpu"] as const)
             .filter((one) => one !== "cuda" || nvidia || settings.graphics === "cuda")
-            .map((one) => (
-              <option key={one} value={one}>
-                {t(`settings.graphics_${one}`)}
-              </option>
-            ))}
-        </select>
+            .map((one) => ({ value: one, name: t(`settings.graphics_${one}`) }))}
+          change={(graphics) => attempt(actions.changeSettings({ graphics }))}
+        />
       </div>
       {here && (
         <div className="setting">

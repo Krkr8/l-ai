@@ -23,7 +23,7 @@ go to cloud models, and the models themselves.
 | `settings.json`         | no     | Settings that belong to the person                                                       |
 | `projects.json`         | no     | A list of projects                                                                       |
 | `connectors.json`       | no     | A list of connectors, without their sign-ins                                             |
-| `scheduled.json`        | no     | A list of messages with a time                                                           |
+| `scheduled.json`        | no     | A list of scheduled messages                                                             |
 | `files.json`            | no     | A list of the files that were added to messages                                          |
 | `files/<sha256>`        | no     | The content of each file, named by the SHA-256 of its content, in lowercase hexadecimal  |
 
@@ -38,7 +38,7 @@ The smallest backup that restores is a ZIP with only `backup.json`. A converter 
 - **JSON** is plain JSON as in RFC 8259. Every object may have more keys than listed here; they are ignored.
 - **Optional** keys may be left out or be `null`. Then the default applies.
 - **Ids** are texts of 1 to 64 letters from `A`-`Z`, `a`-`z`, `0`-`9`, `-` and `_`. Each chat, message, project,
-  connector, message with a time and file has an id that is unique among its kind in the whole backup. Restoring
+  connector, scheduled message and file has an id that is unique among its kind in the whole backup. Restoring
   uses ids to tell what is there already, so give the same thing the same id when you convert it twice.
 - **Times** are numbers of seconds since 1970-01-01 00:00 UTC, as in Unix time. Fractions are allowed. They are
   between 0 and 4102444800 (the year 2100).
@@ -84,18 +84,18 @@ One chat:
 }
 ```
 
-| Key        | Needed | Value                                                                                                                                            |
-| ---------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`       | yes    | The id of the chat                                                                                                                               |
-| `messages` | yes    | The list of messages, at most 100000. See below. The list may be empty                                                                           |
-| `title`    | no     | Up to 300 letters. Default: none, and L-Ai shows "New chat"                                                                                      |
-| `created`  | no     | Default: the moment of restoring                                                                                                                 |
-| `updated`  | no     | When something last happened in it. It decides the order in the list of chats. Default: the time of the last message                             |
-| `project`  | no     | The id of a project in `projects.json`, or of one that is in L-Ai already. Otherwise the chat belongs to no project                              |
-| `model`    | no     | The model for new replies in this chat                                                                                                           |
-| `think`    | no     | `true` or `false`: whether the model thinks first. Default: as usual for the model                                                               |
-| `pinned`   | no     | `true` pins the chat at the top. Default `false`                                                                                                 |
-| `today`    | no     | `true` for the chat that collects messages with a time. There is only one; when L-Ai has one already, this becomes a usual chat. Default `false` |
+| Key        | Needed | Value                                                                                                                                          |
+| ---------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`       | yes    | The id of the chat                                                                                                                             |
+| `messages` | yes    | The list of messages, at most 100000. See below. The list may be empty                                                                         |
+| `title`    | no     | Up to 300 letters. Default: none, and L-Ai shows "New chat"                                                                                    |
+| `created`  | no     | Default: the moment of restoring                                                                                                               |
+| `updated`  | no     | When something last happened in it. It decides the order in the list of chats. Default: the time of the last message                           |
+| `project`  | no     | The id of a project in `projects.json`, or of one that is in L-Ai already. Otherwise the chat belongs to no project                            |
+| `model`    | no     | The model for new replies in this chat                                                                                                         |
+| `think`    | no     | `true` or `false`: whether the model thinks first. Default: as usual for the model                                                             |
+| `pinned`   | no     | `true` pins the chat at the top. Default `false`                                                                                               |
+| `today`    | no     | `true` for the chat that collects scheduled messages. There is only one; when L-Ai has one already, this becomes a usual chat. Default `false` |
 
 ### Messages
 
@@ -133,7 +133,7 @@ wrote may only have `text` and `file` parts. A reply may have all others, but no
 | `note`       | reply  | A note from L-Ai below the reply                                                                             | `{"what": w}` with `w` one of `main_in_part`, `file_in_part` (and `"percent"`, 0 to 100), `cant_see` (and `"name"`), `no_tools`, `nothing_changed`, `left_out`, `too_long_to_finish` |
 | `suggestion` | reply  | A line the assistant suggested for the main file. `text` is the line, 1 to 2000 letters                      | `{"heading": "Heading or null", "state": "open" \| "added" \| "declined"}`                                                                                                           |
 | `action`     | reply  | Something that was looked up or changed with a connector. `text` is the answer of the connector              | See below                                                                                                                                                                            |
-| `scheduled`  | reply  | Only as the first part: the reply is a message with a time                                                   | `{"scheduled": id, "name": "...", "slot": "2026-03-29T07:30" or null, "day": "2026-03-29"}`                                                                                          |
+| `scheduled`  | reply  | Only as the first part: the reply is a scheduled message                                                     | `{"scheduled": id, "name": "...", "slot": "2026-03-29T07:30" or null, "day": "2026-03-29"}`                                                                                          |
 | `facts`      | reply  | Only in a reply that begins with `scheduled`: what was found, put together. `text` is the same as plain text | See below                                                                                                                                                                            |
 
 `data` of an `action`:
@@ -164,7 +164,8 @@ the main file, where it can be brought back. Up to 2000000 bytes.
 
 ## settings.json
 
-An object with any of these keys. Values that L-Ai doesn't know make the backup refused.
+An object with any of these keys. Values that L-Ai doesn't know make the backup refused. A setting is taken over only
+when nobody has chosen it in this L-Ai yet; what was chosen here stays.
 
 | Key          | Value                                                                                         |
 | ------------ | --------------------------------------------------------------------------------------------- |
@@ -172,7 +173,7 @@ An object with any of these keys. Values that L-Ai doesn't know make the backup 
 | `language`   | `"system"`, `"en"` or `"ar"`                                                                  |
 | `style`      | `"graphite"`, `"onyx"`, `"emerald"`, `"burgundy"`, `"petrol"` or `"cognac"`                   |
 | `mode`       | `"system"`, `"light"` or `"dark"`                                                             |
-| `notify`     | `true` or `false`: whether messages with a time show up on the desktop                        |
+| `notify`     | `true` or `false`: whether scheduled messages show up on the desktop                          |
 | `rest_after` | Minutes until a model that isn't used leaves the memory: `0` (never), `5`, `15`, `30` or `60` |
 | `welcomed`   | `true` skips the welcome. `false` is ignored                                                  |
 
@@ -206,13 +207,13 @@ A list of objects:
 | `client_id`  | no     | A client ID that was entered by hand, for servers that know their clients. Not a secret                      |
 | `created`    | no     | A time                                                                                                       |
 
-A connector with an address that L-Ai has already is not added again; projects and messages with a time then use the
+A connector with an address that L-Ai has already is not added again; projects and scheduled messages then use the
 one that is there. A restored connector has no sign-in and no tools: L-Ai asks the server for its tools, and the
 person looks through them before any is used.
 
 ## scheduled.json
 
-A list of messages with a time. At most 30 can be in L-Ai; more are left out.
+A list of scheduled messages. At most 30 can be in L-Ai; more are left out.
 
 | Key       | Needed | Value                                                                                                                                |
 | --------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------ |

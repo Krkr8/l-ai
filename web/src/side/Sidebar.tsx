@@ -22,7 +22,16 @@ import {
   X,
 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  memo,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { FetchingEntry } from "../models/Fetching";
 import { Mark } from "../pieces/Mark";
 import { pushAway } from "../pieces/phone";
@@ -42,7 +51,7 @@ export function goTo(chat: string | null) {
 }
 
 export function Sidebar() {
-  const chats = useKnown((known) => known.chats);
+  const [chats, calm] = useCalm(useKnown((known) => known.chats));
   const loaded = useKnown((known) => known.loaded);
   const here = route.use();
   const open = drawer.use();
@@ -89,7 +98,7 @@ export function Sidebar() {
         >
           {t("main.title")}
         </Entry>
-        <div className="list">
+        <div className="list" {...calm}>
           <section>
             <header>
               <h2>{t("side.projects")}</h2>
@@ -98,7 +107,7 @@ export function Sidebar() {
                 className="icon"
                 onClick={() => founding.set({ chat: null })}
                 aria-label={t("project.new")}
-                title={t("project.new")}
+                data-tip={t("project.new")}
               >
                 <Plus size={16} />
               </button>
@@ -135,6 +144,24 @@ export function Sidebar() {
       </nav>
     </>
   );
+}
+
+/** As long as the pointer is over the list, no chat moves away from under it. New ones come on top all the same. */
+function useCalm(chats: Chat[]) {
+  const [held, setHeld] = useState<string[] | null>(null);
+  const shown = useMemo(() => {
+    if (!held) return chats;
+    const there = new Map(chats.map((one) => [one.id, one]));
+    const before = held.flatMap((id) => there.get(id) ?? []);
+    const known = new Set(held);
+    return [...chats.filter((one) => !known.has(one.id)), ...before];
+  }, [chats, held]);
+  const calm = {
+    onPointerEnter: (event: PointerEvent) =>
+      event.pointerType === "mouse" && setHeld(chats.map((one) => one.id)),
+    onPointerLeave: () => setHeld(null),
+  };
+  return [shown, calm] as const;
 }
 
 const none: Chat[] = [];
@@ -311,7 +338,7 @@ function PauseEntry() {
       type="button"
       className="entry"
       data-paused={paused || undefined}
-      title={t("settings.pause_why")}
+      data-tip={t("settings.pause_why")}
       onClick={() => attempt(actions.pauseAI(!paused))}
     >
       {paused ? <Play size={17} /> : <Pause size={17} />}
@@ -345,7 +372,7 @@ function TodayEntry({ on }: { on: boolean }) {
       }}
       end={
         fresh ? (
-          <i className="fresh" role="img" aria-label={t("today.new")} title={t("today.new")} />
+          <i className="fresh" role="img" aria-label={t("today.new")} data-tip={t("today.new")} />
         ) : (
           chat && <Doing chat={chat} />
         )
@@ -446,7 +473,7 @@ const Row = memo(function Row({ chat, on }: { chat: Chat; on: boolean }) {
 /** A chat in which something is being written, or something waits for the person. */
 export const Doing = ({ chat }: { chat: Chat }) =>
   chat.waiting ? (
-    <i className="waits" role="img" aria-label={t("side.waiting")} title={t("side.waiting")} />
+    <i className="waits" role="img" aria-label={t("side.waiting")} data-tip={t("side.waiting")} />
   ) : chat.writing ? (
     <i className="busy" role="img" aria-label={t("side.writing")} />
   ) : null;

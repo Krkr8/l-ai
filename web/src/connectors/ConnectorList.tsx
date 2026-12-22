@@ -31,7 +31,7 @@ export function ConnectorList() {
                   </small>
                 </span>
                 {one.local_only && (
-                  <span className="there" title={t("connector.local_only")}>
+                  <span className="there" data-tip={t("connector.local_only")}>
                     <Cpu size={15} />
                     <span className="wide">{t("connector.local_short")}</span>
                   </span>

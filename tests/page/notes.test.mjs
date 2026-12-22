@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { root, shots, until, world } from "./world.mjs";
+import { choose, root, shots, until, world } from "./world.mjs";
 
 const PNG = readFileSync(join(root, "desktop/icons/icon.png"));
 const main = (w) => join(w.engine.data, "main.md");
@@ -120,7 +120,7 @@ describe("the main file", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await page.locator(".reply").getByRole("button", { name: "Add to main file" }).click();
     const sheet = page.getByRole("dialog");
     await sheet.getByLabel("Text").fill("My ferns like it moist");
-    await sheet.getByLabel("Where").selectOption({ label: "Under “What I like”" });
+    await choose(page, sheet.getByLabel("Where"), "Under “What I like”");
     await page.screenshot({ path: `${shots}/m4-add.png` });
     await sheet.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByText("Added to the main file").waitFor();

@@ -16,6 +16,7 @@ import { useArrival } from "./arrival";
 import { Sent } from "./Files";
 import { opened } from "./found";
 import { Steps } from "./Steps";
+import { whyWaiting } from "./waiting";
 
 const textOf = (parts: Part[]) =>
   parts
@@ -134,7 +135,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
       aria-busy={arriving}
       data-arriving={arriving || undefined}
     >
-      <Pen on={arriving}>
+      <Pen on={arriving} told={<Waiting message={message} />}>
         {groups.map((group, index) => {
           const last = index === groups.length - 1;
           const first = group[0] as Part;
@@ -193,7 +194,7 @@ function together(parts: Part[]): Part[][] {
  * The sign that a reply is being written: the foot of the L, going down along with the text.
  * It is moved with a transform, so that it never pushes anything.
  */
-function Pen({ on, children }: { on: boolean; children: ReactNode }) {
+function Pen({ on, told, children }: { on: boolean; told: ReactNode; children: ReactNode }) {
   const inside = useRef<HTMLDivElement>(null);
   const pen = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -211,10 +212,37 @@ function Pen({ on, children }: { on: boolean; children: ReactNode }) {
       {on && (
         <i ref={pen} className="pen">
           <b />
+          {told}
         </i>
       )}
     </div>
   );
+}
+
+const PATIENCE = 3000; // ms without anything new
+
+/** Why nothing comes. It stands beside the pen, so that it never moves anything. */
+function Waiting({ message }: { message: Message }) {
+  const last = message.parts.at(-1);
+  const now = `${message.parts.length} ${last?.text.length} ${last?.data?.state}`;
+  const [slow, setSlow] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(now), PATIENCE);
+    return () => clearTimeout(timer);
+  }, [now]);
+  const chats = useKnown((known) => known.chats);
+  const standard = useKnown((known) => known.settings.model);
+  const picture = useKnown((known) =>
+    known.talks[message.chat]?.messages
+      .find((one) => one.id === message.parent)
+      ?.parts.some((part) => part.kind === "file" && part.data?.kind === "image"),
+  );
+  const source = useSource(message);
+  const model = source?.models.find((one) => message.model === `${source.id}/${one.name}`);
+  if (slow !== now) return null;
+  const why = whyWaiting(message, { chats, standard, away: !!model?.away, picture: !!picture });
+  if (!why) return null;
+  return <span>{t(why, { name: source?.name ?? "" })}</span>;
 }
 
 function useSource(message: Message) {
@@ -232,11 +260,13 @@ function Ending({ message, free }: { message: Message; free: boolean }) {
       <CircleAlert size={18} />
       <div>
         <p>
-          {kind === "too_fast" && wait
-            ? t("problem.too_fast_wait", { seconds: Math.ceil(wait) })
-            : kind === "unreachable" && source?.models.every((one) => one.away)
-              ? t("add.no_internet", { name: source.name })
-              : problem(kind)}
+          {kind === "paused" && !message.parts.length
+            ? t("problem.paused_before")
+            : kind === "too_fast" && wait
+              ? t("problem.too_fast_wait", { seconds: Math.ceil(wait) })
+              : kind === "unreachable" && source?.models.every((one) => one.away)
+                ? t("add.no_internet", { name: source.name })
+                : problem(kind)}
         </p>
         {detail && kind !== "unreachable" && kind !== "silent" && (
           <p className="detail">{t("problem.detail", { detail })}</p>
@@ -302,7 +332,7 @@ function Keep({ text }: { text: string }) {
       type="button"
       className="icon"
       aria-label={t("note.add")}
-      title={t("note.add")}
+      data-tip={t("note.add")}
       // Some browsers have forgotten the selection by the time of the click.
       onPointerDown={(event) => look(event.currentTarget)}
       onClick={(event) => {
@@ -352,7 +382,7 @@ export const IconButton = ({ label, onClick, disabled, children }: IconButtonPro
     type="button"
     className="icon"
     aria-label={label}
-    title={label}
+    data-tip={label}
     onClick={onClick}
     disabled={disabled}
   >

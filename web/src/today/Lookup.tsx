@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { inOneLine, label } from "../connectors/values";
+import { Choice } from "../pieces/Choice";
 import * as actions from "../state/actions";
 import type { Connector, WhatToLookUp } from "../state/types";
 import { t } from "../words";
@@ -59,22 +60,18 @@ export function Lookup({ connector, ahead, chosen, change }: Props) {
         <div id={id} className="unfolded">
           <div className="setting">
             <label htmlFor={`${id}-tool`}>{t("schedule.tool")}</label>
-            <select
+            <Choice
               id={`${id}-tool`}
-              className="select"
               value={chosen.tool ?? ""}
-              onChange={(event) => {
-                const other = found.tools.find((one) => one.name === event.target.value);
+              options={[
+                { value: "", name: t("schedule.tool_usual") },
+                ...found.tools.map((one) => ({ value: one.name, name: one.title || label(one.name) })),
+              ]}
+              change={(name) => {
+                const other = found.tools.find((one) => one.name === name);
                 change(other ? { tool: other.name, values: other.values } : { tool: null, values: null });
               }}
-            >
-              <option value="">{t("schedule.tool_usual")}</option>
-              {found.tools.map((one) => (
-                <option key={one.name} value={one.name}>
-                  {one.title || label(one.name)}
-                </option>
-              ))}
-            </select>
+            />
           </div>
           {chosen.tool &&
             inputs.map(([key, about]) => (

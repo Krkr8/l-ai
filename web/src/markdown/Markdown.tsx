@@ -117,8 +117,11 @@ const Item = memo(function Item({ token: any, live }: BlockProps) {
       {token.tokens.map((part, index) =>
         // Items look the same with and without empty lines between them, because those may come later.
         part.type === "text" || part.type === "paragraph" ? (
-          <div key={index} dir="auto">
-            <Inline tokens={(part as Tokens.Text).tokens} live={live} />
+          <div key={index}>
+            {/* Not the line itself: WebKit puts the bullet on the side where its text begins. */}
+            <bdi>
+              <Inline tokens={(part as Tokens.Text).tokens} live={live} />
+            </bdi>
           </div>
         ) : part.type === "checkbox" ? (
           <Tick key={index} checked={(part as Tokens.Checkbox).checked} />
@@ -233,7 +236,7 @@ function piece(token: Tokens.Generic, live: boolean): ReactNode {
 function Link({ href, children }: { href: string; children: ReactNode }) {
   if (!/^(https?:\/\/|mailto:)/i.test(href)) return children;
   return (
-    <a href={href} target="_blank" rel="noreferrer" title={href}>
+    <a href={href} target="_blank" rel="noreferrer" data-tip={href}>
       {children}
     </a>
   );

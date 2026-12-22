@@ -1,9 +1,9 @@
-import { Check, ChevronDown, Cloud, RotateCcw, Search, Settings2 } from "lucide-react";
+import { Check, ChevronDown, Cloud, Pin, RotateCcw, Search, Settings2 } from "lucide-react";
 import { Popover, Switch } from "radix-ui";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import * as actions from "../state/actions";
-import { type Choice, sourceName, useChoices, useChosen } from "../state/models";
-import { adding, attempt, freshThink } from "../state/page";
+import { type Choice, sourceName, useChoices, useChosen, useStandard } from "../state/models";
+import { adding, attempt, freshModel, freshThink } from "../state/page";
 import { go } from "../state/route";
 import { useHere, useKnown } from "../state/store";
 import { t } from "../words";
@@ -22,7 +22,9 @@ export function Picker({
   plain?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const { id, choice } = useChosen(chat, project);
+  const chosen = useChosen(chat, project);
+  const standard = useStandard();
+  const { id, choice } = plain ? { id: standard?.id ?? chosen.id, choice: standard } : chosen;
   const any = useKnown((known) => known.sources.some((source) => source.models.length > 0));
   const here = useHere();
   const name = choice?.model.label ?? t(id ? "model.gone" : "model.choose");
@@ -90,6 +92,7 @@ type ListProps = {
 
 function List({ chat, project, plain, chosen, close }: ListProps) {
   const choices = useChoices();
+  const standard = useStandard();
   const [text, setText] = useState("");
   const found = useMemo(() => {
     const words = simple(text).split(/\s+/).filter(Boolean);
@@ -119,7 +122,9 @@ function List({ chat, project, plain, chosen, close }: ListProps) {
     close();
     if (chat) void attempt(actions.changeChat(chat, { model: one.id }));
     else if (project) void attempt(actions.changeProject(project, { model: one.id }));
-    else void attempt(actions.changeSettings({ model: one.id }));
+    // Another model for one chat isn't a new habit: that is chosen below, or in Settings.
+    else if (plain || !standard) void attempt(actions.changeSettings({ model: one.id }));
+    else freshModel.set(one.id === standard.id ? null : one.id);
   };
   return (
     <>
@@ -193,6 +198,7 @@ function List({ chat, project, plain, chosen, close }: ListProps) {
         {!found.length && <p className="none">{t("model.nothing", { text })}</p>}
       </div>
       {project && <AsUsual project={project} close={close} />}
+      {!plain && !chat && !project && <AsHabit chosen={chosen} close={close} />}
       {!plain && <Think chat={chat} project={project} />}
       {!plain && (
         <button
@@ -214,7 +220,7 @@ function List({ chat, project, plain, chosen, close }: ListProps) {
 /** A project can have a model of its own, or the one of all other new chats. */
 function AsUsual({ project, close }: { project: string; close: () => void }) {
   const own = useKnown((known) => known.projects.find((one) => one.id === project)?.model ?? null);
-  const { choice } = useChosen(null);
+  const choice = useStandard();
   if (!own) return <p className="hint">{t("project.model_why")}</p>;
   return (
     <button
@@ -227,6 +233,25 @@ function AsUsual({ project, close }: { project: string; close: () => void }) {
     >
       <RotateCcw size={16} />
       <span className="one">{t("project.model_usual", { name: choice?.model.label ?? "" })}</span>
+    </button>
+  );
+}
+
+/** Makes the model of this new chat the one for all others. */
+function AsHabit({ chosen, close }: { chosen: string | null; close: () => void }) {
+  const standard = useStandard();
+  if (!standard || !chosen || chosen === standard.id) return null;
+  return (
+    <button
+      type="button"
+      className="manage"
+      onClick={() => {
+        close();
+        void attempt(actions.changeSettings({ model: chosen }).then(() => freshModel.set(null)));
+      }}
+    >
+      <Pin size={16} />
+      <span className="one">{t("model.for_all")}</span>
     </button>
   );
 }

@@ -7,8 +7,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-    WindowEvent,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, Theme, Url, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
     webview::{NewWindowResponse, PageLoadEvent},
 };
 
@@ -91,6 +91,7 @@ pub fn guarded<'a>(
     app: &AppHandle,
     builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>,
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    let builder = builder.theme(theme(&chosen(app, "mode")));
     let app = app.clone();
     builder
         .initialization_script(IN_WINDOW)
@@ -107,6 +108,28 @@ pub fn guarded<'a>(
             }
             NewWindowResponse::Deny
         })
+}
+
+/// Light or dark, when the person chose one of them for all of L-Ai. The frame around the page follows that too.
+fn theme(mode: &Value) -> Option<Theme> {
+    match mode.as_str() {
+        Some("light") => Some(Theme::Light),
+        Some("dark") => Some(Theme::Dark),
+        _ => None,
+    }
+}
+
+pub fn dress(app: &AppHandle, mode: &Value) {
+    let wanted = theme(mode);
+    app.set_theme(wanted);
+    // GTK forgets what the system wants, so it is asked for once more.
+    #[cfg(target_os = "linux")]
+    if wanted.is_none()
+        && let Some(window) = app.webview_windows().values().next()
+        && let Ok(system) = window.theme()
+    {
+        app.set_theme(Some(system));
+    }
 }
 
 fn wish(app: &AppHandle, what: &str) {

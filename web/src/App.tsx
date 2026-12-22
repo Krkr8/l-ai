@@ -9,6 +9,7 @@ import { MainPage } from "./notes/MainPage";
 import { Palette } from "./palette/Palette";
 import { Mark } from "./pieces/Mark";
 import { tellColours } from "./pieces/phone";
+import { Tips } from "./pieces/Tips";
 import { Founding } from "./projects/Founding";
 import { ProjectPage } from "./projects/ProjectPage";
 import { Damaged } from "./settings/Backup";
@@ -74,6 +75,7 @@ export function App() {
         <Add />
         <Damaged />
         <Notice />
+        <Tips />
       </>
     );
   return (
@@ -112,8 +114,21 @@ export function App() {
       <Founding />
       <Damaged />
       <Notice />
+      <Tips />
     </div>
   );
+}
+
+/** A window or a menu that is open over the page. */
+const busyWith = () => document.querySelector("[role=dialog], [role=menu], .choice");
+
+/** Selects what there is to read, not the names of all chats and buttons too. */
+function everything(event: KeyboardEvent) {
+  if (event.defaultPrevented || document.activeElement?.matches("input, textarea")) return;
+  event.preventDefault();
+  const page =
+    document.querySelector("[role=dialog] .inside") ?? document.querySelector("main .conversation");
+  if (page) getSelection()?.selectAllChildren(page);
 }
 
 const PAGES: Record<string, number> = { PageDown: 0.9, PageUp: -0.9, End: Infinity, Home: -Infinity };
@@ -122,7 +137,7 @@ const PAGES: Record<string, number> = { PageDown: 0.9, PageUp: -0.9, End: Infini
 function leaf(event: KeyboardEvent) {
   const at = document.activeElement;
   const idle = at === document.body || (at?.matches(".box textarea") && !(at as HTMLTextAreaElement).value);
-  if (!idle || event.defaultPrevented || document.querySelector("[role=dialog], [role=menu]")) return;
+  if (!idle || event.defaultPrevented || busyWith()) return;
   const page = document.querySelector("main :is(.conversation, .settings, .paper, .project)");
   if (!page) return;
   event.preventDefault();
@@ -167,16 +182,19 @@ function useKeys() {
       // `code` is the place of the key, so this works with Arabic letters on the keyboard too.
       if (control && !event.shiftKey && !event.altKey && event.code === "KeyK") {
         event.preventDefault();
-        finding.set(!finding.get());
+        if (finding.get() || !busyWith()) finding.set(!finding.get());
       } else if (control && event.shiftKey && event.code === "KeyO") {
         event.preventDefault();
+        if (busyWith() && !finding.get()) return; // the page behind a window stays as it is
         finding.set(false);
         goTo(null);
+      } else if (control && !event.shiftKey && !event.altKey && event.code === "KeyA") {
+        everything(event);
       } else if (event.key in PAGES && !control && !event.altKey && !event.shiftKey) {
         leaf(event);
       } else if (event.key === "Escape" && !event.defaultPrevented) {
         const here = route.get();
-        if (document.querySelector("[role=dialog], [role=menu]")) return;
+        if (busyWith()) return;
         if (drawer.get()) drawer.set(false);
         else {
           const open = here.at === "chat" ? here.chat : get().chats.find((one) => one.today)?.id;
@@ -202,7 +220,8 @@ function ChatTop({ chat }: { chat: string | null }) {
           type="button"
           className="title within"
           onClick={() => go({ at: "project", project: project.id })}
-          title={project.name}
+          aria-label={project.name}
+          data-tip={project.name}
         >
           <Folder size={16} />
           <span className="one" dir="auto">

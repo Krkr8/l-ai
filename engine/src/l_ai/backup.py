@@ -1,7 +1,8 @@
 """Backups: everything a person made, in one ZIP file that any L-Ai can restore. The format is in docs/backup-format.md.
 
 Keys and sign-ins are never part of it. Restoring only adds: nothing that is here already is changed or taken away, so
-a backup can be restored twice, or on a computer that has chats of its own.
+a backup can be restored twice, or on a computer that has chats of its own. A setting from a backup counts only where
+nobody chose one here.
 """
 
 import hashlib
@@ -55,6 +56,10 @@ class Damaged(Exception):
         super().__init__(f"{where}: {what}" if where else what)
         self.where = where
         self.what = what
+
+
+class Foreign(Damaged):
+    """It never was a backup of L-Ai, as far as one can see."""
 
 
 class TooNew(Exception):
@@ -223,7 +228,7 @@ def read(path: Path, keep: Callable[[str, Any], None] | None = None) -> Plan:
         with zipfile.ZipFile(path) as box:
             return _read(box, keep)
     except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, ValueError) as error:
-        raise Damaged("", "this isn't a ZIP file, or it is broken") from error
+        raise Foreign("", "this isn't a ZIP file, or it is broken") from error
 
 
 def _read(box: zipfile.ZipFile, keep: Callable[[str, Any], None] | None) -> Plan:
@@ -254,10 +259,10 @@ def _read(box: zipfile.ZipFile, keep: Callable[[str, Any], None] | None) -> Plan
 
     head = load("backup.json", SMALL)
     if head is None:
-        raise Damaged("backup.json", "is missing: this isn't an L-Ai backup")
+        raise Foreign("backup.json", "is missing: this isn't an L-Ai backup")
     top = Fields(head, "backup.json")
     if top.raw("format") != FORMAT:
-        raise Damaged("backup.json.format", f'must be "{FORMAT}"')
+        raise Foreign("backup.json.format", f'must be "{FORMAT}"')
     version = top.raw("version")
     if type(version) is not int or version < 1:
         raise Damaged("backup.json.version", "must be a whole number")

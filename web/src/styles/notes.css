@@ -72,14 +72,12 @@
   pointer-events: none;
 }
 .sheet-text .ink [data-heading] {
+  /* Only a colour: heavier letters would be wider than what is typed above them, and a stroke smears. */
   color: var(--tone);
-  /* Heavier without getting wider, so that it stays exactly below what is typed. */
-  -webkit-text-stroke: 0.45px currentColor;
 }
 .sheet-text .ink i {
   font-style: normal;
   color: var(--soft);
-  -webkit-text-stroke: 0;
 }
 .sheet-text textarea {
   display: block;

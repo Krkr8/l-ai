@@ -186,7 +186,7 @@ function Shown({ chat, messages, handle }: { chat: string; messages: Message[]; 
         tabIndex={away ? 0 : -1}
         onClick={down}
         aria-label={t("chat.down")}
-        title={t("chat.down")}
+        data-tip={t("chat.down")}
       >
         <ArrowDown size={18} />
       </button>

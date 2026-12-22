@@ -2,6 +2,8 @@
 
 The model does the thinking and writing. L-Ai has none of its own; you choose one. You can add as many as you like and choose for every chat, with the button at the bottom right of the message box.
 
+What you choose there counts for that chat. To begin every new chat with it, open the same list and click **Use it for all new chats**. Scheduled messages without a model of their own use that one too.
+
 ## Which one?
 
 A model on your own computer costs nothing, works without the internet, and your chats stay with you. A model in a cloud is cleverer and faster on most computers, but everything in that chat is sent to a company.

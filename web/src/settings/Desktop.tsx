@@ -112,7 +112,7 @@ function Shortcut() {
             type="button"
             className="icon"
             aria-label={t("desktop.no_keys")}
-            title={t("desktop.no_keys")}
+            data-tip={t("desktop.no_keys")}
             onClick={() => change(null)}
           >
             <X size={16} />
@@ -133,6 +133,7 @@ export function About() {
   const here = useDesktop();
   const look = useKnown((known) => known.settings.look_for_updates);
   const id = useId();
+  const [asked, setAsked] = useState(false);
   const busy = ["looking", "fetching", "installing"].includes(update.state);
   const newer = update.version;
   return (
@@ -189,14 +190,17 @@ export function About() {
                 type="button"
                 className="button"
                 disabled={busy}
-                onClick={() => attempt(actions.desktop({ do: "look" }))}
+                onClick={() => {
+                  setAsked(true);
+                  void attempt(actions.desktop({ do: "look" }));
+                }}
               >
                 {t("update.now")}
               </button>
               <span className="soft" role="status">
                 {update.state === "looking" && t("update.looking")}
                 {update.state === "newest" && t("update.newest")}
-                {update.state === "unreachable" && t("update.unreachable")}
+                {asked && update.state === "unreachable" && t("update.unreachable")}
               </span>
             </div>
           )}

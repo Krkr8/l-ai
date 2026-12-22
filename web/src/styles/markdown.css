@@ -80,12 +80,22 @@
   list-style: none;
 }
 .markdown li input {
+  appearance: none;
+  border: 1.5px solid var(--soft);
+  border-radius: 4px;
   position: absolute;
   inset-block-start: 0.42em;
   inset-inline-start: -1.35em;
   width: 15px;
   height: 15px;
   margin: 0;
+}
+.markdown li input:checked {
+  border-color: var(--tone);
+  /* The tick is cut out, so it has the colour of the page. */
+  background: var(--tone);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 15'%3E%3Cmask id='t'%3E%3Crect width='15' height='15' fill='%23fff'/%3E%3Cpath d='m3.8 7.8 2.6 2.6 4.8-5.3' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Crect width='15' height='15' mask='url(%23t)'/%3E%3C/svg%3E")
+    border-box;
 }
 .markdown li > input + * {
   margin-block-start: 0;

@@ -77,7 +77,7 @@ function Tool({ tool, change }: { tool: ConnectorTool; change: Props["change"] }
             type="button"
             className="icon"
             aria-label={move}
-            title={move}
+            data-tip={move}
             onClick={() => change(tool, { changes: !tool.changes, on: tool.on })}
           >
             {tool.changes ? <ArrowUp size={16} /> : <ArrowDown size={16} />}

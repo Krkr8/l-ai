@@ -181,6 +181,8 @@ def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
             return Script("The answer is 42.", thought="Let me think about this. Six times seven is 42. ", pause=0.01)
         case "waits":
             return Script("I had to load first.", wait=1.5)
+        case "patient":
+            return Script("I had to read a lot.", wait=5)
         case "tools":
             if answered:
                 return Script(f"The tool said: {asked}")

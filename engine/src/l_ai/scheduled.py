@@ -41,7 +41,7 @@ AGAIN = (
     60,
 )  # seconds to wait for a connector that can't be reached: after waking up, the network needs a moment
 LONGEST = 2000  # letters of a wish
-MOST = 30  # messages with a time
+MOST = 30  # scheduled messages
 AWAKE = ("unreachable", "slow")
 
 

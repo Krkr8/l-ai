@@ -23,7 +23,8 @@ export function Welcome() {
   const was = useRef(step);
   useEffect(() => {
     // People who listen to the page hear where they are.
-    if (was.current !== step) heading.current?.focus();
+    // The first step has a field that takes the focus itself.
+    if (was.current !== step && step > 0) heading.current?.focus();
     was.current = step;
   }, [step]);
   const goElsewhere = (there: boolean) => {
@@ -53,7 +54,13 @@ export function Welcome() {
       </main>
     );
   return (
-    <main className="welcome">
+    <main
+      className="welcome"
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.target !== heading.current) return;
+        event.currentTarget.querySelector<HTMLElement>("button.main")?.click();
+      }}
+    >
       <div className="column" key={step}>
         <Mark size={44} />
         {step === 0 && (

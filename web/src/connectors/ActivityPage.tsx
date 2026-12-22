@@ -1,4 +1,4 @@
-import { PencilLine, Search } from "lucide-react";
+import { ChevronLeft, PencilLine, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import * as actions from "../state/actions";
 import { attempt, seeking } from "../state/page";
@@ -38,10 +38,14 @@ export function ActivityPage() {
   return (
     <main className="talk">
       <Top>
-        <h1 className="title">{t("activity.title")}</h1>
+        <button type="button" className="title" onClick={() => go({ at: "settings", part: "connectors" })}>
+          <ChevronLeft size={17} className="turns" />
+          {t("connector.back")}
+        </button>
       </Top>
       <div className="settings">
         <div className="column">
+          <h1>{t("activity.title")}</h1>
           <p className="soft">{t("activity.why")}</p>
           {all && all.length > 0 && (
             <fieldset className="switch">

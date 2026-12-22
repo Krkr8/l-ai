@@ -24,6 +24,7 @@ Usage numbers and error reports aren't sent anywhere, because L-Ai doesn't make 
 - **Chats, files and the main file** are not encrypted by L-Ai. Whoever can use your account on this computer can read them. Turn on the disk encryption of your system if you want protection from theft.
 - **Backups** are not encrypted either. They hold your chats, but no keys and no sign-ins.
 - **Logs** hold no chats and no keys. They can hold names of folders and models.
+- **What you typed but didn't send** stays on the device where you typed it, so that it's still there after a restart. It isn't in backups.
 - **Deleted chats** stay on the disk for seven days, in case you want them back. After that, they are removed the next time L-Ai starts. Backups you made before still have them.
 
 ## How L-Ai is protected
