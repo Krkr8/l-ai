@@ -42,7 +42,7 @@ export function OnThisDesktop() {
       </div>
       {desktop.shortcut === "impossible" ? <ByHand command={desktop.command} /> : <Shortcut />}
       <div className="buttons">
-        <button type="button" className="button" onClick={() => attempt(actions.desktop({ do: "quit" }))}>
+        <button type="button" className="button" onClick={() => attempt(actions.quit())}>
           <Power size={16} />
           {t("desktop.quit")}
         </button>

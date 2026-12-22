@@ -25,3 +25,32 @@ p {
   max-width: 42ch;
   color: light-dark(#62666f, #9a9fa8);
 }
+
+nav {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.button {
+  padding: 6px 16px;
+  border-radius: 10px;
+  border: 1px solid light-dark(#d9dbe0, #3a3c42);
+  color: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.button.main {
+  background: light-dark(#1b1d21, #eceef1);
+  border-color: transparent;
+  color: light-dark(#fbfbfc, #17181b);
+}
+.button:hover {
+  opacity: 0.85;
+}
+.button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

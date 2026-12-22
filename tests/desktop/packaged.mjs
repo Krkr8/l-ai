@@ -68,6 +68,14 @@ function engines() {
   }
 }
 
+const end = (id) => {
+  try {
+    process.kill(Number(id), "SIGKILL");
+  } catch {
+    // It has ended by itself.
+  }
+};
+
 /** Every process of the open app: how much memory it has for itself, and its processor time until now in ms. */
 function used() {
   if (windows) {
@@ -510,6 +518,37 @@ const checks = {
     system.uncover();
     await quit(app);
   },
+  "an engine that keeps ending can be started again": async () => {
+    await look("stopped", async (run) => {
+      await until("the page", () => run("return document.querySelector('h1, textarea') !== null"));
+      await run(`${API} await api("/settings", { welcomed: true }, "PATCH")`);
+      await run("location.hash = '#/settings/desktop'");
+      const text = () => run("return document.body?.innerText ?? ''");
+      const stop = async () => {
+        await until("no more tries", async () => {
+          for (const id of engines()) end(id);
+          return /L-Ai has stopped/.test(await text());
+        });
+      };
+      await stop();
+      await sleep(1500);
+      assert.equal(engines().length, 0, "it was started again by nobody");
+      await run("document.querySelector('a.main').click()");
+      await until("the page again", () => run("return document.querySelector('.settings') !== null"));
+      assert.equal(await run("return location.hash"), "#/settings/desktop", "the place where it was");
+      await stop();
+      spawn(system.program, [], { env, stdio: "ignore" }); // opening it once more helps too
+      await until("the page again", () => run("return document.querySelector('.settings') !== null"));
+      assert.equal(engines().length, 1);
+      // One crash is put right without a word, and Quit works in the meantime too.
+      await run("window.before = true");
+      end(engines()[0]);
+      await until("a new page", () =>
+        run("return !window.before && document.querySelector('.settings') !== null"),
+      );
+    });
+    await gone();
+  },
   "killing it by force leaves nothing behind": async () => {
     const app = await open();
     if (first.endsWith(".AppImage"))
@@ -674,7 +713,8 @@ function lookAndClear(number) {
 }
 
 let failed = 0;
-for (const [name, check] of Object.entries(checks)) {
+const only = process.env.L_AI_ONLY; // a part of a name, to try one check alone
+for (const [name, check] of Object.entries(checks).filter(([name]) => !only || name.includes(only))) {
   const started = Date.now();
   try {
     const note = await check();

@@ -54,6 +54,13 @@ export const desktop = (
     | { do: "size"; height: number },
 ) => ask("POST", "/desktop", what);
 
+/** Quits L-Ai. The window can do that too, when no engine answers. */
+export const quit = () =>
+  desktop({ do: "quit" }).catch((error) => {
+    if (!("inDesktopApp" in window)) throw error;
+    location.href = "http://l-ai.invalid/quit"; // never asked for: the window understands it
+  });
+
 // --- the main file
 
 type Change = { base: string; before?: number | null };

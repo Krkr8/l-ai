@@ -14,8 +14,10 @@ use std::{
 };
 use tauri::{AppHandle, Manager, Url, path::BaseDirectory};
 
-/// An engine that lived shorter than this before it crashed is not started again: it would only crash again.
+/// An engine that lived shorter than this before it crashed gets only a few more tries: it may crash every time.
 const HEALTHY: Duration = Duration::from_secs(20);
+/// How long to wait before each of these tries.
+const TRIES: [Duration; 3] = [Duration::ZERO, Duration::from_millis(500), Duration::from_secs(2)];
 
 pub enum Event {
     /// It answers now. The address lets one window in.
@@ -44,9 +46,11 @@ struct Shared {
     child: Mutex<Option<Child>>,
     input: Mutex<Option<ChildStdin>>,
     ending: AtomicBool,
+    /// It doesn't run, and nobody starts it again until the person asks for it.
+    stopped: AtomicBool,
 }
 
-pub struct Engine(Arc<Shared>);
+pub struct Engine(Arc<Shared>, thread::Thread);
 
 impl Engine {
     pub fn start(app: &AppHandle, tell: impl Fn(Event) + Send + 'static) -> tauri::Result<Self> {
@@ -54,26 +58,45 @@ impl Engine {
         let shared = Arc::new(Shared::default());
         let ours = shared.clone();
         // Linux ends the engine when the *thread* that started it ends, so one thread keeps it for good.
-        thread::spawn(move || {
+        let keeper = thread::spawn(move || {
+            let mut quick = 0;
             while !ours.ending.load(Ordering::SeqCst) {
                 let started = Instant::now();
                 let known = run_once(&folder, &ours, &tell).unwrap_or_else(|error| {
                     eprintln!("the engine didn't start: {error}");
                     false
                 });
-                if ours.ending.load(Ordering::SeqCst) || known {
+                if ours.ending.load(Ordering::SeqCst) {
                     break;
                 }
-                if started.elapsed() < HEALTHY {
+                quick = if started.elapsed() < HEALTHY { quick + 1 } else { 1 };
+                if let (false, Some(wait)) = (known, TRIES.get(quick - 1)) {
+                    thread::sleep(*wait);
+                    continue;
+                }
+                ours.stopped.store(true, Ordering::SeqCst);
+                if !known {
                     tell(Event::Failed);
-                    break;
                 }
+                while ours.stopped.load(Ordering::SeqCst) {
+                    thread::park();
+                }
+                quick = 0;
             }
             loop {
                 thread::park();
             }
         });
-        Ok(Self(shared))
+        Ok(Self(shared, keeper.thread().clone()))
+    }
+
+    /// Starts it again, if it had stopped for good. False when it runs, or is about to.
+    pub fn again(&self) -> bool {
+        let stopped = self.0.stopped.swap(false, Ordering::SeqCst);
+        if stopped {
+            self.1.unpark();
+        }
+        stopped
     }
 
     /// Says something to the engine. What nobody hears while it starts again isn't important enough to be kept.

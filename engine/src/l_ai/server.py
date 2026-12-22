@@ -21,6 +21,7 @@ from .window import Elsewhere, Window
 
 DEFAULT_PORT = 8750
 YEAR = 365 * 24 * 60 * 60
+ENTER = '<!doctype html><meta name="color-scheme" content="light dark"><script src="/enter.js"></script>'
 
 
 def listen(port: int) -> socket.socket:
@@ -69,7 +70,10 @@ def build(
     async def login(request: Request) -> Response:
         if not keys.redeem(request.query_params.get("ticket", "")):
             return PlainTextResponse(settings.say("door.used"), 403)
-        response = RedirectResponse("/", 303)
+        response: Response = RedirectResponse("/", 303)
+        if "outside" in request.query_params:
+            # After a page that isn't ours, a browser holds the new cookie back while it is only sent on.
+            response = HTMLResponse(ENTER)
         response.set_cookie(f"l-ai-{port}", keys.secret, max_age=YEAR, path="/", httponly=True, samesite="strict")
         return response
 

@@ -83,6 +83,15 @@ def test_a_ticket_works_once(visitor: Visitor) -> None:
     assert visitor.ask("/login").status_code == 403
 
 
+def test_the_way_in_from_a_page_that_isnt_ours(visitor: Visitor) -> None:
+    """Browsers hold a strict cookie back on a redirect that began elsewhere, so our own page does the last step."""
+    ticket = visitor.keys.ticket()
+    first = visitor.ask(f"/login?ticket={ticket}&outside=1")
+    assert first.status_code == 200 and "samesite=strict" in first.headers["set-cookie"].lower()
+    assert '<script src="/enter.js">' in first.text and ticket not in first.text
+    assert visitor.ask(f"/login?ticket={ticket}&outside=1").status_code == 403
+
+
 def test_an_old_ticket_is_refused(visitor: Visitor, monkeypatch: pytest.MonkeyPatch) -> None:
     ticket = visitor.keys.ticket()
     now = __import__("time").monotonic()

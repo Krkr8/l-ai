@@ -13,6 +13,11 @@ use tauri::{
 };
 
 pub const MAIN: &str = "main";
+/// Where the links of our own small pages lead, and what the page asks for when no engine is there to pass it on. There
+/// is no such place, so nothing ever leaves the computer.
+const WISHES: &str = "l-ai.invalid";
+/// Tells the page that it is in this window and not in a browser.
+const IN_WINDOW: &str = "window.inDesktopApp = true";
 
 #[derive(Default)]
 pub struct Desk {
@@ -24,6 +29,8 @@ pub struct Desk {
     place: Mutex<(Option<Place>, Option<Place>)>,
     /// Where to go in the window that is about to open.
     wanted: Mutex<Option<String>>,
+    /// Where the page was when the engine stopped.
+    left: Mutex<Option<String>>,
     /// It isn't shown before the person wants it.
     pub hidden: AtomicBool,
 }
@@ -86,7 +93,14 @@ pub fn guarded<'a>(
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     let app = app.clone();
     builder
-        .on_navigation(move |url| is_ours(url, app.state::<Desk>().home.lock().unwrap().as_ref()))
+        .initialization_script(IN_WINDOW)
+        .on_navigation(move |url| {
+            if url.host_str() == Some(WISHES) {
+                wish(&app, url.path());
+                return false;
+            }
+            is_ours(url, app.state::<Desk>().home.lock().unwrap().as_ref())
+        })
         .on_new_window(|url, _| {
             if matches!(url.scheme(), "http" | "https" | "mailto") {
                 outside::open(url.as_str());
@@ -95,8 +109,32 @@ pub fn guarded<'a>(
         })
 }
 
+fn wish(app: &AppHandle, what: &str) {
+    match what {
+        "/quit" => app.exit(0),
+        "/again" => {
+            let app = app.clone();
+            // Not from within: the window is still deciding about this address.
+            let _ = app.clone().run_on_main_thread(move || {
+                again(&app);
+            });
+        }
+        _ => {}
+    }
+}
+
+/// Starts an engine that had stopped, and says so in the window.
+fn again(app: &AppHandle) -> bool {
+    let started = app.state::<Engine>().again();
+    if started && app.get_webview_window(MAIN).is_some() {
+        show(app, WebviewUrl::App("starting.html".into()));
+    }
+    started
+}
+
 /// Brings the main window to the front, at [to] if that is given.
 pub fn forward(app: &AppHandle, to: Option<&str>, token: Option<String>) {
+    let started = again(app);
     let Some(window) = app.get_webview_window(MAIN) else {
         let desk = app.state::<Desk>();
         desk.hidden.store(false, Ordering::SeqCst);
@@ -104,7 +142,9 @@ pub fn forward(app: &AppHandle, to: Option<&str>, token: Option<String>) {
         app.state::<Engine>().tell(json!({ "want": "ticket", "for": MAIN }));
         return;
     };
-    if let Some(to) = to {
+    if let (true, Some(to)) = (started, to) {
+        *app.state::<Desk>().wanted.lock().unwrap() = Some(to.to_owned());
+    } else if let Some(to) = to {
         let _ = window.eval(format!("location.hash = {}", json!(to)));
     }
     permit(&window, token);
@@ -140,18 +180,33 @@ pub fn permit(_: &WebviewWindow, _: Option<String>) {}
 
 pub fn show(app: &AppHandle, target: WebviewUrl) {
     let desk = app.state::<Desk>();
-    let target = match (target, desk.wanted.lock().unwrap().take()) {
-        (WebviewUrl::External(mut address), Some(to)) => {
-            address.set_fragment(Some(to.trim_start_matches('#')));
+    let window = app.get_webview_window(MAIN);
+    // The page of an engine that has ended: what comes next goes on at the same place.
+    let at = window.as_ref().and_then(|window| window.url().ok());
+    let outside = at.as_ref().is_some_and(is_own_page);
+    if let Some(at) = at.filter(|_| !outside) {
+        *desk.left.lock().unwrap() = at.fragment().map(str::to_owned);
+    }
+    let target = match target {
+        WebviewUrl::External(mut address) => {
+            let left = desk.left.lock().unwrap().take();
+            if let Some(to) = desk.wanted.lock().unwrap().take().or(left) {
+                address.set_fragment(Some(to.trim_start_matches('#')));
+            }
+            if outside {
+                address.query_pairs_mut().append_pair("outside", "1");
+            }
             WebviewUrl::External(address)
         }
-        (target, _) => target,
+        target => target,
     };
-    if let Some(window) = app.get_webview_window(MAIN) {
-        // The engine was started again: the page signs in with its new ticket.
-        if let WebviewUrl::External(address) = target {
-            let _ = window.navigate(address);
-        }
+    if let Some(window) = window {
+        let address = match target {
+            WebviewUrl::App(page) => own_page(&page.to_string_lossy()),
+            WebviewUrl::External(address) => address,
+            _ => return,
+        };
+        let _ = window.navigate(address);
         return;
     }
     let place = Place::read(&chosen(app, "place"));
@@ -241,10 +296,18 @@ pub fn remember(app: &AppHandle) {
     }
 }
 
+/// One of the small pages that need no engine.
+fn own_page(name: &str) -> Url {
+    let home = if cfg!(windows) { "http://tauri.localhost/" } else { "tauri://localhost/" };
+    Url::parse(home).and_then(|home| home.join(name)).expect("an address of our own")
+}
+
 fn is_ours(url: &Url, home: Option<&Url>) -> bool {
-    home.is_some_and(|home| url.origin() == home.origin())
-        || url.scheme() == "tauri"
-        || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
+    home.is_some_and(|home| url.origin() == home.origin()) || is_own_page(url)
+}
+
+fn is_own_page(url: &Url) -> bool {
+    url.scheme() == "tauri" || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
 }
 
 #[cfg(test)]
@@ -258,6 +321,7 @@ mod tests {
         let ours = |url: &str| is_ours(&url.parse().unwrap(), Some(&home));
         assert!(ours("http://127.0.0.1:8750/"));
         assert!(ours("tauri://localhost/failed.html"));
+        assert!(ours(own_page("failed.html").as_str()));
         assert!(!ours("http://127.0.0.1:8751/"));
         assert!(!ours("https://example.com/"));
         assert!(!ours("http://tauri.localhost.example.com/"));
