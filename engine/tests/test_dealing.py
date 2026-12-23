@@ -142,6 +142,90 @@ def test_after_a_no_the_other_half_of_the_question_is_answered(live: Live, besid
     live(check)
 
 
+def test_after_a_no_the_number_comes_from_the_whole_list(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        page = await here.chat("plays")
+        part = {"call": ["tasks_list_tasks", {"due_to": days(0)}]}
+        here.models.orders = json.dumps([part, {"say": "Two are due today."}])
+        await here.send(page, "What is due today?")
+        await done(page)
+        here.models.title = "First task deleted"
+        call = {"call": ["tasks_delete_task", {"id": 11}]}
+        whole = {"call": ["tasks_list_tasks", {}]}
+        here.models.orders = json.dumps(
+            [call, {"say": "You have 2 tasks left."}, whole, {"say": "All of them are left."}]
+        )
+        await here.send(page, "Delete the first one. And how many are left?")
+        await page.finished()
+        assert await decide(here, cards(page)[-1], False) == "no"
+        assert (await done(page))["state"] == "done"
+        assert page.text().strip() == "All of them are left.", "the 2 came from a part of the list"
+        there = len([one for one in here.connectors.tasks if one["status"] == "open"])
+        assert f"for what the person asked: {there} in all. due today: 1, " in sent(here)
+        # It has seen the whole list now, and nothing has changed since.
+        right = {"say": f"You have {there} tasks."}
+        here.models.orders = json.dumps([{"say": f"You have {there - 1} tasks: many."}, right])
+        await here.send(page, "So how many tasks do I have?")
+        assert (await done(page))["state"] == "done" and page.text().strip() == f"You have {there} tasks."
+
+    live(check)
+
+
+def test_a_chat_isnt_named_after_what_didnt_happen(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        for yes, title in ((False, "Add bread to my tasks. And what do I bake?"), (True, "Bread added")):
+            here.models.title = "Bread added"
+            page = await here.chat("plays")
+            here.models.orders = json.dumps(
+                [{"call": ["tasks_create_task", {"title": "Buy bread"}]}, {"say": "All right."}]
+            )
+            await here.send(page, "Add bread to my tasks. And what do I bake?")
+            await page.finished()
+            await decide(here, cards(page)[0], yes)
+            await done(page)
+            while here.engine.replies.titles:
+                await asyncio.sleep(0.01)
+            assert here.engine.chats.row(page.chat)["title"] == title
+
+    live(check)
+
+
+def test_after_a_no_to_looking_nothing_else_is_offered(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks", only_asked=True)
+        create = {"call": ["tasks_create_task", {"title": "Check the schedule"}]}
+        for text, offered in (("I feel swamped. Is Friday busy?", 1), ("Is Friday busy? Add it to my list.", 2)):
+            page = await here.chat("plays")
+            here.models.orders = json.dumps([
+                {"call": ["tasks_list_tasks", {}]}, create,
+                {"say": "I don't have access to your list."}, {"say": "You said no, so I didn't look."},
+            ])  # fmt: skip
+            await here.send(page, text)
+            await page.finished()
+            await decide(here, cards(page)[0], False)
+            await page.finished()
+            assert len(cards(page)) == offered, text
+            if offered == 1:
+                assert page.text().strip() == "You said no, so I didn't look."
+
+    live(check)
+
+
+def test_what_is_on_again_isnt_called_off(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        page = await here.chat("plays")
+        off = "It could work. If you want me to check, turn on the Tasks feature in your settings."
+        here.models.orders = json.dumps([{"say": off}, {"say": "It could work."}])
+        await here.send(page, "Would the evening suit for seeing friends?")
+        assert (await done(page))["state"] == "done" and page.text().strip() == "It could work."
+        assert '"Tasks" is on now and works' in sent(here).replace("\\", "")
+
+    live(check)
+
+
 def test_a_card_is_still_good_after_a_restart_but_only_once(tmp_path: Path) -> None:
     async def check() -> None:
         async with world(tmp_path) as here:

@@ -2,7 +2,7 @@
 
 import pytest
 
-from l_ai.titles import clean
+from l_ai.titles import claims_a_change, clean
 
 
 @pytest.mark.parametrize(
@@ -18,3 +18,10 @@ from l_ai.titles import clean
 )
 def test_only_the_title_is_left(written: str, title: str | None) -> None:
     assert clean(written) == title
+
+
+def test_a_title_can_claim_a_change() -> None:
+    for title in ("Tax papers task deleted", "Dentist verschoben", "تم حذف مهمة", "Added Milk to Tasks"):
+        assert claims_a_change(title), title
+    for title in ("Dentist task not deleted", "Delete the dentist task", "Tasks in January", "Tax papers"):
+        assert not claims_a_change(title), title

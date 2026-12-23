@@ -17,7 +17,7 @@ from .context import shorten
 from .dealing import RESULTS, wrapped
 from .facts import Entry, Group
 from .models import Request, Turn
-from .words import LATE, NONE, plain
+from .words import COUNTS, HOW_MANY, LATE, NONE, plain
 
 SYSTEM = (
     "You are {name}. You write one short message that the person gets at a time they set. Write in the language of "
@@ -36,7 +36,6 @@ LISTED = (
 )
 DONT_COUNT = "Don't count: never say how many things there are. The list below your words shows it."
 COUNT = "Say how many there are only with the numbers that stand here."
-HOW_MANY = re.compile(r"\b(?:how many|how much|number of|count|wie viele?|anzahl)\b|\b[وف]?كم\b|عدد")
 NOTHING = (
     "The list is empty: {draft}\nSay just that in one or two short, plain and friendly sentences, in the language of "
     "what the person wants to hear. Don't invent anything to do, don't say what kind of day it is, and don't name any "
@@ -71,13 +70,6 @@ GROUPS = {
 LIST_LINE = re.compile(r"^\s*(?:[-*•–]|\d{1,3}[.)]|#+)\s+", re.M)
 MARK = re.compile(r"\*{0,2}\[(\d{1,3})\]\*{0,2}")
 CLOCK = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])")
-COUNTS = {
-    **{word: number for number, words in enumerate((
-        "two zwei اثنان اثنين", "three drei ثلاث ثلاثه", "four vier اربع اربعه", "five funf خمس خمسه",
-        "six sechs ست سته", "seven sieben سبع سبعه", "eight acht ثمان ثمانيه", "nine neun تسع تسعه",
-        "ten zehn عشر عشره", "eleven elf", "twelve zwolf",
-    ), 2) for word in words.split()},
-}  # fmt: skip
 MOST = 900  # letters
 FEW_DAYS, FEW = 5, 7  # that many days with that many entries are told one by one
 

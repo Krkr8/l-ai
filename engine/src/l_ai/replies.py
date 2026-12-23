@@ -512,12 +512,16 @@ class Replies:
             next((_text(one) for one in path if one["role"] == role and one["id"] not in hidden), "")
             for role in ("person", "assistant")
         )
+        changes = [row for one in path for row in self.actions.of(one["id"]) if row["changes"]]
+        unchanged = bool(changes) and not any(row["state"] == "done" for row in changes)
 
         async def find() -> None:
             ASKING.set(None)
             try:
                 model = self.models.find(name)
                 title = await titles.make(model, question, answer)
+                if title and unchanged and titles.claims_a_change(title):
+                    title = None  # nothing of the kind happened: the first words of the chat stay
                 if title and self.chats.row(chat)["titled_by"] == titled:
                     self.chats.change(chat, title=title, titled_by="model")
             except (ModelProblem, NoModel, NotFound) as error:

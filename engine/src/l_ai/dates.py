@@ -263,6 +263,8 @@ COMPILED = [(re.compile(pattern), make) for pattern, make in RULES]
 
 
 TO = re.compile(r"\s*(?:[-–—]|(?:up )?to\b|till?\b|until\b|through\b|thru\b|bis\b|الي\b|حتي\b)")
+BETWEEN = re.compile(r"\b(?:between|zwischen)(?: (?:the|dem|den))?\s*$|(?:^|\s)بين(?: يوم)?\s*$")
+AND = re.compile(r"\s*(?:(?:and|und)\b|و)")
 EVERY_WEEK = re.compile(
     r"\b(?:every|each|weekly|weeks|plan|schedule|routine|menu|timetable|jede\w*|wochentlich\w*|wochen|\w*plan)\b|"
     r"\bكل\b|اسبوعي|اسابيع|خطه|جدول"
@@ -296,10 +298,30 @@ def find(text: str, today: date) -> list[Found]:
     return found
 
 
+def _joined(text: str, one: Found, other: Found) -> bool:
+    """Whether one day is where something begins, and the other where it ends."""
+    behind = text[one.at[1] : other.at[1]]
+    if BETWEEN.search(plain(text[: one.at[0]])) and AND.match(plain(behind)):
+        return True
+    return TO.match(plain(behind).strip() if re.match(r"\s*\w", behind) else behind) is not None
+
+
 def _goes_on(text: str, one: Found, other: Found) -> bool:
     """ "Monday to Friday": the Friday after that Monday, also on a Wednesday."""
     both = one.exact and other.exact and abs((other.first - one.first).days) < 7
-    return both and TO.match(plain(text[one.at[1] : other.at[1]]).strip() or text[one.at[1] : other.at[1]]) is not None
+    return both and _joined(text, one, other)
+
+
+def span(wish: str, today: date) -> tuple[date, date] | None:
+    """The days from one to another: "Monday to Friday next week", "between the 28th and the 31st"."""
+    found = find(wish, today)
+    ends = [one for one in found if one.exact]
+    if len(ends) != 2 or not _joined(wish, *ends) or not today <= ends[1].first >= ends[0].first:
+        return None
+    around = [one for one in found if not one.exact]  # "next week, from Monday to Friday"
+    if any(one.last < ends[0].first or one.first > ends[1].first for one in around):
+        return None
+    return max(today, ends[0].first), ends[1].first
 
 
 def without(text: str, today: date) -> str:
@@ -351,7 +373,8 @@ def limit(wish: str, today: date) -> int | None:
 
 
 IN_A_MONTH = re.compile(
-    rf"{B}(?:(in|during|within|im|في|خلال|شهر|في شهر)|(before|by|until|till|vor|bis|قبل|حتي)(?: شهر)?) "
+    rf"{B}(?:(in|during|within|for|of|list|show|im|"
+    rf"في|خلال|شهر|في شهر)|(before|by|until|till|vor|bis|قبل|حتي)(?: شهر)?) "
     rf"({'|'.join(name for name in MONTH_NAMES if len(name) > 2 and name != 'mar')})(?: (\d{{4}}))?{E}(?! \d)"
 )
 

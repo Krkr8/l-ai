@@ -137,6 +137,14 @@ LATE = re.compile(
     r"\b(?:overdue|from before|past due|(?:was|were) due|should have been|left over|uberfallig|liegen geblieben|"
     r"liegengeblieben|verpasst)\b|متاخر|تاخر|فات موعد"
 )
+HOW_MANY = re.compile(r"\b(?:how many|how much|number of|count|wie viele?|anzahl)\b|\b[وف]?كم\b|عدد")
+COUNTS = {
+    **{word: number for number, words in enumerate((
+        "two zwei اثنان اثنين", "three drei ثلاث ثلاثه", "four vier اربع اربعه", "five funf خمس خمسه",
+        "six sechs ست سته", "seven sieben سبع سبعه", "eight acht ثمان ثمانيه", "nine neun تسع تسعه",
+        "ten zehn عشر عشره", "eleven elf", "twelve zwolf",
+    ), 2) for word in words.split()},
+}  # fmt: skip
 NONE = re.compile(r"\b(?:nothing|no|not|none|neither|without|weder|ohne|nicht|nichts|keine?|kein)\b|لا |ليس|لم |دون ")
 
 

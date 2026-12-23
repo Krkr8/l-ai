@@ -10,8 +10,8 @@ from datetime import date, timedelta
 from . import dates
 from .dates import DAYS_ON, MOST_DAYS, NEXT_DAY, NEXT_MONTH, SPAN, THIS_MONTH
 from .facts import Entry
-from .wording import DONE, FULLEST, HOW_MANY, Material, count_days, filled, fullest_days
-from .words import LATE, plain
+from .wording import DONE, FULLEST, Material, count_days, filled, fullest_days
+from .words import HOW_MANY, LATE, plain
 
 # What they ask for, as the page writes it. Whoever changes a word of it gets a model.
 WISHES = {
@@ -201,7 +201,7 @@ def days_for(wish: str, ahead: int, today: date) -> int:
     """At least the days that the wish itself speaks of. "Is tomorrow quiet?" can't be told from today alone."""
     if (only := dates.limit(wish, today)) is not None:
         return only
-    if span := dates.month(wish, today):
+    if span := dates.month(wish, today) or dates.span(wish, today):
         return min((span[1] - today).days, MOST_DAYS)
     asks = plain(wish)
     days = 7 if DAYS_ON.search(asks) else 1 if NEXT_DAY.search(asks) else 0
@@ -223,7 +223,8 @@ def asked_days(wish: str, today: date) -> list[tuple[date, date]]:
 
     As first and last day, which are the same except for "next month". None of them when it means what lies before or
     after a day: "until Friday", "from Monday to Friday", "in two weeks". A weekend is two days."""
-    if (span := dates.month(wish, today)) and span[0] > today:
+    span = dates.month(wish, today) or dates.span(wish, today)
+    if span and span[0] > today:
         return [span]
     found = [one for one in dates.find(wish, today) if one.last >= today]
     if len(found) == 1 and AFTER.search(plain(wish[: found[0].at[0]])):  # "is there anything after New Year?"

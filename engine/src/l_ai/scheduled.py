@@ -28,7 +28,7 @@ from .models import ModelProblem, ToolCall, Turn
 from .replies import NoModel, Replies
 from .settings import Settings
 from .store import new_id
-from .words import is_about_their_day, plain, visible
+from .words import HOW_MANY, is_about_their_day, plain, visible
 
 log = logging.getLogger(__name__)
 
@@ -467,7 +467,7 @@ class Scheduled:
                 bool(days)
                 or dates.limit(row["wish"], now.date()) is not None
                 or ready.is_far(row["wish"], now.date())
-                or wording.HOW_MANY.search(plain(row["wish"])) is not None
+                or HOW_MANY.search(plain(row["wish"])) is not None
             )
             if listed_only and plainly and not more and by_itself:
                 words = plainly  # a model takes the days it sees for all there is

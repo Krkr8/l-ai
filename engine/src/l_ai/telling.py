@@ -15,11 +15,9 @@ from . import dates
 from .models import Ended, Model, ModelProblem, Request, Text, Turn
 from .wording import (
     AGAIN,
-    COUNTS,
     DONE,
     EQUAL,
     FULLEST,
-    HOW_MANY,
     IN_ALL,
     JUST_ONE,
     MARK,
@@ -37,7 +35,7 @@ from .wording import (
     tidy,
     told_again,
 )
-from .words import LATE, NONE, is_about_their_day, plain
+from .words import COUNTS, HOW_MANY, LATE, NONE, is_about_their_day, plain
 
 WEATHER = (
     r"weather|forecast|temperatures?|degrees|sunn?y|sunshine|cloud(?:y|s)?|rain(?:y|s|ing)?|snow(?:y|s|ing)?|wind(?:y|s)|"

@@ -417,12 +417,21 @@ def test_days_that_a_wish_names() -> None:
         "And the day after tomorrow?": [NOW.date() + timedelta(2)],
         "What is on at Christmas?": [christmas], "What is due before New Year?": [],
         # Where several days begin or end, and what the app tells anyway.
-        "What is due until Friday?": [], "What is due by the 30th?": [], "From Monday to Friday?": [],
-        "What is due between Monday and Friday?": [], "What comes in two weeks?": [], "What is due today?": [],
+        "What is due until Friday?": [], "What is due by the 30th?": [], "What comes in two weeks?": [], "What is due today?": [],
         "What is on tomorrow?": [NOW.date() + timedelta(1)], "What comes this week?": [], "ماذا لدي حتى يوم الجمعة؟": [],
     }.items():  # fmt: skip
         assert ready.asked_days(wish, NOW.date()) == [(day, day) for day in days], wish
+    for wish in ("How many tasks are due from Monday to Friday next week?", "From Monday to Friday?",
+                 "What is due between Monday and Friday?", "كم مهمة من الاثنين إلى الجمعة؟", "Was ist von Montag bis Freitag?",
+                 "Next week, Monday to Friday?", "And between December 28 and January 1?"):  # fmt: skip
+        assert ready.asked_days(wish, NOW.date()) == [(date(2026, 12, 28), date(2027, 1, 1))], wish
+        assert ready.days_for(wish, 0, NOW.date()) == 10, wish
+    assert ready.asked_days("Is it Monday or Friday?", NOW.date()) == [
+        (christmas, christmas),
+        (date(2026, 12, 28),) * 2,
+    ]
     january = (date(2027, 1, 1), date(2027, 1, 31))
+    assert ready.asked_days("Write a poem about winter and list January", NOW.date()) == [january]
     assert ready.asked_days("What do I have next month?", NOW.date()) == [january]
     assert ready.days_for("Tell me what is due on January 12.", 0, NOW.date()) == 21
     assert ready.days_for("What is due on 1 December 2030?", 0, NOW.date()) == dates.MOST_DAYS

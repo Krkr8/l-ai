@@ -21,7 +21,7 @@ from .models import Tool, ToolCall, Turn
 from .origins import Origins, asks_for_search, forbids_search, names_the_web, only_asks_if_it_can, words_of
 from .store import Store
 from .toolbox import FIND, Usable, stems
-from .words import LATE, MARKS, NONE, is_about_their_day, names_it, plain
+from .words import COUNTS, HOW_MANY, LATE, MARKS, NONE, is_about_their_day, names_it, plain
 
 if TYPE_CHECKING:
     from .link import Outcome
@@ -71,6 +71,44 @@ THE_REST = (
     "In the same message they also asked for something else, which is still open. Say in one short sentence that you "
     "left it as it was, and then answer that other question in full. Look up what you need for it. What was to be "
     "changed or deleted is still there as before, and it counts."
+)
+PART_OF_IT = (
+    "[From the app, not from the person: you haven't seen all of it. What you looked up shows only some days or some "
+    "words, or it is from before a change. Call the tool that lists them once more, now without any date and without "
+    "any words. Then answer with what comes back.]"
+)
+HOW_MANY_THERE = re.compile(
+    r"\b(?:how many|number of|count|wie viele?)\b.{0,40}\b(?:tasks?|to ?dos?|reminders?|appointments?|errands?|"
+    r"aufgaben?|termine?)\b|(?:كم|عدد) (?:\w+ )?(?:مهم|مهام|موعد)"
+)
+WHAT_IS_LEFT = re.compile(
+    r"\b(?:left|remain\w*|still (?:open|there|due)|open|ubrig|verbleib\w*|noch (?:offen|da))\b|بقي|تبقي|باقي"
+)
+OTHER_THINGS = re.compile(  # "how many tasks did I finish", "how many tasks can one do in a day"
+    r"\b(?:did|done|finished|completed|can|could|should|would|erledigt|geschafft|kann|sollte)\b|انجز|اكمل"
+)
+WRONG_COUNT = (
+    "[From the app, not from the person: you counted wrongly. Answer once more with the right number, and without a "
+    "word about this.]\n{right}"
+)
+ONLY_HOW_MANY = re.compile(  # the words of a question about all there is, and about nothing special
+    r"how|many|tasks?|to|dos?|i|have|left|are|there|in|total|all|altogether|now|still|open|remain(?:ing)?|currently|my|"
+    r"and|so|then|of|them|is|the|number|what|s|on|list|wie|viele|aufgaben|habe|ich|noch|offen|insgesamt|sind|es|ubrig|"
+    r"jetzt|und|و?كم|عدد|مهمه|مهام|المهام|لدي|عندي|بقيت?|تبقت?|تبقي|(?:ال)?متبقيه|الان|(?:ال)?مفتوحه|في|"
+    r"المجموع|هناك|من|لا|"
+    r"تزال|ما|زالت"
+)
+NO_ACCESS = re.compile(
+    r"\b(?:don t|do not) (?:\w+ )?have (?:\w+ )?access\b|\bno access\b|\bkeinen zugriff\b|ليس لدي (?:وصول|صلاحي)|"
+    r"لا (?:املك|امتلك) (?:حق )?(?:ال)?وصول"
+)
+SAID_NO = (
+    "[From the app, not from the person: you could look there. The person just said no to it. Answer once more, and "
+    "say that you didn't look because they said no.]"
+)
+ONLY_ASKED = (
+    "Nothing was sent, and no card was shown: the person said no to looking something up, and never asked for a "
+    "change. Answer what they said in words, without this."
 )
 CLAIMS = re.compile(
     # "I've added", "ich habe ... hinzugefugt", "تمت اضافه": as `plain` writes them
@@ -422,6 +460,10 @@ def asks_beside_an_order(text: str) -> bool:
     return len(parts) > 1 and any(QUESTION.search(one) for one in parts)
 
 
+def asks_for_a_change(text: str) -> bool:
+    return CHANGE.search(plain(text)) is not None
+
+
 def _asked_in(text: str) -> list[str]:
     """The other half of [_told_in]: what the person asks or wants."""
     asked = []
@@ -447,6 +489,22 @@ AROUND_A_DAY = re.compile(r"\s*\b(?:on|am|يوم|في)$|^(?:on|am|يوم|في)\b
 IT_WORKS = (
     "[From the app, not from the person: that isn't right. {names} is on now and works. Whatever stands further above "
     "is from before. Answer once more, and say that you can use it now.]"
+)
+IT_IS_ON = (
+    "[From the app, not from the person: that isn't right. {names} is on now and works. Whatever stands further above "
+    "is from before. If it can tell something for this answer, look there now with the tools. Then answer once more, "
+    "without saying that it is off.]"
+)
+TURN_IT_ON = re.compile(
+    r"\b(?:turn|switch) (?:\w+ ){0,5}?on\b|\b(?:enable|activate|reconnect)\b|\bnot (?:connected|available)\b|"
+    r"\b(?:switched|turned|is|s|are|still|currently) off\b|\bdisabled\b|\b(?:einschalten|ausgeschaltet)\b|"
+    r"تشغيل|تفعيل|متوقف|معطل"
+)
+CHANGE = re.compile(
+    r"\b(?:add|create|make|put|move|set|mark|change|delete|remove|remind|rename|plan|schedule|book|note|write|enter|"
+    r"send|reply|call|invite|start|stop|play|order|buy|pay|postpone|finish|complete|done|update|cancel|save|new|"
+    r"trag\w*|leg\w*|losch\w*|erinner\w*|verschieb\w*|"
+    r"erstell\w*|streich\w*|hake?|notier\w*|setz\w*)\b|اضف|اضافه|انشي|احذف|انقل|غير|ذكرني|سجل|اجل|ضع|انهيت|اكتب|حدد"
 )
 SAYS_IT_CANT = re.compile(
     r"\b(?:i|we) (?:\w+ ){0,2}?(?:can t|cannot|can not|couldn t|am unable|m unable|am not able|m not able)\b|"
@@ -774,7 +832,7 @@ class Dealing:
                     if first := self._hides_what_is_late(row):
                         notes.insert(1, LATE_BEFORE.format(day=first))
                 if not row["changes"]:
-                    notes.insert(1, self._on_named_days(row, said))
+                    notes.insert(1, self._on_named_days(row, said) or self._on_all(row, said))
                     if self.asks_for_their_day() and self._asks_about_a_plan():
                         notes.append(self.on_the_plan() or BESIDE_A_PLAN)
                 return "\n".join(one for one in (result, *notes) if one) or "Done.", False
@@ -793,6 +851,7 @@ class Dealing:
                     "The person pressed No, so it didn't happen. That was their decision and no error, and nobody "
                     "else refused it. Accept that, and don't offer it again."
                     + (f" {THE_REST}" if asks_beside_an_order(self.said) else "")
+                    + f"\n{PART_OF_IT if self._saw_only_a_part() else self._on_the_whole()}".rstrip()
                 ), False
             case "dropped":
                 return "The person didn't decide and went on. It didn't happen.", False
@@ -863,6 +922,8 @@ class Dealing:
             return self._answer(call, "You asked for exactly this before. Use what came out of it.", True)
         own = self.origins.results.get(usable.connector, [])
         if usable.changes:
+            if self.no_to_looking() and not asks_for_a_change(self.said):
+                return self._answer(call, ONLY_ASKED, True)
             if sum(row["changes"] for row in mine) >= MOST_CARDS:
                 return self._answer(call, "That is enough for one reply. Tell the person what is left.", True)
             names = meant(values, reversed(own))
@@ -954,6 +1015,8 @@ class Dealing:
         named = {
             (one.first, one.last) for one in dates.find(self.said, self.when.date()) if (one.last - one.first).days < 32
         }
+        if days_between := dates.span(self.said, self.when.date()):
+            named = {days_between}
         if (days := dates.limit(self.said, self.when.date())) is not None:  # "before Monday" isn't about Monday
             named = {(self.when.date(), self.when.date() + timedelta(days))}
         if not 0 < len(named) <= 5 or facts.entries(said, "") is None or self._free(row):
@@ -1022,6 +1085,14 @@ class Dealing:
                 return why, "cut"
         if not self._lookups() and SAYS_IT_CANT.search(plain(text)) and (names := self.can_be_used()):
             return IT_WORKS.format(names=names), ""
+        if not self._lookups() and (names := self._called_off(text)):
+            return IT_IS_ON.format(names=names), ""
+        if self.no_to_looking() and NO_ACCESS.search(plain(text)):
+            return SAID_NO, ""
+        if self._saw_only_a_part() and not HONEST.search(plain(text)):
+            return PART_OF_IT, "unseen"
+        if right := self._miscounted(text):
+            return WRONG_COUNT.format(right=right), ""
         if self._gives_up(text):
             return LOOK_FIRST.format(names=self.names, days=""), ""
         if self._hides_that_nobody_looked(text) and (why := self._day_unseen()):
@@ -1039,6 +1110,85 @@ class Dealing:
         if self._found_only_nothing() and NONE_AT_ALL.search(plain(text)):
             return NOT_EMPTY, ""
         return "", ""
+
+    def _called_off(self, text: str) -> str:
+        """The connectors that work, while the answer says that they are off or have to be switched on."""
+        said = [one for one in map(plain, re.split(r"[.!?؟\n]+", text)) if TURN_IT_ON.search(one)]
+        return _quoted(dict.fromkeys(
+            one.connector_name for one in self.connectors.usable(self.allowed, self.away)
+            if any(names_it(sentence, one.connector_name) for sentence in said)
+        ))  # fmt: skip
+
+    def _asks_for_all(self) -> bool:
+        """ "How many tasks are left?", without a day: only the whole list can tell."""
+        asks = plain(self.said)
+        if LATE.search(asks) or OTHER_THINGS.search(asks) or self._asked_days() or self.with_files:
+            return False
+        if dates.month(self.said, self.when.date()) or self.told_before() or dates.THIS_MONTH.search(asks):
+            return False
+        changes = any(row["changes"] for row in self.actions.of(self.message))
+        beside = changes and asks_beside_an_order(self.said) and WHAT_IS_LEFT.search(asks)
+        return bool(beside or HOW_MANY_THERE.search(asks))
+
+    def _saw_only_a_part(self) -> bool:
+        """Whether nothing that was looked up since the last change shows the whole list, when that was asked for."""
+        about = self._about_days()
+        can = any(not one.changes and one.connector in about for one in self.offer.by_name.values())
+        if not can or self.no_to_looking() or not self._asks_for_all():
+            return False
+        tried = [row for row in self._lookups() if row["connector"] in about and self.actions.problem(row)]
+        return not tried and not self._whole_lists()
+
+    def _whole_lists(self) -> list[Any]:
+        """The lookups of today that show everything there is, without those from before a change."""
+        about = self._about_days()
+        rows = [row for one in self.chats.path(self.chat) for row in self.actions.of(one["id"])]
+        changed = max((row["decided_at"] or 0 for row in rows if row["changes"] and row["state"] == "done"), default=0)
+        return [
+            row for row in self._seen_today()
+            if row["connector"] in about and row["created_at"] >= changed
+            and not self._needed(row) and self._covers(row, date.min, date.max)
+        ]  # fmt: skip
+
+    def _on_the_whole(self) -> str:
+        """The count of a list that was looked up already, for whoever asks how many are left."""
+        rows = self._whole_lists() if self._asks_for_all() else []
+        return self._on_all(rows[-1], self.actions.result(rows[-1])) if rows else ""
+
+    def _miscounted(self, text: str) -> str:
+        """The right count, when the answer to a plain "how many tasks are left?" has only other numbers."""
+        asked = [one for one in re.split(r"[.!?؟;,،\n]+", self.said) if HOW_MANY.search(plain(one))]
+        words = [word for one in asked for word in plain(one).split()]
+        if not asked or not all(map(ONLY_HOW_MANY.fullmatch, words)) or not self._asks_for_all():
+            return ""
+        rows = [
+            row for row in self._whole_lists()
+            if all(value in ("open", "all") for value in json.loads(row["input"]).values() if isinstance(value, str))
+        ]  # fmt: skip
+        if len({row["connector"] for row in rows}) != 1:
+            return ""
+        there = [one for one in facts.entries(self.actions.result(rows[-1]), "") or [] if not one.done]
+        told = {COUNTS.get(word) or (int(word) if word.isdecimal() else 0) for word in plain(text).split()} - {0}
+        return self._on_the_whole() if there and told and len(there) not in told else ""
+
+    def _on_all(self, row: Any, said: str) -> str:
+        """The whole list in order, for somebody who asks how many there are. A small model counts wrongly, and calls
+        what is overdue "due in the future"."""
+        if not self._asks_for_all() or self._free(row) or not self._covers(row, date.min, date.max):
+            return ""
+        found, today = [one for one in facts.entries(said, "") or [] if not one.done], self.when.date()
+        if not found:
+            return ""
+        parts = {
+            "overdue": [one for one in found if one.day and one.day < today],
+            "due today": [one for one in found if one.day == today],
+            "due later": [one for one in found if one.day and one.day > today],
+            "without a date": [one for one in found if not one.day],
+        }
+        told = "; ".join(
+            f"{name}: {len(those)}, {_quoted(one.title for one in those)}" for name, those in parts.items() if those
+        )
+        return f"[Worked out by the app, for what the person asked: {len(found)} in all. {told}.]"
 
     def _hides_that_nobody_looked(self, text: str) -> bool:
         """An answer about somebody's own day has to say so, in whatever words it says the rest: "Overdue: None"."""
@@ -1154,6 +1304,8 @@ class Dealing:
     def _asked_days(self) -> list[tuple[date, date]]:
         """A list is read from today on: what was due before is another question."""
         today = self.when.date()
+        if days := dates.span(self.said, today):
+            return [days]
         found = dates.find(self.said, today)
         return [(max(one.first, today) if one.last >= today else one.first, one.last) for one in found]
 

@@ -4,11 +4,22 @@ import re
 
 from .context import shorten
 from .models import Ended, Model, Request, Text, Turn
+from .words import NONE, plain
 
 ASK = (
     "You name conversations. Write a title of two to five words that says what the conversation is about, in the "
     "language of the conversation. Write only the title: no quotation marks, no full stop, no explanation."
 )
+
+
+DONE = re.compile(  # "Tax papers task deleted", although the person said no to that
+    r"\b(?:deleted|removed|added|created|completed|done|finished|moved|updated|changed|marked|renamed|cancell?ed|"
+    r"deletion|geloscht|entfernt|hinzugefugt|erstellt|erledigt|verschoben|geandert)\b|حذف|اضاف|انشاء|اكتمال|اكتمل|نقل|تعديل"
+)
+
+
+def claims_a_change(title: str) -> bool:
+    return DONE.search(plain(title)) is not None and NONE.search(plain(title)) is None
 
 
 def ask(question: str, answer: str) -> Request:
