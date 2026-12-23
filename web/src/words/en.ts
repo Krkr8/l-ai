@@ -117,6 +117,7 @@ export const en = {
   "note.from_before": "Tried again, but nothing came from “{name}”. This is still the message from {time}.",
   "note.is_off": "“{name}” is switched off, so nothing is looked up or changed there.",
   "note.not_here": "This project doesn’t use “{name}”, so nothing is looked up or changed there.",
+  "note.not_looked": "Nothing was looked up for this answer.",
   "note.waits": "“{name}” waits until you have looked at its tools. Until then, nothing is looked up there.",
   "note.switched_off": "“{name}” is switched off. What this chat knows from it is from {time}.",
   "note.left_out": "Parts of this chat stay on this computer, so this model didn't get them.",

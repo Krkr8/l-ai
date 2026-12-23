@@ -8,6 +8,7 @@ import re
 from datetime import date, timedelta
 
 from . import dates
+from .dates import DAYS_ON, MOST_DAYS, NEXT_DAY, NEXT_MONTH, SPAN, THIS_MONTH
 from .facts import Entry
 from .wording import DONE, FULLEST, HOW_MANY, Material, count_days, filled, fullest_days
 from .words import LATE, plain
@@ -173,19 +174,8 @@ def here(name: str, wish: str, language: str) -> tuple[str, str]:
     return NAMES[language][about[1]] if name == NAMES[about[0]][about[1]] else name, wish
 
 
-# Words that say for how many days a message is meant.
-NEXT_DAY = re.compile(r"\b(?:tomorrow|morgen)\b|غدا")
-DAYS_ON = re.compile(
-    r"\b(?:(?<!last )(?<!past )week|weekend|which day|what day|(?:next|coming|following) (?:few |\w+ )?days|"
-    r"mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|(?<!letzte )(?<!letzten )woche|wochenende|"
-    r"welcher tag|nachsten tage|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b|"
-    r"اسبوع(?! الماضي)|اي يوم|الايام القادمه"
-)
-
-
 AFTER = re.compile(r"\b(?:after|nach)(?: (?:the|dem|den))?\s*$|(?:^|\s)بعد(?: يوم)?\s*$")  # in front of a day
 FAR = 62  # days, for somebody who asks about all there is
-MOST_DAYS = 366  # for somebody who names a day that is far away
 SEVERAL_DAYS = re.compile(  # in front of a day: it is where several of them begin or end
     r"\b(?:by|until|till|before|up to|to|through|within|from|since|after|between|starting|bis|vor|binnen|von|ab|"
     r"seit|nach|zwischen)(?: (?:the|dem|den|zum))?\s*$|(?:^|\s)(?:حتي|الي|قبل|خلال|من|منذ|بعد|بين)(?: يوم)?\s*$|"
@@ -194,12 +184,6 @@ SEVERAL_DAYS = re.compile(  # in front of a day: it is where several of them beg
 LONG = re.compile(
     r"^(?:by|until|till|before|within|bis|خلال)\b|^(?:in|بعد)\b.*(?:week|month|woche|monat|اسبوع|اسابيع|شهر)"
 )
-SPAN = re.compile(
-    r"\b(?:today|tonight|heute|this (?:morning|afternoon|evening)|yesterday|gestern|(?:last|past) \w+|letzten?)\b|"
-    r"اليوم|الليله|امس|الماضي"
-)
-THIS_MONTH = re.compile(r"\b(?:(?:this|the|of the) month|(?:diesen|diesem|dieser) monats?)\b|(?:هذا|نهايه) (?:ال)?شهر")
-NEXT_MONTH = re.compile(r"\b(?:(?:next|coming|following) month|nachsten? monats?)\b|الشهر (?:القادم|المقبل)")
 ALL_OF_IT = re.compile(
     r"\b(?:in total|total|altogether|overall|in all|(?:this|next|the whole) year|insgesamt|(?:next|coming) months|"
     r"(?:in|next) (?:the )?(?:next )?(?:\d+|two|three|four|five|six|a few|several|couple of) "
@@ -213,6 +197,8 @@ ALL_OF_IT = re.compile(
 
 def days_for(wish: str, ahead: int, today: date) -> int:
     """At least the days that the wish itself speaks of. "Is tomorrow quiet?" can't be told from today alone."""
+    if (only := dates.limit(wish, today)) is not None:
+        return only
     asks = plain(wish)
     days = 7 if DAYS_ON.search(asks) else 1 if NEXT_DAY.search(asks) else 0
     if THIS_MONTH.search(asks):

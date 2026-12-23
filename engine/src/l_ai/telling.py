@@ -179,7 +179,8 @@ def is_answered(wish: str, today: date) -> bool:
 
 def is_told_by_nothing(wish: str, today: date) -> bool:
     """Whether "nothing is due" is the whole answer to a wish."""
-    return is_about_their_day(wish) and not (cant_be_listed(wish) or may_miss(dates.without(wish, today), "**", today))
+    about = is_about_their_day(wish) or bool(dates.find(wish, today))
+    return about and not (cant_be_listed(wish) or may_miss(dates.without(wish, today), "**", today))
 
 
 def cant_be_listed(wish: str) -> bool:

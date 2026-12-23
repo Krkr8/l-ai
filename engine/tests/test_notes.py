@@ -254,6 +254,31 @@ def test_a_chat_gets_a_short_title(live: Live) -> None:
     live(check)
 
 
+def test_another_first_answer_gives_the_chat_another_name(live: Live) -> None:
+    async def check(here: World) -> None:
+        page = await here.chat("echo")
+
+        def called() -> str:
+            return str(here.engine.chats.row(page.chat)["title"])
+
+        here.models.title = "Code not found"
+        await here.send(page, "What is the garage code?")
+        await page.finished()
+        await page.until(lambda: called() == "Code not found")
+        here.models.title = "The garage code"
+        await here.http.post(f"/api/messages/{page.messages[-1]['id']}/retry")
+        await page.until(lambda: called() == "The garage code")
+        # Nobody but the person changes a name that the person gave.
+        await here.http.patch(f"/api/chats/{page.chat}", json={"title": "Mine"})
+        here.models.title = "Something else"
+        await here.http.post(f"/api/messages/{page.messages[-1]['id']}/retry")
+        await page.until(lambda: len(page.messages[-1]["versions"]) == 3)
+        await page.finished()
+        assert called() == "Mine"
+
+    live(check)
+
+
 def test_nobody_waits_for_a_title(live: Live) -> None:
     """A model on this computer does one thing at a time."""
 

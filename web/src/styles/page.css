@@ -88,6 +88,9 @@ svg {
   outline: 2px solid var(--tone);
   outline-offset: 2px;
 }
+main:focus-visible {
+  outline: none; /* it only holds the place for the keys, see focus.ts */
+}
 
 ::selection {
   background: color-mix(in srgb, var(--tone) 26%, transparent);

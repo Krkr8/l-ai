@@ -69,7 +69,7 @@ def test_what_a_connector_says_about_the_weather_stays() -> None:
 def test_a_wish_covers_the_days_it_speaks_of() -> None:
     for wish, days in {
         "Is tomorrow quiet?": 1, "What is on today? And am I free tomorrow?": 1, "Which day is free?": 7,
-        "What comes this week?": 7, "What should be done before the weekend?": 7, "What did I do last week?": 0,
+        "What comes this week?": 7, "What did I do last week?": 0,
         "What is on today?": 0, "ماذا لدي غدًا؟": 1, "ماذا ينتظرني هذا الأسبوع؟": 7, "ماذا أنجزت الأسبوع الماضي؟": 0,
     }.items():  # fmt: skip
         assert ready.days_for(wish, 0, NOW.date()) == days, wish
@@ -181,7 +181,8 @@ def test_what_comes_after_a_day_is_looked_for_after_it() -> None:
 
 
 def test_nothing_is_a_whole_answer() -> None:
-    for wish in ("What is on today?", "What is due this week?", "ماذا لدي اليوم؟", "Is anything overdue?"):
+    for wish in ("What is on today?", "What is due this week?", "ماذا لدي اليوم؟", "Is anything overdue?",
+                 "What is on Friday and how many things this month?"):  # fmt: skip
         assert telling.is_told_by_nothing(wish, NOW.date()), wish
     for wish in (
         "What is on today, and how is the weather?",
@@ -194,6 +195,32 @@ def test_nothing_is_a_whole_answer() -> None:
 def test_a_day_beside_a_count_is_told_too() -> None:
     said = ready.plainly(mixed("What is on Thursday, and how many tasks do I have this month?", 9))
     assert said.startswith("In all up to December 31: ") and "On Thursday, December 24: **Call the plumber**." in said
+
+
+def test_what_comes_before_a_day_ends_the_day_before() -> None:
+    for wish, days in {
+        "How many tasks do I have before Monday?": 5, "How many until Sunday?": 5, "How many by Friday?": 3,
+        "How many before the end of the year?": 9, "How many before Christmas?": 2, "How many by the 25th?": 3,
+        "What must I do before Friday?": 2, "What should be done before the weekend?": 3, "Due before 12/28?": 5,
+        "ماذا يجب أن أفعل قبل يوم الجمعة؟": 2, "كم مهمة لدي حتى يوم الجمعة؟": 3, "Was ist bis Freitag zu tun?": 3,
+        "كم مهمة لدي قبل نهاية السنة؟": 9, "How many until the end of next week?": 12,
+    }.items():  # fmt: skip
+        assert dates.limit(wish, NOW.date()) == days, wish
+        assert ready.days_for(wish, 7, NOW.date()) == days, wish
+    for wish in ("What is on Friday?", "How many are there before Friday, and what is on this week?", "Before I go?",
+                 "What comes between Monday and Friday?", "Is there anything after Friday?", "How many tomorrow?",
+                 "What was due before yesterday?"):  # fmt: skip
+        assert dates.limit(wish, NOW.date()) is None, wish
+    said = ready.plainly(mixed("How many tasks do I have before Christmas?", 2))
+    assert said.startswith("In all up to December 24: ") and "The rest" not in said
+
+
+def test_a_day_with_a_slash_is_only_taken_when_it_can_be_only_one() -> None:
+    for text, day in {"Is anything due on 12/28?": date(2026, 12, 28), "due by 28/12": date(2026, 12, 28),
+                      "on 1/31/2027": date(2027, 1, 31)}.items():  # fmt: skip
+        assert [one.first for one in dates.find(text, NOW.date())] == [day], text
+    for text in ("on 5/6", "I work 24/7", "1/20 of it", "a ratio of 13/5", "on 14/15"):
+        assert dates.find(text, NOW.date()) == [], text
 
 
 def test_a_weekend_is_two_days_with_names() -> None:
@@ -367,8 +394,8 @@ def test_days_that_a_wish_names() -> None:
     january = (date(2027, 1, 1), date(2027, 1, 31))
     assert ready.asked_days("What do I have next month?", NOW.date()) == [january]
     assert ready.days_for("Tell me what is due on January 12.", 0, NOW.date()) == 21
-    assert ready.days_for("What is due on 1 December 2030?", 0, NOW.date()) == ready.MOST_DAYS
-    for wish, ahead in {"How many are due by January 12?": 21, "What is left before New Year's Eve?": 9,
+    assert ready.days_for("What is due on 1 December 2030?", 0, NOW.date()) == dates.MOST_DAYS
+    for wish, ahead in {"How many are due by January 12?": 21, "What is left before New Year's Eve?": 8,
                        "How many tasks are due by January?": ready.FAR}.items():  # fmt: skip
         assert ready.days_for(wish, 0, NOW.date()) == ahead and ready.is_far(wish, NOW.date()), wish
 

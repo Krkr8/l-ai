@@ -80,7 +80,8 @@ NOT_HERE = (
 EACH_TIME = ("is_off", "waits", "not_here")
 ELSEWHERE = (
     "The person speaks of {names} now, which you can't use. You can't look anything up or save it for this answer, not "
-    "in another place either. Say in one or two sentences why, and what they can do."
+    "in another place either. Say in one or two sentences why, and what they can do. If they asked something else too, "
+    "answer that first, as always."
 )
 NO_SEARCH = (
     "The person doesn't want you to search for this answer. Then you can't know what happened lately or changes with "
@@ -475,7 +476,10 @@ class Replies:
     def _find_title(self, chat: str, name: str | None) -> None:
         """Asks the same model for a short title, once the first answer is there."""
         path = self.chats.path(chat)
-        if self.chats.row(chat)["titled_by"] != "nobody" or len(path) > 4:
+        titled = self.chats.row(chat)["titled_by"]
+        # Another answer to the very first question can be about something else: "Code not found" above the code.
+        again = titled == "model" and len(path) == 2 and len(path[1]["versions"]) > 1
+        if (titled != "nobody" and not again) or len(path) > 4:
             return
         hidden = self._hidden(chat) if self.models.is_away(name) else set()
         question, answer = (
@@ -488,7 +492,7 @@ class Replies:
             try:
                 model = self.models.find(name)
                 title = await titles.make(model, question, answer)
-                if title and self.chats.row(chat)["titled_by"] == "nobody":
+                if title and self.chats.row(chat)["titled_by"] == titled:
                     self.chats.change(chat, title=title, titled_by="model")
             except (ModelProblem, NoModel, NotFound) as error:
                 log.info("no title: %s", error)  # the first words stay
@@ -697,13 +701,22 @@ class Replies:
                     continue
                 if then == "note":
                     self.chats.new_part(chat, message, "note", data={"what": "nothing_changed"})
-                elif then in ("drop", "alone", "broken") and written:
+                elif then == "unseen":
+                    self.chats.new_part(chat, message, "note", data={"what": "not_looked"})
+                elif then == "cut" and written:
+                    self.chats.drop_part(message, written)
+                    if text := dealing.without_groundless(text):
+                        writer.add("text", text)
+                        writer.end()
+                    if not dealing.tells_why():
+                        self.chats.new_part(chat, message, "note", data={"what": "not_looked"})
+                elif then in ("drop", "broken") and written:
                     self.chats.drop_part(message, written)
                     text = ""
                 if then == "broken":
                     raise ModelProblem("broken", "The answer was raw data.")
             if not calls:
-                if not text.strip() and then != "alone" and not any(turn.role == "tool" for turn in extra):
+                if not text.strip() and then != "cut" and not any(turn.role == "tool" for turn in extra):
                     raise ModelProblem("broken", "The answer was empty.")
                 if extra:
                     self.turns.keep(message, Turn("assistant", text))

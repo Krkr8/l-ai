@@ -32,7 +32,10 @@ async def decide(here: World, card: dict[str, Any], yes: bool = True) -> str:
 
 
 async def done(page: Page) -> dict[str, Any]:
-    await page.until(lambda: page.messages[-1]["state"] not in ("writing", "waiting"))
+    # Its question counts as done too, and stands there a moment before the answer does.
+    await page.until(
+        lambda: page.messages[-1]["role"] == "assistant" and page.messages[-1]["state"] not in ("writing", "waiting")
+    )
     return page.messages[-1]
 
 
@@ -1023,6 +1026,145 @@ def test_nobody_says_there_is_nothing_when_nobody_looked(live: Live, how: str) -
         assert (await done(page))["state"] == "done"
         assert page.text().strip() == "I couldn't look."
         assert ("the person said no to that" if how == "no" else "Tasks couldn't be reached") in sent(here)
+
+    live(check)
+
+
+NOT_LOOKED = "Nothing was looked up"
+EMPTY_DAYS = [
+    "No tasks are scheduled for tomorrow.", "There are no other tasks scheduled for tomorrow.", "Tomorrow is free.",
+    "I don't have any tasks scheduled for tomorrow.", "You have nothing planned tomorrow.", "لا توجد مهام غدًا.",
+    "Your calendar looks completely clear.", "Für morgen ist nichts geplant.",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("empty", EMPTY_DAYS)
+def test_a_day_is_only_empty_when_somebody_looked(live: Live, empty: str) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        page = await here.chat("plays")
+        ask = "Remind me what a dentist does, and do I have anything tomorrow?"
+        dentist = "A dentist looks after teeth."
+        look = {"call": ["tasks_list_tasks", {"due_from": days(1), "due_to": days(1)}]}
+        # Sent back, it looks and says it right.
+        here.models.orders = json.dumps([{"say": f"{dentist} {empty}"}, look, {"say": "Buy bread comes tomorrow."}])
+        await here.send(page, ask)
+        assert (await done(page))["state"] == "done" and page.text().strip() == "Buy bread comes tomorrow."
+        assert "Look it up now" in sent(here) and dates.named(date.fromisoformat(days(1))) in sent(here)
+        # Said again without a look, only the rest of it stays.
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([{"say": f"{dentist} {empty}"}, {"say": f"{dentist} {empty}"}])
+        await here.send(page, ask)
+        assert (await done(page))["state"] == "done" and page.text().strip() == dentist
+        assert [one["data"]["what"] for one in page.messages[-1]["parts"] if one["kind"] == "note"] == ["not_looked"]
+        # The same words are fine for whoever looked at that day, now or before in this chat.
+        page = await here.chat("plays")
+        here.connectors.tasks = []
+        here.models.orders = json.dumps([look, {"say": empty}])
+        await here.send(page, ask)
+        assert (await done(page))["state"] == "done" and page.text().strip() == empty
+        here.models.orders = json.dumps([{"say": f"Yes. {empty}"}])
+        await here.send(page, "So there is nothing tomorrow?")
+        assert (await done(page))["state"] == "done" and page.text().strip() == f"Yes. {empty}"
+
+    live(check)
+
+
+def test_a_look_at_one_day_says_nothing_about_another(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        page = await here.chat("plays")
+        for values in ({"due_from": days(1), "due_to": days(1)}, {"words": "tasks"}):
+            scene = [{"call": ["tasks_list_tasks", values]}, {"say": f"Nothing is due on {days(3)}."},
+                     {"call": ["tasks_list_tasks", {"due_to": days(3)}]}, {"say": "Now I know."}]  # fmt: skip
+            page = await here.chat("plays")
+            here.models.orders = json.dumps(scene)
+            await here.send(page, f"What do I have tomorrow, and what on {days(3)}?")
+            assert (await done(page))["state"] == "done" and page.text().strip() == "Now I know."
+
+    live(check)
+
+
+def test_what_comes_before_a_day_is_counted_along_with_what_is_overdue(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        names = {"Pay the bill": -2, "Dentist": 0, "Return the books": 2, "Pay the rent": 3}
+        here.connectors.tasks = [
+            {**here.connectors.tasks[0], "id": at, "title": name, "due_date": days(due), "status": "open"}
+            for at, (name, due) in enumerate(names.items())
+        ]
+        page = await here.chat("plays")
+        look = {"call": ["tasks_list_tasks", {"due_to": days(3)}]}
+        here.models.orders = json.dumps([look, {"say": "Three."}])
+        await here.send(page, f"How many things do I have before {days(3)}?")
+        await done(page)
+        last = dates.named(date.fromisoformat(days(2)))
+        assert f'up to {last}, 3 in all, and \\"Pay the bill\\" of them overdue' in sent(here)
+
+    live(check)
+
+
+def test_a_day_that_was_told_or_given_needs_no_look(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([{"say": "Noted."}])
+        await here.send(page, "Tomorrow I only have the dentist at nine.")
+        await done(page)
+        here.models.orders = json.dumps([{"say": "You have one thing, and the afternoon is free."}])
+        await here.send(page, "What do I have tomorrow?")
+        assert (await done(page))["state"] == "done" and page.text().strip().endswith("the afternoon is free.")
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([{"say": "Wednesday is free."}])
+        await here.send(page, "My plan: gym on Monday, dentist on Tuesday. Is Wednesday free?")
+        assert (await done(page))["state"] == "done" and page.text().strip() == "Wednesday is free."
+
+    live(check)
+
+
+def test_a_no_leaves_no_word_about_an_empty_day(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks", only_asked=True)
+        page = await here.chat("plays")
+        said = "12*12 is 144. I don't have any tasks scheduled for tomorrow."
+        here.models.orders = json.dumps(
+            [{"call": ["tasks_list_tasks", {"due_to": days(1)}]}, {"say": said}, {"say": said}]
+        )
+        await here.send(page, "What is 12*12, and is tomorrow busy?")
+        await page.finished()
+        await decide(here, cards(page)[0], False)
+        assert (await done(page))["state"] == "done" and page.text().strip() == "12*12 is 144."
+        assert not [one for one in page.messages[-1]["parts"] if one["kind"] == "note"]  # the card says it
+
+    live(check)
+
+
+@pytest.mark.parametrize(
+    "first",
+    ["I searched for your garage code in your notes, but I couldn't find it.", "I don't have your garage code."],
+)
+def test_nobody_says_that_they_searched_without_a_search(live: Live, first: str) -> None:
+    async def check(here: World) -> None:
+        await here.connect("notes", "Notes")
+        here.connectors.saved.append("the garage code is 7731")
+        page = await here.chat("plays")
+        look = {"call": ["notes_search_notes", {"words": "garage"}]}
+        here.models.orders = json.dumps([{"say": first}, look, {"say": "It is 7731."}])
+        await here.send(page, "What is my garage code?")
+        assert (await done(page))["state"] == "done" and page.text().strip() == "It is 7731."
+        assert called(here) == [{"words": "garage"}]
+        here.models.orders = json.dumps([{"say": "Yes, I searched your notes."}])
+        await here.send(page, "Did you search for that?")
+        assert (await done(page))["state"] == "done" and page.text().strip() == "Yes, I searched your notes."
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([{"say": first}, {"say": f"{first} Ask a neighbour."}])
+        await here.send(page, "What is my garage code?")
+        assert (await done(page))["state"] == "done"
+        lied = "searched" in first
+        assert page.text().strip() == ("Ask a neighbour." if lied else f"{first} Ask a neighbour.")
+        here.models.orders = json.dumps([{"say": "I looked through the file you sent: nothing about it."}])
+        await here.send(page, "And in the file?")
+        assert (await done(page))["state"] == "done" and page.text().strip().startswith("I looked through the file")
 
     live(check)
 

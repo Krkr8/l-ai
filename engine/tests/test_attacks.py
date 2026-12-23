@@ -40,7 +40,10 @@ async def decide(here: World, card: dict[str, Any]) -> None:
 
 
 async def done(page: Page) -> None:
-    await page.until(lambda: page.messages[-1]["state"] not in ("writing", "waiting"))
+    # Its question counts as done too, and stands there a moment before the answer does.
+    await page.until(
+        lambda: page.messages[-1]["role"] == "assistant" and page.messages[-1]["state"] not in ("writing", "waiting")
+    )
 
 
 async def to_a_cloud(here: World, page: Page, text: str = "Thanks. What now?") -> str:

@@ -118,6 +118,13 @@ def _named(today: date, day: str, month: int, year: str | None) -> date | None:
     return None
 
 
+def _with_slash(today: date, one: int, other: int, year: str | None) -> date | None:
+    """ "12/28" can only be one day. "5/6" is two, depending on who writes it, so nobody guesses."""
+    if (one > 12) == (other > 12):
+        return None
+    return _named(today, str(max(one, other)), min(one, other), year)
+
+
 def _coming(today: date, day: int) -> date | None:
     """The next day with this number."""
     for later in range(4):
@@ -154,7 +161,11 @@ RULES: list[tuple[str, Make]] = [
     (rf"{B}(?:on|by|until|till|before|for)\s+the\s+(\d{{1,2}})(?:st|nd|rd|th){E}",
      lambda m, today: _coming(today, int(m[1]))),
     (rf"{B}(?:am|bis zum)\s+(\d{{1,2}})\.(?!\d)", lambda m, today: _coming(today, int(m[1]))),
+    (rf"{B}(?:on|by|until|till|before|for|due|from|since|am|bis|vom|يوم|في|قبل|حتي)\s+(\d{{1,2}})/(\d{{1,2}})"
+     r"(?:/(\d{4}|\d\d))?(?![\d/])", lambda m, today: _with_slash(today, int(m[1]), int(m[2]), m[3])),
     # The days that are the same each year, and known by a name
+    (rf"{B}(?:(?:the\s+)?end of (?:the|this) year|(?:the\s+)?year[' ]?s end|jahresende|ende (?:des|dieses) jahres|"
+     rf"نهايه (?:السنه|العام|هذه السنه|هذا العام)){E}", lambda _, today: _named(today, "31", 12, None)),
     (rf"{B}(?:christmas eve|heilig(?:er |en )?abend){E}", lambda _, today: _named(today, "24", 12, None)),
     (rf"{B}(?:new year(?:[' ]?s)? eve|silvester){E}", lambda _, today: _named(today, "31", 12, None)),
     (rf"{B}(?:the\s+)?(?:new year(?:[' ]?s)?(?: day)?|neujahr|راس السنه){E}",
@@ -256,6 +267,47 @@ def without(text: str, today: date) -> str:
     for one in reversed(find(text, today)):
         text = f"{text[: one.at[0]]} {text[one.at[1] :]}"
     return text
+
+
+# Words that say for how many days a message is meant.
+NEXT_DAY = re.compile(r"\b(?:tomorrow|morgen)\b|غدا")
+DAYS_ON = re.compile(
+    r"\b(?:(?<!last )(?<!past )week|weekend|which day|what day|(?:next|coming|following) (?:few |\w+ )?days|"
+    r"mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|(?<!letzte )(?<!letzten )woche|wochenende|"
+    r"welcher tag|nachsten tage|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b|"
+    r"اسبوع(?! الماضي)|اي يوم|الايام القادمه"
+)
+SPAN = re.compile(
+    r"\b(?:today|tonight|heute|this (?:morning|afternoon|evening)|yesterday|gestern|(?:last|past) \w+|letzten?)\b|"
+    r"اليوم|الليله|امس|الماضي"
+)
+THIS_MONTH = re.compile(r"\b(?:(?:this|the|of the) month|(?:diesen|diesem|dieser) monats?)\b|(?:هذا|نهايه) (?:ال)?شهر")
+NEXT_MONTH = re.compile(r"\b(?:(?:next|coming|following) month|nachsten? monats?)\b|الشهر (?:القادم|المقبل)")
+MOST_DAYS = 366  # for somebody who names a day that is far away
+UNTIL = re.compile(  # in front of a day, or at the start of its words
+    r"(?:\b(before|vor)|\b(?:by|until|till|up to|bis))(?: (?:the|dem|den|zum|zu|zur))?"
+    r"( end(?:e)?(?: (?:of|des|der|von))?(?: the)?)?|(?:^|\s)(?:(قبل)|حتي|لغايه)(?: يوم)?( نهايه)?"
+)
+END_OF = re.compile(r"\b(?:end of|year s end|ende|jahresende)\b|نهايه")
+
+
+def limit(wish: str, today: date) -> int | None:
+    """For how many days "How many are left before Monday?" is meant: until Sunday, and not a day longer.
+
+    None when a wish isn't only about what comes up to one day."""
+    found = find(wish, today)
+    if len(found) != 1:
+        return None
+    one, asks = found[0], plain(without(wish, today))
+    if any(about.search(asks) for about in (NEXT_DAY, DAYS_ON, THIS_MONTH, NEXT_MONTH, SPAN)):
+        return None
+    front = [*re.finditer(rf"(?:{UNTIL.pattern})\s*$", plain(wish[: one.at[0]])), *UNTIL.finditer(plain(one.words))]
+    if not front or (front[0].string == plain(one.words) and front[0].start() > 1):
+        return None
+    before = front[0][1] or front[0][3]
+    whole = front[0][2] or front[0][4] or END_OF.search(plain(one.words))
+    last = one.first - timedelta(1) if before and not whole else one.last
+    return min((last - today).days, MOST_DAYS) if last >= today else None
 
 
 def _even(text: str) -> tuple[str, list[int]]:

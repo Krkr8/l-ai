@@ -463,7 +463,12 @@ class Scheduled:
             if not came and is_about_their_day(row["wish"]):
                 raise Speechless("nowhere")  # nobody looked, so whatever a model says about the day is a guess
             days = ready.asked_days(row["wish"], now.date())
-            by_itself = days or ready.is_far(row["wish"], now.date()) or wording.HOW_MANY.search(plain(row["wish"]))
+            by_itself = (
+                bool(days)
+                or dates.limit(row["wish"], now.date()) is not None
+                or ready.is_far(row["wish"], now.date())
+                or wording.HOW_MANY.search(plain(row["wish"])) is not None
+            )
             if listed_only and plainly and not more and by_itself:
                 words = plainly  # a model takes the days it sees for all there is
                 judge = telling.is_told if days else telling.is_answered
