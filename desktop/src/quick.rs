@@ -1,6 +1,6 @@
 //! The quick box: a small L-Ai over any other window. It is ready before it is wanted, so that it comes at once.
 
-use crate::{engine::Engine, windows};
+use crate::{engine::Engine, mend, windows};
 use serde_json::json;
 use std::sync::{
     Mutex,
@@ -29,7 +29,8 @@ pub struct Quick {
 
 /// Comes, or goes when it is there already.
 pub fn toggle(app: &AppHandle, token: Option<String>) {
-    if let Some(window) = app.get_webview_window(QUICK) {
+    let ready = app.get_webview_window(QUICK).filter(|_| !mend::fill_if_empty(app, QUICK));
+    if let Some(window) = ready {
         if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
             hide(app);
         } else {
@@ -140,6 +141,7 @@ pub fn open(app: &AppHandle, mut address: Url) {
     }
     match windows::guarded(app, builder).build() {
         Ok(window) => {
+            mend::watch(&window);
             let app = app.clone();
             window.on_window_event(move |event| {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {

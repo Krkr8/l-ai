@@ -104,6 +104,33 @@ function used() {
     });
 }
 
+/** The processes that draw the pages. With [all] on Windows the one that all of them hang on. */
+function drawing(all = false) {
+  const ours = used();
+  if (!windows) return ours.filter((one) => one.name === "WebKitWebProces").map((one) => one.id);
+  const which = all ? "-notlike '*--type=*'" : "-like '*--type=renderer*'";
+  const script = `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine ${which} } | ForEach-Object { $_.ProcessId }`;
+  const found = powershell(script).split(/\s+/);
+  return ours.map((one) => one.id).filter((id) => found.includes(id));
+}
+
+/** The ends of the lines over which the open pages listen to the engine. A page that is loaded anew has new ones. */
+function lines() {
+  if (windows)
+    return powershell(
+      "Get-NetTCPConnection -RemotePort 8750 -State Established -ErrorAction SilentlyContinue | ForEach-Object { $_.LocalPort }; exit 0",
+    )
+      .split(/\s+/)
+      .filter(Boolean);
+  return readFileSync("/proc/net/tcp", "utf8")
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/))
+    .filter(
+      ([, , there, state]) => there?.endsWith(`:${(8750).toString(16).toUpperCase()}`) && state === "01",
+    )
+    .map(([, here]) => here);
+}
+
 /** What PowerShell needs to look at windows and to press keys. */
 const WINDOWS = `Add-Type -Namespace W -Name N -MemberDefinition '
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string n);
@@ -554,6 +581,42 @@ const checks = {
       );
     });
     await gone();
+  },
+  "a page that crashes comes back, but no window that was closed": async () => {
+    const app = await open();
+    await until("the page to listen", () => lines().length > 0);
+    await sleep(1500);
+    const crash = async (all) => {
+      const before = { lines: lines(), pages: drawing() };
+      const ended = drawing(all);
+      assert.ok(ended.length, "no process of a page was found");
+      for (const id of ended) end(id);
+      return () =>
+        until("a new page", () => {
+          const pages = drawing();
+          return (
+            pages.some((id) => !before.pages.includes(id)) &&
+            lines().some((one) => !before.lines.includes(one)) &&
+            system.hasWindow()
+          );
+        });
+    };
+    const started = Date.now();
+    await (await crash())();
+    console.log(`     back after ${Date.now() - started} ms`);
+    if (windows) {
+      await sleep(1000);
+      await (await crash(true))(); // nothing is left of the web view then, so the window is a new one
+    }
+    system.close(app);
+    await until("the window to go", () => !system.hasWindow());
+    const back = await crash();
+    await sleep(2500);
+    assert.equal(system.hasWindow(), false, "it opened by itself");
+    spawn(system.program, [], { env, stdio: "ignore" });
+    await back();
+    assert.equal(engines().length, 1);
+    await quit(app);
   },
   "killing it by force leaves nothing behind": async () => {
     const app = await open();

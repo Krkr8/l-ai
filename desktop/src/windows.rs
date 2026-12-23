@@ -1,6 +1,6 @@
 //! The main window: how it opens, comes forward, and remembers its size and place.
 
-use crate::{engine::Engine, outside, quick};
+use crate::{engine::Engine, mend, outside, quick};
 use serde_json::{Value, json};
 use std::sync::{
     Mutex,
@@ -165,6 +165,7 @@ pub fn forward(app: &AppHandle, to: Option<&str>, token: Option<String>) {
         app.state::<Engine>().tell(json!({ "want": "ticket", "for": MAIN }));
         return;
     };
+    let started = mend::fill_if_empty(app, MAIN) || started;
     if let (true, Some(to)) = (started, to) {
         *app.state::<Desk>().wanted.lock().unwrap() = Some(to.to_owned());
     } else if let Some(to) = to {
@@ -258,6 +259,7 @@ pub fn show(app: &AppHandle, target: WebviewUrl) {
             return;
         }
     };
+    mend::watch(&window);
     if let Some(place) = place {
         let screens: Vec<_> = window
             .available_monitors()
@@ -347,7 +349,7 @@ fn is_ours(url: &Url, home: Option<&Url>) -> bool {
     home.is_some_and(|home| url.origin() == home.origin()) || is_own_page(url)
 }
 
-fn is_own_page(url: &Url) -> bool {
+pub fn is_own_page(url: &Url) -> bool {
     url.scheme() == "tauri" || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
 }
 

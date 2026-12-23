@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod engine;
+mod mend;
 mod notice;
 mod outside;
 mod quick;
@@ -36,6 +37,7 @@ fn main() {
         .manage(Desk::default())
         .manage(tray::Tray::default())
         .manage(quick::Quick::default())
+        .manage(mend::Mending::default())
         .manage(update::Found::default())
         .setup(move |app| {
             if quitting {
