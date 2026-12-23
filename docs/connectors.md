@@ -22,7 +22,7 @@ Nothing of a connector is used before step 4.
 
 L-Ai puts the tools of a connector into two groups:
 
-- **Looks things up**: used without asking. The chat always shows what was sent.
+- **Looks things up**: used without asking, except [in some cases](#why-a-lookup-sometimes-asks). The chat always shows what was sent.
 - **Can change things**: asks you every time.
 
 The groups come from what the app says about its tools and from their names. An app can be wrong about that, or lie. So check the groups, and move a tool with its arrow if it is in the wrong one. A tool whose name sounds like more than reading is marked. You can also switch single tools off.

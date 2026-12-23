@@ -24,15 +24,21 @@ Get the file for your system from the [newest release](https://github.com/Krkr8/
 
 ### Windows
 
-1. Download the file that ends in `x64-setup.exe` and open it.
+1. Download the file that ends in `x64-setup.exe`. If you like, [check the download](docs/install.md#check-the-download). Then open it.
 2. Windows shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 3. Follow the installer. It doesn't need an administrator.
 
-The warning appears because L-Ai isn't signed with a certificate that Windows knows. Such certificates cost money every year, and this is a free project. To be sure that you have the real file, [check the download](docs/install.md#check-the-download).
+The warning appears because L-Ai isn't signed with a certificate that Windows knows. Such certificates cost money every year, and this is a free project.
 
 ### Linux
 
-On any system, use the file that ends in `.AppImage`. Open a terminal in the folder with the download:
+On any system, use the file that ends in `.AppImage`. Put it in a folder where it can stay, and open a terminal there. If you like, put `SHA256SUMS` from the same page beside it, and check that the file is whole and unchanged:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+Then start it:
 
 ```sh
 chmod +x L-Ai_*.AppImage
@@ -47,7 +53,7 @@ On Ubuntu 22.04, Debian 12 and newer ones, you can install the `.deb` instead:
 sudo apt install ./L-Ai_*.deb
 ```
 
-To be sure that you have the real file, get `SHA256SUMS` from the same page and [check the download](docs/install.md#check-the-download). More about both files, about updates and about removing L-Ai: [Install](docs/install.md).
+More about both files, about updates and about removing L-Ai: [Install](docs/install.md).
 
 ## First steps
 
@@ -55,7 +61,7 @@ To be sure that you have the real file, get `SHA256SUMS` from the same page and 
 2. Choose a model. **Download** gets the suggested one, which runs on your computer and costs nothing. It is 2 to 7 GB. Under **Other ways** you can use a model you already have, or a cloud. Then click **Start**.
 3. Write something. The first answer can take a minute or more, because L-Ai fetches the program that runs models once.
 
-Then have a look at the **Main file** in the sidebar, and write a few lines about yourself.
+Then have a look at the **Main file** in the sidebar, and write a few lines about yourself. In **Settings** you also find the keys for the quick box, under **On this desktop**, and **Backup**.
 
 When you close the window, L-Ai keeps running, so that your scheduled messages arrive. In **Settings**, under **On this desktop**, you can change that, or end L-Ai with **Quit L-Ai**.
 
@@ -77,9 +83,9 @@ Details, and which models suit which computer: [Models](docs/models.md).
 1. Open **Settings**, scroll to **Connectors** and click **Add a connector**.
 2. Paste the MCP address of the app, give it a name and click **Connect**. For web search, click **Web search with Exa**: it is free and needs no account.
 3. Sign in on the app's own page if it asks.
-4. Look at what it can do. Everything under **Looks things up** is used without asking. Everything under **Can change things** asks you every time. Click **Use it like this**.
+4. Look at what it can do. Everything under **Looks things up** is used without asking, except [in some cases](docs/connectors.md#why-a-lookup-sometimes-asks), such as a web search you didn't ask for. Everything under **Can change things** asks you every time. Click **Use it like this**.
 
-Now ask for something, such as "What is due tomorrow?". Details and an example: [Connectors](docs/connectors.md).
+Now click **New chat** and ask for something, such as "What is due tomorrow?". Details and an example: [Connectors](docs/connectors.md).
 
 ## On your phone and laptop
 
@@ -87,32 +93,35 @@ L-Ai can open the same chats on your iPhone and on another computer, through you
 
 ## What leaves your computer
 
-With a model on your computer and no connectors, your chats don't leave it. This is the whole list of what can:
+With a model on your computer and no connectors, your chats don't leave it. This is what can:
 
-| What                                                                                                             | Where to                            | When                                               |
-| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------- |
-| Your chat with its files, project instructions and what connectors answered in it, for a chat with a cloud model | The provider you chose              | With every message. The chat says so above the box |
-| Your main file, for the same                                                                                     | The provider you chose              | Only if you switch it on. It is off at first       |
-| The values shown in the chat, when a connector is used                                                           | That connector                      | Lookups at once, changes after your yes            |
-| What your phone or laptop shows, if you turned that on                                                           | Your own devices, through Tailscale | While you use L-Ai there                           |
-| A request for a model you download                                                                               | Hugging Face                        | When you click **Download**                        |
-| A request for the program that runs model files                                                                  | GitHub                              | Once, before the first answer of a model file      |
-| A question for the newest version of L-Ai                                                                        | GitHub                              | Once a day. You can switch it off                  |
+| What                                                                                                                                         | Where to                            | When                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------- |
+| Your chat with its files, project instructions and what connectors answered in it, for a chat with a model in a cloud or on another computer | The provider or computer you chose  | With every message. The chat says so above the box              |
+| Your main file, for the same                                                                                                                 | The same                            | Only if you switch it on. It is off at first                    |
+| The values shown in the chat, when a connector is used                                                                                       | That connector                      | Lookups mostly at once, changes only after your yes             |
+| A request for its list of tools                                                                                                              | That connector                      | When you add it, and while you use it                           |
+| What your phone or laptop shows, if you turned that on                                                                                       | Your own devices, through Tailscale | While you use L-Ai there                                        |
+| The name of your computer in Tailscale, for the same                                                                                         | A public list of certificates       | When you turn that on                                           |
+| A request for a model you download                                                                                                           | Hugging Face                        | When you click **Download**                                     |
+| A request for the program that runs model files                                                                                              | GitHub                              | Before the first answer of a model file, and if you choose CUDA |
+| A question for the newest version of L-Ai                                                                                                    | GitHub                              | Once a day. You can switch it off                               |
+| A request for the new version itself                                                                                                         | GitHub                              | When you click **Install and restart**                          |
 
-There is no tracking and there are no crash reports. More, with the limits of the protection: [Privacy and security](docs/privacy-and-security.md).
+Each of these places sees your internet address, as with every website. There is no tracking and there are no crash reports. More, with the limits of the protection: [Privacy and security](docs/privacy-and-security.md).
 
 ## Limits
 
 - No voice, no macOS version and no app from a mobile store.
 - Small models make mistakes. L-Ai checks dates, asks before changes and says when a claim isn't true, but it can't make a small model clever. Counts, totals and dates go wrong most often, so look at the list itself when it matters.
-- The phone needs your computer to be on. There is no sync between two computers with their own chats.
+- The phone needs your computer to be on. That part was made for the iPhone; nobody has tried an Android phone yet. There is no sync between two computers with their own chats.
 - Connectors have to be reachable at an address. MCP servers that run as a local command aren't supported.
 
 ## Help
 
 Look at [Troubleshooting](docs/troubleshooting.md) first. If that doesn't help, [open an issue](https://github.com/Krkr8/l-ai/issues/new/choose). Please report security problems [privately](SECURITY.md).
 
-All documents: [Install](docs/install.md) · [Models](docs/models.md) · [Connectors](docs/connectors.md) · [Main file and projects](docs/main-file-and-projects.md) · [Scheduled messages](docs/scheduled-messages.md) · [Other devices](docs/other-devices.md) · [Privacy and security](docs/privacy-and-security.md) · [Backup format](docs/backup-format.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Releasing](docs/releasing.md)
+All documents: [Install](docs/install.md) · [Models](docs/models.md) · [Connectors](docs/connectors.md) · [Main file and projects](docs/main-file-and-projects.md) · [Scheduled messages](docs/scheduled-messages.md) · [Other devices](docs/other-devices.md) · [Privacy and security](docs/privacy-and-security.md) · [Troubleshooting](docs/troubleshooting.md)
 
 ## Build it yourself
 
@@ -125,7 +134,7 @@ npm ci
 npm start
 ```
 
-This opens L-Ai in your browser. For the window, the installers and the tests, see [CONTRIBUTING.md](CONTRIBUTING.md). Contributions are welcome.
+This opens L-Ai in your browser. For the window, the installers and the tests, see [CONTRIBUTING.md](CONTRIBUTING.md). Contributions are welcome. More for programmers: [Architecture](docs/architecture.md) · [Backup format](docs/backup-format.md) · [Releasing](docs/releasing.md)
 
 ## Licence
 

@@ -29,6 +29,8 @@ sudo tailscale set --operator=$USER
 2. Scan the code that L-Ai shows in **Other devices** with the camera.
 3. In Safari, tap **Share**, then **Add to Home Screen**. From then on, L-Ai opens like an app.
 
+L-Ai was made for the iPhone. The address also opens in the browser of an Android phone, but nobody has tried that yet.
+
 ## On another computer
 
 Install L-Ai and Tailscale there, and sign in to Tailscale with the same account. In **Settings**, then **Other devices**, click **Use the L-Ai on my other computer** and choose it from the list. On the very first start you find the same on the first page, below **Continue**.

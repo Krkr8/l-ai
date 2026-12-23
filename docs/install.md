@@ -9,17 +9,17 @@ All files are on the page of the [newest release](https://github.com/Krkr8/l-ai/
 
 ## Windows
 
-1. Download the file that ends in `x64-setup.exe` and open it.
+1. Download the file that ends in `x64-setup.exe`. If you like, [check the download](#check-the-download). Then open it.
 2. Windows shows "Windows protected your PC". Click **More info**, then **Run anyway**. Your browser may also say that the file isn't often downloaded; choose to keep it.
 3. Follow the installer. It installs for your account only and doesn't need an administrator.
 
-The warning appears because the installer isn't signed with a certificate that Windows knows. It says that Windows doesn't know who made the file, not that something is wrong with it. You can [check the download](#check-the-download) before you open it.
+The warning appears because the installer isn't signed with a certificate that Windows knows. It says that Windows doesn't know who made the file, not that something is wrong with it.
 
 L-Ai shows its window with Microsoft Edge WebView2, which is part of Windows 11 and of current Windows 10. If it is missing, the installer fetches it from Microsoft.
 
 ## Linux, AppImage
 
-The AppImage is one file that runs on any system named above.
+The AppImage is one file that runs on any system named above. Put it in a folder where it can stay, such as `~/Applications`, and open a terminal there. If you like, [check the download](#check-the-download). If an older L-Ai lies in the same folder, write out the whole name of the new file instead of the `*`.
 
 ```sh
 chmod +x L-Ai_*.AppImage
@@ -34,7 +34,7 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./L-Ai_*.AppImage
 
 It then unpacks itself into `/tmp`, which takes about 370 MB there until you restart the computer.
 
-Keep the file in a folder where it can stay, such as `~/Applications`. If you move it later, switch **Start with the computer** off and on again.
+If you move the file later, switch **Start with the computer** off and on again.
 
 ## Linux, .deb
 
@@ -48,7 +48,7 @@ Then open L-Ai from your list of apps, or run `l-ai`.
 
 ## Check the download
 
-Every release has a file called `SHA256SUMS`. Put it in the same folder as your download.
+Every release has a file called `SHA256SUMS`. Put it in the same folder as your download. It shows that your file is the one on the release page, whole and unchanged.
 
 On Linux:
 

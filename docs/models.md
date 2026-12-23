@@ -24,7 +24,7 @@ Choose **A model file** if you have a GGUF file, then pick it from the list, or 
 
 To run the file, L-Ai uses [llama.cpp](https://github.com/ggml-org/llama.cpp), which it fetches once from GitHub. It checks that the download is exactly the expected one.
 
-Under **Settings**, then **Models**, you find:
+Under **Settings**, then **AI on this computer**, you find:
 
 - **Pause AI**: frees the graphics card and memory at once, for example for a game.
 - **Free the memory when unused for**: 15 minutes at first.

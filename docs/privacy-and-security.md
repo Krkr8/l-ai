@@ -6,13 +6,13 @@ L-Ai has no accounts, no server of its own, no tracking and no crash reports. Yo
 
 **To the model of a chat.** A model file, Ollama and LM Studio on this computer keep everything here. A model in a cloud, or on another computer, gets with every message: the chat so far or a summary of it, attached files, the instructions of the project, what connectors answered in this chat, today's date, and the name of the assistant. A line above the message box names where that goes. It doesn't get the main file, unless you allow it, and nothing from connectors that are set to **Only with local models**.
 
-**To connectors.** When the assistant looks something up, the values of that lookup go to that app. You can see them in the chat, word for word. Changes are sent only after your click on **Do it**. When you add a connector and when L-Ai checks its tools, it asks for the list of tools.
+**To connectors.** When the assistant looks something up, the values of that lookup go to that app. You can see them in the chat, word for word. Changes are sent only after your click on **Do it**. When you add a connector, and at most once a minute while you use it, L-Ai asks it for its list of tools.
 
-**To GitHub.** Once a day, a question for the newest version. You can switch it off under **Settings**, then **About**. Also the download of a new version when you click **Install and restart**, and the download of the program that runs model files before you use one for the first time.
+**To GitHub.** Once a day, a question for the newest version. You can switch it off under **Settings**, then **About**. Also the download of a new version when you click **Install and restart**, and the download of the program that runs model files before you use one for the first time, or when you choose CUDA.
 
 **To Hugging Face.** The download of a model, when you click **Download**.
 
-**To your other devices.** What they show, encrypted, through your own Tailscale network, if you turned that on.
+**To your other devices.** What they show, encrypted, through your own Tailscale network, if you turned that on. For the encrypted connection, Tailscale gets a certificate, and the name of your computer in Tailscale then stands in a public list.
 
 Each of these places sees your internet address, as with every website. What they do with what they get is written in their own terms.
 
