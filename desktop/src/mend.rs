@@ -14,6 +14,8 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 /// A page that crashes again and again gets no more tries than this by itself, until the person opens its window.
 const TRIES: usize = 3;
 const WITHIN: Duration = Duration::from_secs(60);
+/// One crash is told several times when a page had more than one process.
+const ONE_CRASH: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 pub struct Mending {
@@ -49,6 +51,7 @@ fn listen(view: &tauri::webview::PlatformWebview, then: impl Fn(bool) + Send + '
         if let Some(what) = what {
             unsafe { what.ProcessFailedKind(&mut kind)? };
         }
+        eprintln!("a process of the page has ended: {kind:?}");
         // The others, such as the one for the graphics card, come back by themselves.
         match kind {
             COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => then(true),
@@ -92,7 +95,9 @@ fn mend(app: &AppHandle, name: &str, all: bool) {
 
 fn is_worth_a_try(before: &mut Vec<Instant>, now: Instant) -> bool {
     before.retain(|then| now.duration_since(*then) < WITHIN);
-    before.push(now);
+    if before.last().is_none_or(|last| now.duration_since(*last) >= ONE_CRASH) {
+        before.push(now);
+    }
     before.len() <= TRIES
 }
 
@@ -130,5 +135,17 @@ mod tests {
         assert!([0, 2, 4].map(|at| is_worth_a_try(&mut before, after(at))).iter().all(|worth| *worth));
         assert!(!is_worth_a_try(&mut before, after(6)));
         assert!(is_worth_a_try(&mut before, after(90)));
+    }
+
+    #[test]
+    fn a_crash_that_is_told_more_than_once_counts_once() {
+        let (mut before, start) = (Vec::new(), Instant::now());
+        let after = |ms| start + Duration::from_millis(ms);
+        assert!(
+            [0, 10, 20, 30, 40].map(|at| is_worth_a_try(&mut before, after(at))).iter().all(|worth| *worth)
+        );
+        assert_eq!(before.len(), 1);
+        // One that crashes at once, every time, doesn't go on for ever either.
+        assert!((1..20).map(|at| is_worth_a_try(&mut before, after(at * 300))).any(|worth| !worth));
     }
 }

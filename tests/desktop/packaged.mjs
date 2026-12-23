@@ -275,9 +275,9 @@ async function look(name, visit) {
       env: { ...env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" },
       stdio: "ignore",
     });
-    const browser = await until("a way to look into the window", () =>
-      chromium.connectOverCDP("http://127.0.0.1:9333"),
-    );
+    const connect = () => chromium.connectOverCDP("http://127.0.0.1:9333");
+    // The very first start on a new computer can take long: Windows makes its web view ready then.
+    const browser = await until("a way to look into the window", connect, 60);
     const page = await until("the page", () =>
       browser
         .contexts()
@@ -601,10 +601,14 @@ const checks = {
       for (const id of ended) end(id);
       return () => until("a new page", () => drawing().some((id) => !ended.includes(id)));
     };
-    // On Windows nothing is left of the web view then, so the window is a new one. No more than three times a minute.
-    await crash(true)();
+    if (windows) {
+      await crash()();
+      await sleep(1000);
+    }
+    await crash(true)(); // on Windows nothing is left of the web view then, so the window is a new one
     await until("the window", () => system.hasWindow());
     assert.equal(await listening(), all, "not every page came back");
+    if (windows) await sleep(60_000); // it tries no more than three times a minute
     await crash()();
     system.close(app); // while its page still loads
     assert.equal(await listening(), all, "not every page came back after the window was closed");
