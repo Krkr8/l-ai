@@ -21,7 +21,7 @@ const phone = { viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, isM
 const w = await world(undefined, {
   model: "plays",
   labels: { plays: "Qwen3.5 4B" },
-  settings: { name: "Ada", mode: "light" },
+  settings: { mode: "light" },
   connectors: { Tasks: "tasks", Web: "web" },
   page: desk,
 });

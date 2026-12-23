@@ -4,7 +4,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-22
+## [1.0.0] - 2026-12-23
 
 The first version.
 
