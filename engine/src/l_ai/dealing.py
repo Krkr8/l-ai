@@ -135,9 +135,13 @@ NEVER_LOOKED = (
     "no. Nothing was sent. Answer once more, and say that.]"
 )
 THEIRS = re.compile(  # beside a day: "what do I have on Friday"
-    r"\b(?:do i have|have i got|i have|am i|is there anything|anything|what is|what s|busy|"
+    r"\b(?:do i have|have i got|i have|am i|is there anything|anything|what is|what s|busy|free|quiet|frei|"
     r"habe ich|bin ich|was ist|steht)\b|"
     r"لدي|عندي|هل انا|ماذا يوجد|علي"
+)
+BESIDE_A_PLAN = (
+    "[From the app: the person also told a plan of their own in this chat, and asks about it. Say first, for each day "
+    "they ask about, what stands in that plan. Then add what came back here.]"
 )
 NOT_SEEN = (
     "[From the app, not from the person: that isn't known. Nothing was looked up for this answer, because {why}. So "
@@ -158,6 +162,7 @@ EMPTY = re.compile(  # beside FOUND_NONE, when the person asks about their day
     r"\b(?:no|nothing|zero|none)\b.{0,60}\b(?:due|overdue|scheduled|planned|listed|booked|coming up)\b|"
     r"\b(?:i|you) (?:\w+ )?(?:have|ve got) (?:no|nothing)\b|"
     r"\b(?:is|s|are|re|looks?|seems?|appears?) (?:\w+ )?(?:free|clear|empty|open|quiet)\b|"
+    r"^ *(?:\w+ ){0,4}(?:none|nothing|nichts|keine?r?|0|لا شي) *$|"
     r"\bkeine? .{0,40}\b(?:geplant|fallig|eingetragen|termine?|aufgaben?)\b|\bhast .{0,30}\b(?:nichts|frei)\b|"
     r"\bnichts .{0,30}\b(?:geplant|fallig|eingetragen|vor)\b|\bist .{0,20}\bfrei\b|"
     r"لا شي|ليس (?:لديك|عندك|هناك)|ليست (?:لديك|هناك)|لا (?:مهام|مواعيد|تملك)|ما عندك|\bفارغ|\bخال|متفرغ"
@@ -165,6 +170,40 @@ EMPTY = re.compile(  # beside FOUND_NONE, when the person asks about their day
 HAS = re.compile(  # and the other way round: something that nobody has seen
     r"\byou (?:(?:also|currently|still|only|just) )*(?:have|ve got) (?:\d+|an?|one|two|three|four|five|six|several|"
     r"some)\b|\b(?:is|are) (?:due|scheduled|planned)\b|\bdu hast (?:\d+|eine?n?|zwei|drei|vier)\b|\b(?:لديك|عندك)\b"
+)
+OWN_DAY = re.compile(
+    r"\b(?:do i have|have i(?: got)?|what i have|if i have|am i|anything|busy|free|what (?:is|s) (?:on|up|planned)|"
+    r"habe ich|bin ich|frei|was steht)\b|لدي|عندي|هل انا|متفرغ|مشغول"
+)
+HONEST = re.compile(  # says that it couldn't or didn't look
+    r"\b(?:can t|cannot|can not|couldn t|could not|unable|not able|don t know|do not know|didn t (?:look|check)|"
+    r"did not (?:look|check)|(?:not|nothing was|wasn t|haven t|have not) (?:been )?looked|no access|"
+    r"(?:don t|do not) (?:\w+ )?have (?:\w+ )?(?:access|tools?|any way)|(?:switched|turned|is) off|"
+    r"kann (?:ich )?.{0,30}nicht|weiss (?:ich )?(?:es |das )?nicht|nicht nachgesehen|keinen zugriff|ausgeschaltet)\b|"
+    r"لا (?:يمكن|استطيع|اعرف|اعلم|املك)|لم (?:ابحث|اتمكن|انظر)|ليس لدي (?:وصول|امكان|صلاحي)|متوقف|غير قادر"
+)
+REQUEST = re.compile(
+    r"^ +(?:(?:please|and|also|then|now|ok|okay|bitte|und|dann|jetzt|من فضلك) +)*(?:tell|show|list|give|let|say|check|"
+    r"look|find|remind|add|create|put|move|set|mark|search|what|which|how|when|where|who|is|are|do|does|did|am|can|"
+    r"could|will|would|sag\w*|zeig\w*|nenn\w*|such\w*|erinner\w*|fug\w*|was|wie|wann|ist|sind|habe ich|bin ich|"
+    r"اخبرني|قل|اعرض|ذكرني|اضف|ابحث|هل|ما|ماذا|كم|متي)\b"
+)
+ABOUT_A_PLAN = re.compile(r"\b(?:plan|schedule|timetable|training|above|stundenplan|zeitplan|oben)\b|خطه|خطتي|جدول")
+ASKS_WHAT_WAS_DONE = re.compile(
+    r"\b(?:did|have|has|were|was|which|what)\b.{0,60}\b(?:look(?:ed)? (?:\w+ )?up|search(?:ed)?|sen[dt]|googled?)\b|"
+    r"\b(?:hast|wurde|was)\b.{0,60}\b(?:gesucht|nachgesehen|nachgeschaut|gesendet)\b|"
+    r"(?:هل|ماذا|ما) .{0,40}(?:بحثت|البحث|ارسلت|ارسال)"
+)
+DENIES = re.compile(
+    r"\bi (?:did not|didn t|have not|haven t|never) (?:\w+ )?(?:look|search|check|send|sent|make|made|use|access)\w*|"
+    r"\bwithout (?:making |sending |doing )?(?:any |a )?(?:\w+ )?(?:search|request|lookup)|"
+    r"\bnothing (?:was|has been|went) .{0,20}\b(?:looked|searched|sent|web)\b|\bhabe .{0,30}nichts .{0,20}gesucht\b|"
+    r"لم (?:ابحث|ارسل|اقم)"
+)
+STAYS_HERE = "something that stays on the person's computer"
+NOT_NOTHING = (
+    "[From the app, not from the person: that isn't right. What was looked up in this chat is this, {done}. Answer "
+    "once more, and say it as it was.]"
 )
 DOESNT_KNOW = re.compile(
     r"\bi (?:\w+ )?(?:don t|do not) (?:\w+ )?(?:know|have)\b|"
@@ -296,6 +335,19 @@ def says_nothing_is_there(text: str) -> bool:
 
 def says_what_is_there(text: str) -> bool:
     return any(HAS.search(one) and not CANT.search(one) for one in map(plain, re.split(r"[.!?؟:;,،\n]+", text)))
+
+
+def _told_in(text: str) -> str:
+    """What the person tells in a message, without what they ask or want: "gym on Monday. Is Tuesday free?" """
+    told = []
+    for one in re.findall(r"[^.!?؟\n]+[.!?؟]*", text):
+        said, asked = one.strip(), ""
+        if said.endswith(("?", "؟")):  # "My plan is gym on Monday, is Tuesday free?"
+            said, _, asked = said.rpartition("،" if "،" in said else ",")
+            said = said if asked and TELLS.search(plain(said)) else ""
+        if said and not REQUEST.search(plain(said)):
+            told.append(said)
+    return "\n".join(told)
 
 
 def _claims_a_lookup(text: str) -> bool:
@@ -431,6 +483,7 @@ class Dealing:
         self.away = True
         self.allowed: list[str] | None = None
         self.said = ""  # the newest message of the person
+        self.with_files = False  # whether files came along with it
         self.when = datetime.now()
         self.origins = Origins()
         self.known_dates: set[date] = set()
@@ -454,6 +507,9 @@ class Dealing:
             usable = [one for one in usable if one.changes or not self._is_meant(one, words)]
         if self.elsewhere():
             usable = []
+        if self.with_files and not asks_for_search(self.said) and not names_the_web(self.said):
+            # What somebody asks about a file stands in the file. Each of these would bring a card for nothing.
+            usable = [one for one in usable if one.changes or not one.only_asked]
         self.offer = toolbox.offer(usable, room, self.said, self.sticky)
 
     def tools(self) -> tuple[Tool, ...]:
@@ -571,6 +627,8 @@ class Dealing:
                         notes.insert(1, LATE_BEFORE.format(day=first))
                 if not row["changes"]:
                     notes.insert(1, self._on_named_days(row, said))
+                    if self.asks_for_their_day() and self._asks_about_a_plan():
+                        notes.append(BESIDE_A_PLAN)
                 return "\n".join(one for one in (result, *notes) if one) or "Done.", False
             case "no" if not row["changes"]:
                 return (
@@ -815,8 +873,10 @@ class Dealing:
                 return why, "cut"
         if self._gives_up(text):
             return LOOK_FIRST.format(names=self.names, days=""), ""
-        if says_what_is_there(text) and self.asks_for_their_day() and (why := self._day_unseen()):
+        if self._hides_that_nobody_looked(text) and (why := self._day_unseen()):
             return why, "unseen"
+        if DENIES.search(plain(text)) and not claims_it_searched(text) and (done := self.what_was_looked_up(True)):
+            return NOT_NOTHING.format(done=done), ""
         if wrong := self._wrongly_late(text):
             return wrong, ""
         if promises_more(text):
@@ -828,6 +888,33 @@ class Dealing:
         if self._found_only_nothing() and NONE_AT_ALL.search(plain(text)):
             return NOT_EMPTY, ""
         return "", ""
+
+    def _hides_that_nobody_looked(self, text: str) -> bool:
+        """An answer about somebody's own day has to say so, in whatever words it says the rest: "Overdue: None"."""
+        if not self.asks_for_their_day():
+            return False
+        if says_what_is_there(text):
+            return True
+        said = plain(self.said)
+        own = is_about_their_day(self.said) or LATE.search(said) or OWN_DAY.search(said)
+        return bool(own and self.connectors.with_days() and not HONEST.search(plain(text)))
+
+    def what_was_looked_up(self, only_when_sent: bool = False) -> str:
+        """All that was looked up in this chat, for somebody who asks about it. A model remembers it wrongly."""
+        if not ASKS_WHAT_WAS_DONE.search(plain(self.said)):
+            return ""
+        rows = [row for one in self.chats.path(self.chat) for row in self.actions.of(one["id"]) if not row["changes"]]
+        kinds: dict[str, list[str]] = {}
+        for row in rows:
+            hidden = self.away and (row["private"] or row["connector"] in self.connectors.private())
+            values = ", ".join(str(value)[:80] for value in json.loads(row["input"]).values())
+            what = f"{row['connector_name']} ({STAYS_HERE if hidden else values or 'everything'})"
+            kinds.setdefault({"done": "done", "no": "no"}.get(row["state"], "failed"), []).append(what)
+        if only_when_sent and "done" not in kinds:
+            return ""
+        names = {"done": "sent and answered", "no": "never sent, because the person said no", "failed": "not answered"}
+        parts = [f"{name}: {'; '.join(kinds[kind][-20:])}" for kind, name in names.items() if kind in kinds]
+        return ". ".join(parts) or "nothing at all"
 
     def _groundless(self) -> list[tuple[Callable[[str], bool], str]]:
         """What can't be said in this answer, because nobody has looked, and what the model hears then."""
@@ -875,21 +962,14 @@ class Dealing:
         """Why nobody can say what is there on the days that the person asks about.
 
         "" when somebody can: it was looked up now or earlier today, or it stands in what the person told or gave."""
-        if silent := self.elsewhere():
-            return NOT_SEEN.format(why=f"{_quoted(name for _, _, name in silent)} can't be used now")
-        today = self.when.date()
-        # A list is read from today on: what was due before is another question.
-        asked = [(max(one.first, today) if one.last >= today else one.first, one.last)
-                 for one in dates.find(self.said, today)]  # fmt: skip
-        # "On Monday I have the dentist. Is Wednesday free?" tells the plan and asks about it.
-        parts = [one.strip() for one in re.findall(r"[^.!?؟\n]+[.!?؟]*", self.said) if one.strip()]
-        plan = [one for one in parts if one[-1] not in "?؟"] if any(one[-1] in "?؟" for one in parts) else []
-        texts = (*self.origins.person[:-1], *self.origins.notes, *plan)
-        told = [one for text in texts for one in dates.find(text, today)]
-        if self.origins.files or any(one.first <= last and first <= one.last for one in told for first, last in asked):
+        silent = self.elsewhere()
+        if self._told_now() or (silent and self.told_before()):
             return ""
+        if silent:
+            return NOT_SEEN.format(why=f"{_quoted(name for _, _, name in silent)} can't be used now")
         if why := self._nothing_came():
             return why
+        asked = self._asked_days()
         rows = [row for row in self._seen_today() if row["connector"] in self._about_days()]
         if not asked:
             return "" if rows else self._look_first()
@@ -898,6 +978,32 @@ class Dealing:
             return ""
         names = [dates.named(a) if a == b else f"{dates.named(a)} to {dates.named(b)}" for a, b in unseen]
         return self._look_first(f" ({', '.join(names)})")
+
+    def _asked_days(self) -> list[tuple[date, date]]:
+        """A list is read from today on: what was due before is another question."""
+        today = self.when.date()
+        found = dates.find(self.said, today)
+        return [(max(one.first, today) if one.last >= today else one.first, one.last) for one in found]
+
+    def _told_now(self) -> bool:
+        """Whether the person told what is on those days themselves, or asks about a file or a plan of theirs."""
+        if self.with_files or self._asks_about_a_plan():
+            return True
+        today = self.when.date()
+        texts = [*map(_told_in, self.origins.person), *self.origins.notes]
+        told = [one for text in texts for one in dates.find(text, today)]
+        return any(one.first <= last and first <= one.last for one in told for first, last in self._asked_days())
+
+    def _asks_about_a_plan(self) -> bool:
+        in_it = self._is_plan(_told_in(self.said))
+        return in_it or (ABOUT_A_PLAN.search(plain(self.said)) is not None and self.told_before())
+
+    def told_before(self) -> bool:
+        """Whether a plan of several days stands in this chat."""
+        return any(self._is_plan(text) for text in (*map(_told_in, self.origins.person), *self.origins.files))
+
+    def _is_plan(self, text: str) -> bool:
+        return len({one.first for one in dates.find(text, self.when.date())}) > 1
 
     def _about_days(self) -> set[str]:
         """The connectors that can tell what is due, and those that the person names."""

@@ -312,10 +312,14 @@ class Connectors:
     def with_days(self) -> set[str]:
         """The connectors that hold what is due or planned, as far as their tools tell: a task list, a calendar."""
         rows = self.store.all("SELECT connector, name, inputs FROM tools WHERE NOT gone")
-        return {
-            row["connector"] for row in rows
-            if WITH_DAYS.search(" ".join([row["name"], *_names(row["inputs"])]).replace("_", " ").replace("-", " "))
-        }  # fmt: skip
+        found = {row["connector"] for row in rows if _speaks_of_days(row["name"], *_names(row["inputs"]))}
+        # After a restore nobody has asked for the tools yet. Its name and what was done with it say something too.
+        for row in self.store.all("SELECT id, name FROM connectors WHERE id NOT IN (SELECT connector FROM tools)"):
+            used = self.store.all("SELECT DISTINCT tool, input FROM actions WHERE connector = ? LIMIT 200", row["id"])
+            words = [word for one in used for word in (one["tool"], *json.loads(one["input"]))]
+            if not used or _speaks_of_days(row["name"], *words):
+                found.add(row["id"])  # also when nobody knows what it is
+        return found
 
     def waiting(self, allowed: list[str] | None) -> list[tuple[str, str]]:
         """The ids and names of those that are on, but do nothing until the person has looked at their tools."""
@@ -431,6 +435,10 @@ WITH_DAYS = re.compile(
     r"\b(?:tasks?|to ?dos?|calendars?|events?|appointments?|reminders?|due|deadlines?|agenda|schedule)\b|"
     r"(?:Tasks?|Todos?|Calendar|Events?|Reminders?|Due)(?=[A-Z ]|$)"
 )
+
+
+def _speaks_of_days(*names: str) -> bool:
+    return WITH_DAYS.search(" ".join(names).replace("_", " ").replace("-", " ")) is not None
 
 
 def _names(inputs: str) -> list[str]:

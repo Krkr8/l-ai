@@ -83,6 +83,15 @@ ELSEWHERE = (
     "in another place either. Say in one or two sentences why, and what they can do. If they asked something else too, "
     "answer that first, as always."
 )
+ELSEWHERE_TOLD = (
+    "You can't look anything up in {names} now, and not in another place either. The app says so below your answer. "
+    "But the person told or gave you a plan in this chat. If they ask about that, answer all of it from there, and say "
+    "that it is what they told you. A day that isn't in it is free as far as that plan goes."
+)
+WAS_DONE = (
+    "[Worked out by the app, because the person asks about it. What was looked up in this chat is this, {done}. Say it "
+    "as it stands here.]"
+)
 NO_SEARCH = (
     "The person doesn't want you to search for this answer. Then you can't know what happened lately or changes with "
     "time: results, winners, prices, news, who holds an office. If it is about that, say in one or two sentences that "
@@ -522,8 +531,11 @@ class Replies:
                 parts.append(told.format(names=_quoted(names)))
         if dealing.wants_no_search():
             parts.append(NO_SEARCH)
+        if done := dealing.what_was_looked_up():
+            parts.append(WAS_DONE.format(done=done))
         if elsewhere := dealing.elsewhere():
-            parts.append(ELSEWHERE.format(names=_quoted([name for _, _, name in elsewhere])))
+            told = ELSEWHERE_TOLD if dealing.told_before() or dealing.with_files else ELSEWHERE
+            parts.append(told.format(names=_quoted([name for _, _, name in elsewhere])))
             notes += [{"what": what, "name": name, "connector": id} for what, id, name in elsewhere]
         self.main.look()
         away = self.models.is_away(model)
@@ -550,6 +562,7 @@ class Replies:
         for one in self.chats.path(chat):
             if one["role"] == "person":
                 dealing.said = _text(one)
+                dealing.with_files = any(part["kind"] == "file" for part in one["parts"])
                 dealing.when = datetime.fromtimestamp(one["created"])
                 dealing.origins.person.append(dealing.said)
                 dealing.known_dates |= {found.first for found in dates.find(dealing.said, dealing.when.date())}
@@ -701,7 +714,7 @@ class Replies:
                     continue
                 if then == "note":
                     self.chats.new_part(chat, message, "note", data={"what": "nothing_changed"})
-                elif then == "unseen":
+                elif then == "unseen" and not dealing.tells_why():
                     self.chats.new_part(chat, message, "note", data={"what": "not_looked"})
                 elif then == "cut" and written:
                     self.chats.drop_part(message, written)

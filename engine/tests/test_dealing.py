@@ -1122,6 +1122,98 @@ def test_a_day_that_was_told_or_given_needs_no_look(live: Live) -> None:
     live(check)
 
 
+PLAN = "My training plan: Monday running, Thursday swimming, Saturday a long walk."
+
+
+@pytest.mark.parametrize("ask", [
+    f"{PLAN} Tell me if Friday is free and what I have on Thursday", f"{PLAN} Is Friday free?",
+    "My plan is running on Monday and swimming on Thursday, is Friday free?",
+])  # fmt: skip
+@pytest.mark.parametrize("on", [True, False])
+def test_a_plan_in_the_message_is_what_was_told(live: Live, ask: str, on: bool) -> None:
+    async def check(here: World) -> None:
+        tasks = await here.connect("tasks", "Tasks")
+        await here.http.patch(f"/api/connectors/{tasks['id']}", json={"on": on})
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([{"say": "Friday is free. Thursday: swimming."}])
+        await here.send(page, ask)
+        assert (await done(page))["state"] == "done" and page.text().strip() == "Friday is free. Thursday: swimming."
+        # And later, in the same chat, about the plan.
+        here.models.orders = json.dumps([{"say": "In your plan, Sunday is free."}])
+        await here.send(page, "And is Sunday free in my plan?")
+        assert (await done(page))["state"] == "done" and page.text().strip() == "In your plan, Sunday is free."
+        if on:
+            here.models.orders = json.dumps([{"call": ["tasks_list_tasks", {}]}, {"say": "Swimming, and the dentist."}])
+            await here.send(page, ask)
+            await done(page)
+            assert "Say first, for each day they ask about, what stands in that plan" in sent(here)
+        else:
+            assert "answer all of it from there" in sent(here)
+            assert [one["data"]["what"] for one in page.messages[-1]["parts"] if one["kind"] == "note"] == ["is_off"]
+
+    live(check)
+
+
+@pytest.mark.parametrize("text", ["What is due tomorrow? Is anything overdue?", "ماذا لدي غدًا؟"])
+@pytest.mark.parametrize("empty", ["**Overdue:** None\n\n**Tomorrow:** Buy bread", "| Overdue | 0 |", "All done!"])
+def test_a_restored_chat_doesnt_tell_an_old_list_as_new(live: Live, text: str, empty: str) -> None:
+    async def check(here: World) -> None:
+        tasks = await here.connect("tasks", "My things")
+        page = await here.chat("plays")
+        look = {"call": ["my_things_list_tasks", {}]}
+        here.models.orders = json.dumps([look, {"say": "Buy bread comes tomorrow. The bill is overdue."}])
+        await here.send(page, "What is due tomorrow? Is anything overdue?")
+        await done(page)
+        assert called(here) == [{}]
+        # As after a restore: the connector is there, and nobody has asked for its tools or looked at them.
+        here.engine.store.run("DELETE FROM tools")
+        here.engine.store.run("UPDATE connectors SET confirmed_at = NULL")
+        here.models.orders = json.dumps([{"say": empty}, {"say": empty}])
+        await here.send(page, text)
+        assert (await done(page))["state"] == "done" and "None" not in page.text()
+        assert "can't be used now" in sent(here)
+        found = [one["data"] for one in page.messages[-1]["parts"] if one["kind"] == "note"]
+        assert found == [{"what": "waits", "name": "My things", "connector": tasks["id"]}]
+
+    live(check)
+
+
+def test_what_was_looked_up_is_told_by_the_app(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("web", "Web", only_asked=True)
+        page = await here.chat("plays")
+        for words, yes in (("mayor of Berlin", False), ("definition of mayor", True)):
+            here.models.orders = json.dumps([{"call": ["web_search", {"query": words}]}, {"say": "Well."}])
+            await here.send(page, f"Tell me the {words}.")
+            await page.finished()
+            await decide(here, cards(page)[0], yes)
+            await done(page)
+        wrong = "I did not look up anything in the web, without making any web requests."
+        right = "I searched for the definition of mayor. You refused the other one."
+        here.models.orders = json.dumps([{"say": wrong}, {"say": right}])
+        await here.send(page, "Which things did you look up in the web for me in this chat, and which not?")
+        assert (await done(page))["state"] == "done" and page.text().strip() == right
+        assert "sent and answered: Web (definition of mayor). never sent" in sent(here)
+        assert "because the person said no: Web (mayor of Berlin)" in sent(here)
+
+    live(check)
+
+
+def test_a_question_about_a_file_brings_no_card_for_the_web(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("web", "Web", only_asked=True)
+        page = await here.chat("plays")
+        file = (await here.http.post("/api/files?name=note.txt", content=b"The code is ZX-81")).json()["file"]["id"]
+        for text, offered in (("What is the code?", False), ("Search the web for this code.", True)):
+            here.models.orders = json.dumps([{"say": "ZX-81."}])
+            await here.http.post(f"/api/chats/{page.chat}/messages", json={"text": text, "key": text, "files": [file]})
+            await page.until(lambda text=text: any(page.text(at) == text for at in range(len(page.messages))))  # type: ignore[misc]
+            await done(page)
+            assert ("web_search" in sent(here)) == offered
+
+    live(check)
+
+
 def test_a_no_leaves_no_word_about_an_empty_day(live: Live) -> None:
     async def check(here: World) -> None:
         await here.connect("tasks", "Tasks", only_asked=True)
@@ -1231,7 +1323,7 @@ def test_what_is_off_is_not_done_in_another_place(live: Live) -> None:
         assert "tasks_create_task" not in tools and cards(page) == [] and called(here) == []
         assert "which you can't use" in sent(here)
         said, tools = await after("Do not forget my tasks. What is due?")
-        assert said == [] and "tasks_list_tasks" in tools
+        assert said == [{"what": "not_looked"}] and "tasks_list_tasks" in tools  # it could have, and didn't
         _, tools = await after("Make a task out of that note.")
         assert "tasks_list_tasks" in tools, "it speaks of one that works, too"
 
