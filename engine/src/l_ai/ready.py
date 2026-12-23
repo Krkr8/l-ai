@@ -195,7 +195,7 @@ ALL_OF_IT = re.compile(
 
 def days_for(wish: str, ahead: int, today: date) -> int:
     """At least the days that the wish itself speaks of. "Is tomorrow quiet?" can't be told from today alone."""
-    if (only := dates.limit(wish, today)) is not None:
+    if (only := dates.limit(wish, today)) is not None and not _goes_beyond(wish, today, only):
         return only
     if span := dates.month(wish, today) or dates.span(wish, today):
         return min((span[1] - today).days, MOST_DAYS)
@@ -212,6 +212,15 @@ def days_for(wish: str, ahead: int, today: date) -> int:
         named.append(until if until is not None else (one.last - today).days + after)
         begins = one.at[1]
     return max(ahead, FAR if _is_about_all(wish, today) else days, *(min(one, MOST_DAYS) for one in named))
+
+
+def _goes_beyond(wish: str, today: date, days: int) -> bool:
+    """Whether a wish also names a month that comes later: "before Christmas, and what do I have in January?"
+
+    "In December before Christmas" is no such one: there the month only says where the day is."""
+    end = today + timedelta(days)
+    return any(one.first > end or (one.last > end and dates.UNTIL.match(plain(one.words).strip()))
+               for one in dates.months(wish, today))  # fmt: skip
 
 
 def asked_days(wish: str, today: date) -> list[tuple[date, date]]:
@@ -356,7 +365,11 @@ class _Teller:
             if last == self.today:
                 said.append(self._line("today", now, whole="nothing_today"))
             elif last == self.today + timedelta(1):
-                said.append(self._line("tomorrow", there, whole="nothing_tomorrow"))
+                if day == self.today:  # "before Friday", on a Wednesday
+                    said.append(self._line("today", now, whole="nothing_today"))
+                    there = [one for one in there if one[1].day == last]
+                line = self._line("tomorrow", there, whole="nothing_tomorrow")
+                said += [line] if line not in said else []
             else:
                 said.append(self._on(day, last, there, HOW_MANY.search(asks) is not None))
         alike = all(day == last for day, last in days)  # "on Friday, and how many in January" are two questions
@@ -375,7 +388,8 @@ class _Teller:
         if there:
             how += "_counted" if count else ""
             return self.say[how].format(day=name, count=len(there), what=self._some(there))
-        return self.say[f"nothing_{how}"].format(day=name) if self.material.whole else ""
+        looked = (last - self.today).days <= self.material.ahead  # nobody knows about the days after that
+        return self.say[f"nothing_{how}"].format(day=name) if self.material.whole and looked else ""
 
     def _line(self, name: str, entries: list[tuple[int, Entry]], whole: str = "") -> str:
         """What there is, or that there is nothing. Nobody knows that when a part couldn't be looked up."""

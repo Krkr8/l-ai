@@ -257,6 +257,40 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.equal(await field.inputValue(), w.engine.data);
   });
 
+  it("a typed path has a button of its own", async (t) => {
+    const w = await world(t, { model: "echo" });
+    gguf(join(w.engine.data, "wren.gguf"), "Wren 3B");
+    await add(w, "A model file");
+    const dialog = w.page.getByRole("dialog");
+    await dialog.locator(".rows button").first().waitFor();
+    const go = dialog.getByRole("button", { name: "Open", exact: true });
+    assert.equal(await go.isDisabled(), true, "nothing is typed yet");
+    await dialog.getByLabel("Folder or file").fill(join(w.engine.data, "wren.gguf"));
+    await go.click();
+    await closed(w);
+    await w.page.getByRole("button", { name: "More for Wren 3B" }).waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("Use this folder takes the folder that was typed, not the one shown before", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    const folder = join(w.engine.data, "Another drive");
+    mkdirSync(folder);
+    await page.evaluate(() => (location.hash = "#/settings/backup"));
+    await page.getByRole("button", { name: "Change", exact: true }).last().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator(".rows button").first().waitFor();
+    const use = dialog.getByRole("button", { name: "Use this folder" });
+    await dialog.getByLabel("Folder or file").fill(join(folder, "nowhere"));
+    await use.click();
+    await dialog.getByRole("alert").waitFor();
+    await dialog.getByLabel("Folder or file").fill(folder);
+    await use.click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal((await settings(w)).backup_folder, folder);
+  });
+
   it("after a model was added on the start page, one goes on writing", async (t) => {
     const { page, engine, problems } = await world(t);
     gguf(join(engine.data, "wren.gguf"), "Wren 3B");

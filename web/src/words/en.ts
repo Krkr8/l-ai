@@ -552,6 +552,7 @@ export const en = {
   "files.up": "One folder up",
   "files.computer": "This computer",
   "files.path": "Folder or file",
+  "files.open": "Open",
   "files.empty": "There are no model files in this folder.",
   "files.empty_folder": "There are no folders in here.",
   "files.use_folder": "Use this folder",

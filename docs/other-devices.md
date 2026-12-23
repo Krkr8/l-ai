@@ -31,7 +31,7 @@ sudo tailscale set --operator=$USER
 
 ## On another computer
 
-Install L-Ai and Tailscale there, and sign in to Tailscale with the same account. In **Settings**, then **Other devices**, click **Use the L-Ai on my other computer** and choose it from the list. On the very first start you find the same under **Other ways**.
+Install L-Ai and Tailscale there, and sign in to Tailscale with the same account. In **Settings**, then **Other devices**, click **Use the L-Ai on my other computer** and choose it from the list. On the very first start you find the same on the first page, below **Continue**.
 
 The app there is then a window to your first computer. What it had of its own stays and comes back with **Use this computer's own L-Ai**.
 

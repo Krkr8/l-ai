@@ -18,7 +18,7 @@ L-Ai is a desktop app for Windows and Linux. It is for people who want one quiet
 
 ## Install
 
-You need a 64-bit PC (x64) with Windows 11, or a Linux system from 2022 or later, such as Ubuntu 22.04 or Fedora 36. Windows 10 should work too, but nobody has tried it yet. To run a model on the computer itself, have at least 8 GB of memory.
+You need a 64-bit PC (x64) with Windows 11, or a Linux system from 2022 or later, such as Ubuntu 22.04 or Fedora 36. Windows 10 should work too, but nobody has tried it yet. To run a model on the computer itself, have at least 8 GB of memory, which is enough for the smallest suggested model. The next one works better with connectors and needs a graphics card with 6 GB, or 12 GB of memory: [Models](docs/models.md).
 
 Get the file for your system from the [newest release](https://github.com/Krkr8/l-ai/releases/latest).
 
@@ -28,11 +28,11 @@ Get the file for your system from the [newest release](https://github.com/Krkr8/
 2. Windows shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 3. Follow the installer. It doesn't need an administrator.
 
-The warning appears because L-Ai isn't signed with a certificate that Windows knows. Such certificates cost money every year, and this is a free project. To be sure that you have the real file, [compare its checksum](docs/install.md#check-the-download).
+The warning appears because L-Ai isn't signed with a certificate that Windows knows. Such certificates cost money every year, and this is a free project. To be sure that you have the real file, [check the download](docs/install.md#check-the-download).
 
 ### Linux
 
-On any system, use the file that ends in `.AppImage`:
+On any system, use the file that ends in `.AppImage`. Open a terminal in the folder with the download:
 
 ```sh
 chmod +x L-Ai_*.AppImage
@@ -47,19 +47,21 @@ On Ubuntu 22.04, Debian 12 and newer ones, you can install the `.deb` instead:
 sudo apt install ./L-Ai_*.deb
 ```
 
-More about both, about updates and about removing L-Ai: [Install](docs/install.md).
+To be sure that you have the real file, get `SHA256SUMS` from the same page and [check the download](docs/install.md#check-the-download). More about both files, about updates and about removing L-Ai: [Install](docs/install.md).
 
 ## First steps
 
-1. Give your assistant a name and choose a look.
-2. Choose a model. **Download** gets the suggested one, which runs on your computer and costs nothing. It is 2 to 7 GB. Under **Other ways** you can use a model you already have, or a cloud.
-3. Write something. The first answer takes a little longer, because L-Ai fetches the program that runs models once.
+1. Give your assistant a name, then choose a language and a look.
+2. Choose a model. **Download** gets the suggested one, which runs on your computer and costs nothing. It is 2 to 7 GB. Under **Other ways** you can use a model you already have, or a cloud. Then click **Start**.
+3. Write something. The first answer can take a minute or more, because L-Ai fetches the program that runs models once.
 
 Then have a look at the **Main file** in the sidebar, and write a few lines about yourself.
 
+When you close the window, L-Ai keeps running, so that your scheduled messages arrive. In **Settings**, under **On this desktop**, you can change that, or end L-Ai with **Quit L-Ai**.
+
 ## Bring your own model
 
-Open **Settings**, then **Models**, then **Add a model**.
+Open **Settings**, scroll to **Models** and click **Add a model**.
 
 | You have                                       | Choose                                                     |
 | ---------------------------------------------- | ---------------------------------------------------------- |
@@ -72,8 +74,8 @@ Details, and which models suit which computer: [Models](docs/models.md).
 
 ## Add a connector
 
-1. Open **Settings**, then **Connectors**, then **Add a connector**.
-2. Paste the MCP address of the app and give it a name. For web search, click **Web search with Exa**: it is free and needs no account.
+1. Open **Settings**, scroll to **Connectors** and click **Add a connector**.
+2. Paste the MCP address of the app, give it a name and click **Connect**. For web search, click **Web search with Exa**: it is free and needs no account.
 3. Sign in on the app's own page if it asks.
 4. Look at what it can do. Everything under **Looks things up** is used without asking. Everything under **Can change things** asks you every time. Click **Use it like this**.
 
@@ -81,7 +83,7 @@ Now ask for something, such as "What is due tomorrow?". Details and an example: 
 
 ## On your phone and laptop
 
-L-Ai can open the same chats on your iPhone and on another computer, through your own [Tailscale](https://tailscale.com) network. Only devices signed in to your Tailscale account get in, and nothing is open to the internet. Your computer has to be on. Open **Settings**, then **Other devices**, and follow the steps there: [Other devices](docs/other-devices.md).
+L-Ai can open the same chats on your iPhone and on another computer, through your own [Tailscale](https://tailscale.com) network. Only devices signed in to your Tailscale account get in, and nothing is open to the internet. Your computer has to be on. Open **Settings**, scroll to **Other devices** and follow the steps there: [Other devices](docs/other-devices.md).
 
 ## What leaves your computer
 

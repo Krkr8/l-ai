@@ -574,6 +574,7 @@ export const ar: Words = {
   "files.up": "إلى المجلد الأعلى",
   "files.computer": "هذا الحاسوب",
   "files.path": "المجلد أو الملف",
+  "files.open": "فتح",
   "files.empty": "لا توجد ملفات نماذج في هذا المجلد.",
   "files.empty_folder": "لا توجد مجلدات هنا.",
   "files.use_folder": "استخدام هذا المجلد",

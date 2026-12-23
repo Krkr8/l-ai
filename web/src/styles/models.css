@@ -465,7 +465,9 @@
   border-color: var(--soft);
 }
 .files .where input {
-  width: 100%;
+  outline: none; /* the frame around it shows where one is */
+  flex: 1;
+  min-width: 0;
   padding: 6px 4px;
   border: 0;
   background: none;
@@ -483,8 +485,16 @@
   padding-block: 5px;
 }
 .files .where .one {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   font-size: 14px;
+}
+.files .where .button {
+  flex: none;
+  padding-block: 5px;
 }
 
 /* A model to download */

@@ -264,6 +264,87 @@ def test_each_question_keeps_its_own_days() -> None:
     assert "December 22 to December 31" in said and "January 5" in said and "Together" not in said
 
 
+TWO = datetime(2026, 12, 23, 9, 0)  # a Wednesday: what comes "before Friday" ends tomorrow
+
+
+def told_about(wish: str, **due: date) -> str:
+    """What the app itself says, after it looked as far as the wish goes."""
+    ahead = ready.days_for(wish, 0, TWO.date())
+    entries = [facts.Entry(title, "Tasks", day, owed=True) for title, day in due.items()]
+    groups = facts.groups(entries, TWO.date(), ahead)
+    return ready.plainly(wording.Material(wish, TWO, groups, [], True, ahead))
+
+
+SOME = {"Dentist": date(2026, 12, 23), "Gym": date(2026, 12, 23), "Passport": date(2027, 1, 5),
+        "Library": date(2027, 1, 12), "Tax": date(2027, 2, 3)}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("wish", "says"),
+    [
+        ("What is on before Christmas, and what do I have in January?",
+         "From January 1 to January 31: **Passport** and **Library**."),
+        ("What is due by Monday, and what do I have in January?",
+         "From January 1 to January 31: **Passport** and **Library**."),
+        ("What must be done before Friday and how many are due in February?",
+         "1 from February 1 to February 28: **Tax**."),
+        ("What do I have in January, and what is due before Friday?",
+         "From January 1 to January 31: **Passport** and **Library**."),
+        ("What is due until Monday, and what do I have in January and in February?",
+         "From February 1 to February 28: **Tax**."),
+        ("ما المطلوب قبل 25 ديسمبر، وماذا لدي في يناير؟", "من 1 يناير إلى 31 يناير: **Passport** و**Library**."),
+        ("ما المطلوب حتى يوم الاثنين، وكم مهمة لدي في فبراير؟", "من 1 فبراير إلى 28 فبراير، العدد 1: **Tax**."),
+    ],
+)  # fmt: skip
+def test_a_month_after_a_question_up_to_a_day_is_looked_at_too(wish: str, says: str) -> None:
+    said = told_about(wish, **SOME)
+    assert says in said, said
+    assert "**Dentist** and **Gym**" in said or "**Dentist** و**Gym**" in said, said
+    assert "Nothing is due from" not in said and "لا شيء مطلوب من" not in said, said
+
+
+@pytest.mark.parametrize(
+    ("wish", "today", "tomorrow", "both"),
+    [
+        ("What is on before Christmas, and what do I have in January?", "Today: **Dentist** and **Gym**.",
+         "Nothing comes tomorrow.", "Tomorrow: **Plumber**."),
+        ("What is due by tomorrow, and what is due next week?", "Today: **Dentist** and **Gym**.",
+         "Nothing comes tomorrow.", "Tomorrow: **Plumber**."),
+        ("What must I do before Friday, and is anything due on January 5?", "Today: **Dentist** and **Gym**.",
+         "Nothing comes tomorrow.", "Tomorrow: **Plumber**."),
+        ("ما المطلوب قبل 25 ديسمبر، وماذا لدي في يناير؟", "اليوم: **Dentist** و**Gym**.", "لا شيء غدًا.",
+         "غدًا: **Plumber**."),
+        ("ما المطلوب قبل يوم الجمعة، وماذا لدي في فبراير؟", "اليوم: **Dentist** و**Gym**.", "لا شيء غدًا.",
+         "غدًا: **Plumber**."),
+    ],
+)  # fmt: skip
+def test_what_is_due_today_is_never_called_tomorrow(wish: str, today: str, tomorrow: str, both: str) -> None:
+    said = told_about(wish, **SOME)
+    assert said.startswith(f"{today} {tomorrow} "), said
+    said = told_about(wish, **SOME, Plumber=date(2026, 12, 24))
+    assert said.startswith(f"{today} {both} "), said
+
+
+def test_one_question_up_to_a_day_or_about_a_month_is_told_as_before() -> None:
+    for wish, says in {
+        "What is due before Christmas?": "Still open today: **Dentist** and **Gym**. Nothing comes tomorrow.",
+        "ما المطلوب قبل 25 ديسمبر؟": "ما زال مفتوحًا اليوم: **Dentist** و**Gym**. لا شيء غدًا.",
+        "What is due tomorrow?": "Nothing comes tomorrow.", "ماذا لدي غدًا؟": "لا شيء غدًا.",
+        "What do I have in January?": "From January 1 to January 31: **Passport** and **Library**.",
+        "ماذا لدي في يناير؟": "من 1 يناير إلى 31 يناير: **Passport** و**Library**.",
+        "What is due in March?": "Nothing is due from March 1 to March 31.",
+        "ماذا لدي في مارس؟": "لا شيء مطلوب من 1 مارس إلى 31 مارس.",
+    }.items():  # fmt: skip
+        assert told_about(wish, **SOME) == says, wish
+    # Days that nobody looked at are never called empty.
+    beyond = wording.Material("What is due in March?", TWO, [], [], True, 7)
+    assert ready.plainly(beyond) == ""
+    # The month only says where the day is, so nobody has to look further than that day.
+    for wish, days in {"What is due in December before Christmas?": 1, "What must be done before Friday?": 1,
+                       "ما المطلوب قبل يوم الجمعة؟": 1, "What is due by Monday?": 5}.items():  # fmt: skip
+        assert ready.days_for(wish, 7, TWO.date()) == days, wish
+
+
 def test_a_count_keeps_its_own_days_beside_another_question() -> None:
     assert ready.days_for("How many tasks before New Year, and is Saturday free?", 0, NOW.date()) == 9
     assert ready.days_for("Is Saturday free, and how many tasks before New Year?", 0, NOW.date()) == 9

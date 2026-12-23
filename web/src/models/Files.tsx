@@ -13,6 +13,7 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
   const asked = useRef(0);
   const field = useRef<HTMLInputElement>(null);
   const top = useRef<HTMLDivElement>(null);
+  /** Shows a folder. Says what was found, unless it couldn't be read or something else was asked for since. */
   const open = async (path?: string) => {
     const number = ++asked.current; // a slow answer must not push away what was asked for later
     try {
@@ -22,10 +23,17 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
       // Who is already in the field at the beginning is about to type or paste a path of their own.
       if (path !== undefined || document.activeElement !== field.current) setText(found.path);
       setTrouble("");
+      return found;
     } catch (error) {
       if (number !== asked.current) return;
       setTrouble(problem(error instanceof Problem ? error.code : "unknown"));
     }
+  };
+  const typed = text.trim().replace(/^"(.*)"$/, "$1"); // Windows copies paths with quotes
+  const elsewhere = !!typed && typed !== here?.path;
+  const use = async () => {
+    const folder = elsewhere ? await open(typed) : here; // what was typed counts, not what is shown below
+    if (folder?.path) pick(folder.path);
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: only once, at the beginning
   useEffect(() => void open(), []);
@@ -57,9 +65,8 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
           className="one"
           onSubmit={(event) => {
             event.preventDefault();
-            const path = text.trim().replace(/^"(.*)"$/, "$1"); // Windows copies paths with quotes
-            if (want === "file" && /\.gguf$/i.test(path)) pick(path);
-            else void open(path);
+            if (want === "file" && /\.gguf$/i.test(typed)) pick(typed);
+            else void open(typed);
           }}
         >
           <input
@@ -75,14 +82,14 @@ export function Files({ want, pick }: { want: "file" | "folder"; pick: (path: st
             autoComplete="off"
             spellCheck={false}
           />
+          {want === "file" && (
+            <button type="submit" className="button" disabled={!elsewhere}>
+              {t("files.open")}
+            </button>
+          )}
         </form>
         {want === "folder" && (
-          <button
-            type="button"
-            className="button main"
-            disabled={!here?.path}
-            onClick={() => here && pick(here.path)}
-          >
+          <button type="button" className="button main" disabled={!elsewhere && !here?.path} onClick={use}>
             {t("files.use_folder")}
           </button>
         )}

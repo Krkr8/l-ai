@@ -472,7 +472,8 @@ class Scheduled:
             if listed_only and plainly and not more and by_itself:
                 words = plainly  # a model takes the days it sees for all there is
                 judge = telling.is_told if days else telling.is_answered
-                enough = judge(row["wish"], now.date())
+                looked = all((last - now.date()).days <= row["ahead"] for _, last in days)
+                enough = looked and judge(row["wish"], now.date())
                 raise Speechless("" if enough else "partly")
             found = self.replies.models.find(model)
             step = self.chats.new_part(chat, message, "step", data={"what": "wording", "state": "busy"})

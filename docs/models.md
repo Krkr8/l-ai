@@ -20,7 +20,7 @@ They are made by Alibaba Cloud under the Apache 2.0 licence, and they can look a
 
 ## A model file
 
-Choose **A model file** if you have a GGUF file. L-Ai uses it where it is and never copies or deletes it. If the model came in several files, choose the first one, with `00001` in its name. If a file with `mmproj` in its name lies beside it, the model can see pictures.
+Choose **A model file** if you have a GGUF file, then pick it from the list, or type its path and click **Open**. L-Ai uses it where it is and never copies or deletes it. If the model came in several files, choose the first one, with `00001` in its name. If a file with `mmproj` in its name lies beside it, the model can see pictures.
 
 To run the file, L-Ai uses [llama.cpp](https://github.com/ggml-org/llama.cpp), which it fetches once from GitHub. It checks that the download is exactly the expected one.
 

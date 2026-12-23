@@ -4,8 +4,8 @@ A connector lets your assistant look things up and do things in another app, suc
 
 ## Add one
 
-1. Open **Settings**, then **Connectors**, then **Add a connector**.
-2. Paste the address, for example `https://example.org/mcp`, and give it a name. The assistant knows it by this name, so a plain one such as "Tasks" works best.
+1. Open **Settings**, scroll to **Connectors** and click **Add a connector**.
+2. Paste the address, for example `https://example.org/mcp`, and give it a name. The assistant knows it by this name, so a plain one such as "Tasks" works best. Click **Connect**.
 3. If the app wants to know who you are, L-Ai opens the app's own page in your browser. You sign in there. L-Ai never sees your password.
 4. Look at what the connector can do, and click **Use it like this**.
 
@@ -48,7 +48,7 @@ The assistant looks in Tasks. You see that as a line, and a click shows exactly 
 
 Afterwards the card says what happened. If the connection broke in the middle, it says that it is unclear whether the change went through. Then look in the app itself. L-Ai never repeats a change on its own.
 
-**Settings**, then **Connectors**, then **See what was looked up and changed** lists everything your connectors did, with time and chat.
+**Settings**, then **Connectors**, then **Activity** lists everything your connectors did, with the time. A click on an entry shows what was sent, what came back and in which chat.
 
 ## Why a lookup sometimes asks
 
