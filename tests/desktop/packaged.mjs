@@ -589,13 +589,13 @@ const checks = {
   },
   "a page that crashes comes back, but no window that was closed": async () => {
     const app = await open();
-    /** How many pages listen, once the lines of what they asked for before are gone. */
+    /** How many pages are drawn and listen. Lines of what they asked for before can stay a while, so not the lines alone. */
     const listening = async () => {
       await sleep(6000);
-      let least = lines().length;
+      let least = drawing().length;
       for (let n = 0; n < 5; n++) {
-        await sleep(400);
         least = Math.min(least, lines().length);
+        await sleep(400);
       }
       return least;
     };
