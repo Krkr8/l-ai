@@ -1,6 +1,16 @@
 export type Part = {
   id: number;
-  kind: "text" | "thought" | "step" | "note" | "file" | "suggestion" | "action" | "scheduled" | "facts";
+  kind:
+    | "text"
+    | "quote"
+    | "thought"
+    | "step"
+    | "note"
+    | "file"
+    | "suggestion"
+    | "action"
+    | "scheduled"
+    | "facts";
   text: string;
   data: PartData | null;
 };
@@ -9,6 +19,8 @@ export type Part = {
 import type { Language } from "../words";
 
 export type PartData = {
+  /** The message that a quote is from. */
+  message?: string;
   what?: string;
   state?: "busy" | "done" | "failed" | "open" | "added" | "declined" | ActionState;
   name?: string;

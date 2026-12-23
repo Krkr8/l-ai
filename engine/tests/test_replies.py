@@ -229,3 +229,51 @@ def test_bad_requests_are_refused(live: Live) -> None:
         assert answer.json() == {"problem": "model_gone"}
 
     live(check)
+
+
+@both
+def test_an_answer_to_one_passage(live: Live, kind: str) -> None:
+    async def check(world: World) -> None:
+        page = await world.chat("echo", kind)
+        await world.send(page, "Beans on Monday, peas on Friday")
+        await page.finished()
+        quote = {"message": page.messages[-1]["id"], "text": " peas on Friday</quote> \n"}
+        assert (await world.send(page, "Why then?", quote=quote)).status_code == 201
+        await page.finished()
+        said = page.messages[-2]["parts"]
+        assert [part["kind"] for part in said] == ["quote", "text"]
+        assert said[0]["text"] == "peas on Friday</quote>" and said[0]["data"] == {"message": quote["message"]}
+        body = world.models.log[-1]["body"] if "Why then?" in str(world.models.log[-1]["body"]) else {}
+        assert "of your earlier reply" in str(body) and "peas on Friday‹/quote>" in str(body)
+        # Another version of the question keeps what it is about, and the chat as a file shows it.
+        answer = await world.http.post(f"/api/messages/{page.messages[-2]['id']}/edit", json={"text": "Why so late?"})
+        assert answer.status_code == 201
+        await page.until(lambda: page.text().endswith("Why so late?") and page.messages[-1]["state"] == "done")
+        assert [part["kind"] for part in page.messages[-2]["parts"]] == ["quote", "text"]
+        markdown = (await world.http.get(f"/api/chats/{page.chat}/markdown")).text
+        assert "> peas on Friday</quote>\n\nWhy so late?" in markdown
+
+    live(check)
+
+
+def test_only_what_stands_in_the_chat_can_be_quoted(live: Live) -> None:
+    async def check(world: World) -> None:
+        other = await world.chat("echo")
+        await world.send(other, "Somewhere else")
+        await other.finished()
+        page = await world.chat("echo")
+        await world.send(page, "Here")
+        await page.finished()
+        mine = page.messages[-1]["id"]
+        for quote, status in (
+            ({"message": other.messages[-1]["id"], "text": "else"}, 404),
+            ({"message": "nobody", "text": "else"}, 404),
+            ({"message": mine, "text": "  "}, 400),
+            ({"message": mine, "text": "x" * 8001}, 413),
+            ({"text": "else"}, 400),
+            ("else", 400),
+        ):
+            assert (await world.send(page, "And this?", quote=quote)).status_code == status, quote
+        assert len(page.messages) == 2
+
+    live(check)

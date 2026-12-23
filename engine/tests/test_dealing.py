@@ -642,6 +642,31 @@ def test_local_only_never_reaches_a_cloud(live: Live) -> None:
     live(check)
 
 
+def test_a_quote_of_something_private_never_reaches_a_cloud(live: Live) -> None:
+    """Neither by itself, nor quoted once more from the message that quoted it."""
+
+    async def check(here: World) -> None:
+        await here.connect("notes", local_only=True)
+        here.connectors.text = "The key lies under the green pot."
+        page = await here.chat("doer", "address")
+        await here.send(page, LOOK)
+        await page.finished()
+        quote = {"message": page.messages[-1]["id"], "text": "under the green pot"}
+        await here.http.patch(f"/api/chats/{page.chat}", json={"model": "fake-address/echo"})
+        await here.send(page, "Which one?", quote=quote)
+        await done(page)
+        assert "<quote>\\nunder the green pot\\n</quote>" in json.dumps(here.models.log[-1]["body"]["messages"])
+        again = {"message": page.messages[-2]["id"], "text": "under the green pot"}
+        for kind in ("openai", "anthropic"):
+            await here.http.patch(f"/api/chats/{page.chat}", json={"model": f"fake-{kind}/echo"})
+            for one in (quote, again):
+                await here.send(page, "Tell me more.", quote=one)
+                await done(page)
+                assert "green pot" not in sent(here) and "stays on their computer" in sent(here)
+
+    live(check)
+
+
 def test_only_local_switched_on_later_hides_what_a_cloud_could_see_before(live: Live) -> None:
     async def check(here: World) -> None:
         found = await here.connect("notes")

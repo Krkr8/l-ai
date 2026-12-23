@@ -174,10 +174,10 @@ class World:
         agreed: dict[str, Any] = answer.raise_for_status().json()["connector"]
         return agreed
 
-    async def send(self, page: Page, text: str) -> httpx2.Response:
+    async def send(self, page: Page, text: str, **more: Any) -> httpx2.Response:
         self.keys += 1
         answer = await self.http.post(
-            f"/api/chats/{page.chat}/messages", json={"text": text, "key": f"key-{self.keys}"}
+            f"/api/chats/{page.chat}/messages", json={"text": text, "key": f"key-{self.keys}", **more}
         )
         if answer.status_code == 201:
             # The page hears about it a moment later. Until then it must not take an older reply for the new one.

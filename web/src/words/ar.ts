@@ -63,6 +63,10 @@ export const ar: Words = {
   "message.interrupted": "أُغلق L-Ai أثناء كتابة هذا الرد.",
   "message.more": "عرض الكل",
   "message.less": "عرض أقل",
+  "quote.reply": "رد",
+  "quote.label": "ردًا على:",
+  "quote.remove": "إزالة الاقتباس",
+  "quote.show": "عرض مكان هذا النص",
   "message.image": "صورة: {name}",
 
   "main.title": "الملف الرئيسي",

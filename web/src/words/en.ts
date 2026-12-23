@@ -61,6 +61,10 @@ export const en = {
   "message.interrupted": "L-Ai was closed while this was being written.",
   "message.more": "Show all",
   "message.less": "Show less",
+  "quote.reply": "Reply",
+  "quote.label": "In reply to:",
+  "quote.remove": "Remove the quote",
+  "quote.show": "Show where this is from",
   "message.image": "Image: {name}",
 
   "main.title": "Main file",

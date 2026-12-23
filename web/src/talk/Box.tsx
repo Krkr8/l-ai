@@ -10,8 +10,9 @@ import { useChosen } from "../state/models";
 import { attempt, finding, freshModel, say } from "../state/page";
 import { get, Problem, useKnown } from "../state/store";
 import { problem, t } from "../words";
-import { draftOf, keepDraft } from "./drafts";
+import { draftOf, keepDraft, keepQuote, quoteOf } from "./drafts";
 import { Blind, Chips } from "./Files";
+import { Quoting } from "./Quote";
 
 const keyboard = matchMedia("(hover: hover) and (pointer: fine)");
 
@@ -62,8 +63,13 @@ export function Box({
   // "New chat" on the start page.
   useEffect(() => {
     const now = () => keyboard.matches && goOn(area.current);
+    const answer = () => goOn(area.current); // somebody asked to write, so a phone may show its keyboard
     addEventListener("write-now", now);
-    return () => removeEventListener("write-now", now);
+    addEventListener("reply-now", answer);
+    return () => {
+      removeEventListener("write-now", now);
+      removeEventListener("reply-now", answer);
+    };
   }, []);
 
   // Typing anywhere means writing a message.
@@ -107,10 +113,12 @@ export function Box({
       return setSending(false);
     }
     const ids = along.flatMap((one) => (one.file ? [one.file.id] : []));
-    const same = [message, ...ids].join(" ");
+    const quote = chat ? quoteOf(place) : null;
+    const same = [message, ...ids, quote?.message, quote?.text].join(" ");
     if (key.current.text !== same) key.current = { text: same, key: randomKey() };
-    const writes = { text: message, files: ids, key: key.current.key };
+    const writes = { text: message, files: ids, key: key.current.key, ...(quote ? { quote } : {}) };
     put(place, []);
+    keepQuote(place, null);
     change(""); // at once: what is written from now on belongs to the next message
     try {
       const to =
@@ -128,6 +136,7 @@ export function Box({
         void attempt(actions.changeSettings({ cloud_known: true }));
     } catch (error) {
       put(place, [...along, ...attachedAt(place)]);
+      if (quote && !quoteOf(place)) keepQuote(place, quote);
       const since = draftOf(place);
       if (message) keepDraft(place, since ? `${message}\n${since}` : message);
       if (at.current === place) {
@@ -177,6 +186,7 @@ export function Box({
           if (event.target instanceof HTMLElement && !event.target.closest("button")) area.current?.focus();
         }}
       >
+        <Quoting place={place} />
         <Chips place={place} />
         <Grow
           ref={area}

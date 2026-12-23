@@ -116,6 +116,8 @@ ASKED, NO = (
     "Shall I do this? {what}",
     "No. [From the app: they only pressed the button No on the card, and wrote nothing.]",
 )
+QUOTE = "[From the app: the person answers to this passage of {whose}:]\n<quote>\n{text}\n</quote>"
+QUOTE_STAYS = "[From the app: the person answers to a passage that stays on their computer, so it isn't shown to you.]"
 AFTER_NO = "All right. You said no, so I left everything as it was."
 ASKED_TO_LOOK = "May I look this up? {what}"
 NO_LOOK = "No. [From the app: they only pressed the button No on the card, and wrote nothing. So nothing was sent.]"
@@ -262,14 +264,26 @@ class Replies:
         wanted: str | None = self.settings["model"]
         return wanted
 
-    def send(self, chat: str, text: str, sent_key: str, files: list[str] | None = None) -> str:
+    def send(
+        self,
+        chat: str,
+        text: str,
+        sent_key: str,
+        files: list[str] | None = None,
+        quote: dict[str, str] | None = None,
+    ) -> str:
         """Adds what the person wrote and starts the reply. The same [sent_key] never counts twice."""
         known = self.chats.store.one("SELECT id FROM messages WHERE sent_key = ?", sent_key)
         if known:
             return str(known["id"])
         self._must_be_free(chat)
         self.models.find(self.chats.row(chat)["model"])  # complains before anything is written
-        return self._send(chat, text, sent_key, self._parts(text, files))
+        parts = self._parts(text, files)
+        if quote:
+            if not any(one["id"] == quote["message"] for one in self.chats.path(chat)):
+                raise NotFound(quote["message"])  # it has to be known whether a cloud may see it
+            parts.insert(0, ("quote", quote["text"], {"message": quote["message"]}))
+        return self._send(chat, text, sent_key, parts)
 
     def _parts(self, text: str, files: list[str] | None) -> list[tuple[str, str, Any]]:
         found = [self.files.brief(file) for file in files or []]
@@ -621,6 +635,22 @@ class Replies:
                 found.add(one["id"])
         return found
 
+    def _quote(self, message: dict[str, Any], path: list[dict[str, Any]], hidden: set[str], away: bool) -> str:
+        """The passage that a message answers to, as the model gets it. A cloud sees it only if it may see all of the
+        message it is from."""
+        quote = _quote_in(message)
+        if not quote:
+            return ""
+        by_id = {one["id"]: one for one in path}
+        source = by_id.get(quote["data"]["message"])
+        whose = "an earlier message of the person" if source and source["role"] == "person" else "your earlier reply"
+        while away and source and source["role"] == "person" and (inner := _quote_in(source)):
+            del by_id[source["id"]]  # never the same one twice, whatever a backup says
+            source = by_id.get(inner["data"]["message"])  # what was quoted there may be quoted here once more
+        if away and (not source or source["id"] in hidden):
+            return QUOTE_STAYS
+        return QUOTE.format(whose=whose, text=_inside(quote["text"]))
+
     async def _rounds(self, chat: str, message: str, name: str | None, writer: Writer) -> bool:
         """Asks the model, as often as it wants to use tools. True when the reply has to wait for the person."""
 
@@ -903,7 +933,7 @@ class Replies:
             notes.append({"what": "left_out"})
         given: dict[str, frozenset[int]] = {}  # which pieces of the long files the model has already
         old: dict[str, float] = {}  # what is switched off now, and from when the last word about it is
-        path = self.chats.path(chat)
+        path = whole = self.chats.path(chat)
         if self.chats.row(chat)["kind"] == "today":
             path = _newest(_lately(path, until), until)
         later, replaced = self._looked_later(path, until), self._replaced(path, until)
@@ -949,13 +979,15 @@ class Replies:
             images: list[Image] = []
             files = [part["data"] for part in message["parts"] if part["kind"] == "file"]
             if message["role"] == "person":
+                quote = self._quote(message, whole, hidden, dealing.away)
+                question = f"{quote}\n{text}" if quote else text  # "Explain this" alone finds nothing in a long file
                 first: list[str] = []  # small models forget a picture that comes after other files
-                materials = await self._long_files(given, text, limit * 12 // 100)
+                materials = await self._long_files(given, question, limit * 12 // 100)
                 for number, about in enumerate(files):
                     # Small files leave their room to the larger ones after them.
                     room = limit * 45 // 100 - sum(map(tokens, first + materials))
                     share = max(200, room // (len(files) - number))
-                    material, pictures = await self._material(about, text, model, share, given, notes)
+                    material, pictures = await self._material(about, question, model, share, given, notes)
                     if about["kind"] == "image" and pictures and len(files) > 1:  # it is one of the files
                         name = only_visible(about["name"]).replace('"', "'")
                         material = f'<file name="{name}">\nA picture:\n{material}\n</file>'
@@ -967,7 +999,7 @@ class Replies:
                         images += pictures
                 images = seen + images
                 worked_out = dates.note(text, datetime.fromtimestamp(message["created"]))
-                text = "\n\n".join(one for one in (*first, *materials, text, worked_out) if one.strip())
+                text = "\n\n".join(one for one in (*first, *materials, quote, text, worked_out) if one.strip())
             if text.strip() or images:
                 role: Any = message["role"]
                 found.append(Said(message["id"], Turn(role, text, images=tuple(images)), private))
@@ -1070,6 +1102,10 @@ def _newest(path: list[dict[str, Any]], until: str) -> list[dict[str, Any]]:
     return [one for one in path if not (about := _scheduled(one)) or one["id"] in (last.get(about["scheduled"]), until)]
 
 
+def _quote_in(message: dict[str, Any]) -> dict[str, Any] | None:
+    return next((part for part in message["parts"] if part["kind"] == "quote"), None)
+
+
 def _text(message: dict[str, Any]) -> str:
     return "\n\n".join(part["text"] for part in message["parts"] if part["kind"] == "text")
 
@@ -1082,7 +1118,7 @@ def _text_after(message: dict[str, Any]) -> str:
 
 def _inside(text: str) -> str:
     """Nothing in a file can end the marks around it."""
-    return re.sub(r"<(?=/?(?:file|result)\b)", "‹", text, flags=re.I)
+    return re.sub(r"<(?=/?(?:file|result|quote)\b)", "‹", text, flags=re.I)
 
 
 def only_visible(text: str) -> str:

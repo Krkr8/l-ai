@@ -16,6 +16,7 @@ import { useArrival } from "./arrival";
 import { Sent } from "./Files";
 import { showEnd } from "./follow";
 import { opened } from "./found";
+import { Quoted } from "./Quote";
 import { Steps } from "./Steps";
 import { whyWaiting } from "./waiting";
 
@@ -51,12 +52,14 @@ function Said({ message, free }: { message: Message; free: boolean }) {
     if (found) setWhole(true);
   }, [found]);
   const files = message.parts.flatMap((part) => (part.kind === "file" ? [part.data as FileBrief] : []));
+  const quote = message.parts.find((part) => part.kind === "quote");
   const text = textOf(message.parts);
   const lines = text.split("\n");
   const long = text.length > LONG || lines.length > MANY;
   if (editing) return <Editor message={message} text={text} files={files} close={() => setEditing(false)} />;
   return (
     <article className="said" data-message={message.id} aria-label={t("message.you")}>
+      {quote && <Quoted chat={message.chat} part={quote} />}
       {files.length > 0 && <Sent files={files} />}
       {text && (
         <div className="bubble" data-folded={(long && !whole) || undefined}>
@@ -90,14 +93,16 @@ function Said({ message, free }: { message: Message; free: boolean }) {
 
 type Editing = { message: Message; text: string; files: FileBrief[]; close: () => void };
 
-/** The files stay with the message, so they stay in sight. */
+/** The files and the quote stay with the message, so they stay in sight. */
 function Editor({ message, text, files, close }: Editing) {
+  const quote = message.parts.find((part) => part.kind === "quote");
   const [value, setValue] = useState(text);
   const save = async () => {
     if (value.trim() && (await attempt(actions.edit(message.id, value.trim())))) close();
   };
   return (
     <article className="said editing" data-message={message.id}>
+      {quote && <Quoted chat={message.chat} part={quote} />}
       {files.length > 0 && <Sent files={files} />}
       <form
         onSubmit={(event) => {

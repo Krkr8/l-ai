@@ -23,7 +23,9 @@ import type {
 } from "./types";
 
 /** [key] makes sure that the same message is never sent twice. */
-export type Writing = { text: string; files: string[]; key: string };
+export type Writing = { text: string; files: string[]; key: string; quote?: Quote };
+/** A passage of an earlier message in the same chat. */
+export type Quote = { message: string; text: string };
 
 /** A new chat begins with its first message, so there are never empty ones. */
 export async function startChat(

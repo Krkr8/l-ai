@@ -22,6 +22,8 @@ def markdown(chat: dict[str, Any], messages: list[dict[str, Any]], name: str, sa
         for part in message["parts"]:
             if part["kind"] == "file":
                 said.append(f"*{say('export.file', name=_line(part['text']))}*")
+            elif part["kind"] == "quote":
+                said.append("\n".join(f"> {line}".rstrip() for line in part["text"].strip().split("\n")))
             elif part["kind"] in ("text", "facts") and part["text"].strip():
                 said.append(part["text"].strip())
             elif part["kind"] == "suggestion":

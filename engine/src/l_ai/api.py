@@ -33,6 +33,7 @@ THIS_COMPUTER = {  # settings that are about the computer L-Ai runs on
     "backup_folder", "weekly_backups",
 }  # fmt: skip
 LONGEST = 1_000_000  # letters in one message
+LONGEST_QUOTE = 8000  # letters
 MOST_FILES = 20
 Handler = Callable[[Request], Awaitable[Response]]
 
@@ -86,6 +87,16 @@ def said(values: dict[str, Any]) -> tuple[str, list[str]]:
     if files and not values.get("text"):
         return "", files
     return words(values, "text", LONGEST), files
+
+
+def quoted(values: dict[str, Any]) -> dict[str, str] | None:
+    """The passage that a new message answers to: which message it is from, and its words."""
+    quote = values.get("quote")
+    if quote is None:
+        return None
+    if not isinstance(quote, dict):
+        raise Refused("not_understood")
+    return {"message": words(quote, "message"), "text": words(quote, "text", LONGEST_QUOTE).strip()}
 
 
 def yes_no_or_nothing(values: dict[str, Any], name: str) -> bool | None:
@@ -308,7 +319,8 @@ class Api:
     async def send(self, request: Request) -> Response:
         values = await body(request)
         text, files = said(values)
-        message = self.replies.send(request.path_params["chat"], text, words(values, "key"), files)
+        key, quote = words(values, "key"), quoted(values)
+        message = self.replies.send(request.path_params["chat"], text, key, files, quote)
         return JSONResponse({"message": message}, 201)
 
     async def edit(self, request: Request) -> Response:

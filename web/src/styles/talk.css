@@ -470,3 +470,93 @@
     padding-inline: 10px;
   }
 }
+
+/* Answering to one passage */
+
+.reply-to {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding-inline: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--card);
+  box-shadow: var(--float);
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+  translate: -50% 0; /* apart from `transform`, which the animation needs */
+  animation: open 120ms var(--ease);
+}
+.reply-to:hover {
+  background: color-mix(in srgb, var(--text) 6%, var(--card));
+}
+.reply-to svg {
+  color: var(--soft);
+}
+@media (hover: none) {
+  .reply-to {
+    height: 40px;
+    font-size: 15px;
+  }
+}
+.quoting {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-inline: -8px 4px;
+  padding: 7px 6px 7px 12px;
+  padding-inline: 12px 6px;
+  border-radius: 14px;
+  background: var(--bubble);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--soft);
+  animation: arrive 160ms ease-out;
+}
+.quoting > svg {
+  flex: none;
+  margin-block-start: 3px;
+}
+.quoting p,
+.quoted > span:last-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.quoting p {
+  flex: 1;
+  min-width: 0;
+}
+.quoting .icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-block: -2px;
+}
+.quoted {
+  max-width: 84%;
+  margin-block-end: 6px;
+  padding-block: 1px;
+  padding-inline: 12px 2px;
+  border-inline-start: 2px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--soft);
+  transition: color 140ms ease-out;
+}
+.quoted > span:last-child {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.quoted:hover {
+  color: var(--text);
+}

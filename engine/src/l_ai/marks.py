@@ -2,7 +2,7 @@
 
 import re
 
-NAMES = ("result", "file", "main_file")
+NAMES = ("result", "file", "main_file", "quote")
 NOTES = ("[Worked out by the app", "[From the app")  # how remarks of the app to a model begin
 MARK = re.compile(
     rf"</?(?:{'|'.join(NAMES)})(?:\s[^<>\n]{{0,300}})?/?>|"

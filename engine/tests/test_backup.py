@@ -268,7 +268,10 @@ def test_a_backup_written_by_hand_from_the_documentation(live: Live) -> None:
             "messages": [
                 {"id": "m1", "role": "person", "parts": [{"kind": "text", "text": "When do I plant beans?"}]},
                 {"id": "m2", "role": "assistant", "parts": [{"kind": "text", "text": "After the last frost."}]},
-                {"id": "m3", "role": "person", "parts": [{"kind": "text", "text": "And peas?"}]},
+                {"id": "m3", "role": "person", "parts": [
+                    {"kind": "quote", "text": "the last frost", "data": {"message": "m2"}},
+                    {"kind": "text", "text": "And peas?"},
+                ]},
                 {"id": "m4", "role": "assistant", "model": "elsewhere/big", "parts": [
                     {"kind": "thought", "text": "Peas like it cool."},
                     {"kind": "text", "text": "Earlier, as soon as the soil can be worked."},
@@ -281,6 +284,7 @@ def test_a_backup_written_by_hand_from_the_documentation(live: Live) -> None:
         assert status == 200, said
         path = here.engine.chats.path("old-chat-1")
         assert [one["id"] for one in path] == ["m1", "m2", "m3", "m4"]
+        assert (path[2]["parts"][0]["text"], path[2]["parts"][0]["data"]) == ("the last frost", {"message": "m2"})
         assert path[3]["versions"] == ["m4", "m4b"] and path[3]["parts"][0]["kind"] == "thought"
         assert here.engine.chats.brief("old-chat-1")["title"] == "Planting beans"
         assert [one["created"] for one in path] == pytest.approx([1_700_000_000.001 + n / 1000 for n in range(4)])

@@ -7,6 +7,7 @@ import { t } from "../words";
 import { left, open, useFollow } from "./follow";
 import { type Goal, opened, showFound } from "./found";
 import { MessageView } from "./Message";
+import { ReplyTo } from "./Quote";
 
 const MORE = 12; // messages added when the edge comes near
 const MOST = 70; // messages that are there at the same time
@@ -180,6 +181,7 @@ function Shown({ chat, messages, handle }: { chat: string; messages: Message[]; 
             <MessageView key={message.id} message={message} free={free} />
           ))}
           {range.beyond > 0 && <div key={`below ${range.beyond}`} className="edge" ref={below} />}
+          <ReplyTo chat={chat} scroller={scroller} column={content} />
         </div>
       </section>
       <button

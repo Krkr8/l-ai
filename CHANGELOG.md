@@ -15,6 +15,7 @@ The first version.
 - A main file that goes along with every chat, with earlier versions.
 - Projects with their own instructions, model and connectors.
 - Text, code, PDF and picture files in chats.
+- Replies to one passage: mark some words in a message and click **Reply**.
 - Connectors for apps that speak MCP. Lookups are shown, and every change asks first.
 - Messages that come by themselves at a time you choose.
 - Search in all chats, and a box for every action with Ctrl K.

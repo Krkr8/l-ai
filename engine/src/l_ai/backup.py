@@ -525,8 +525,8 @@ def _message(value: Any, where: str, previous: str | None, before: float) -> dic
 
 def _part(value: Any, where: str, role: str, number: int) -> dict[str, Any]:
     found = Fields(value, where)
-    allowed = ("text", "file") if role == "person" else ("text", "thought", "step", "note", "suggestion", "action",
-                                                          "scheduled", "facts")  # fmt: skip
+    of_reply = ("text", "thought", "step", "note", "suggestion", "action", "scheduled", "facts")
+    allowed = ("quote", "text", "file") if role == "person" else of_reply
     kind = found.choice("kind", allowed)
     words = found.text("text", MOST_TEXT) or ""
     part: dict[str, Any] = {"where": where, "kind": kind, "text": words, "data": None}
@@ -534,6 +534,10 @@ def _part(value: Any, where: str, role: str, number: int) -> dict[str, Any]:
     match kind:
         case "file":
             part["file"] = data.id("id")
+        case "quote":
+            if not words.strip():
+                raise Damaged(found.at("text"), "must be the words that are quoted")
+            part["data"] = {"message": data.id("message")}
         case "step":
             part["data"] = {"what": data.choice("what", STEPS), "state": "done"}
         case "note":
