@@ -6,7 +6,7 @@ export const en = {
   "app.reconnecting": "Connecting to L-Ai again…",
   "app.away_there":
     "{name} can't be reached right now. It may be off or asleep, or Tailscale isn't connected.",
-  "app.skip": "Skip to the conversation",
+  "app.skip": "Skip to the content",
 
   "side.label": "Chats",
   "side.open": "Show chats",
@@ -116,6 +116,7 @@ export const en = {
   "note.out_of_reach": "Nothing new came from “{name}”. What this chat knows from it is from {time}.",
   "note.from_before": "Tried again, but nothing came from “{name}”. This is still the message from {time}.",
   "note.is_off": "“{name}” is switched off, so nothing is looked up or changed there.",
+  "note.not_here": "This project doesn’t use “{name}”, so nothing is looked up or changed there.",
   "note.waits": "“{name}” waits until you have looked at its tools. Until then, nothing is looked up there.",
   "note.switched_off": "“{name}” is switched off. What this chat knows from it is from {time}.",
   "note.left_out": "Parts of this chat stay on this computer, so this model didn't get them.",

@@ -724,7 +724,8 @@ def test_a_project_chooses_its_connectors(live: Live) -> None:
         await here.http.patch(f"/api/projects/{project}", json={"connectors": [tasks["id"]]})
         page = await here.chat("doer")
         await here.http.patch(f"/api/chats/{page.chat}", json={"project": project})
-        await here.send(page, LOOK)
+        here.models.orders = 'call notes_search_notes {"words": "key"}'
+        await here.send(page, "Where is the key?")
         await page.finished()
         names = [one["function"]["name"] for one in here.models.log[0]["body"]["tools"]]
         assert "tasks_list_tasks" in names and "notes_search_notes" not in names
@@ -892,6 +893,99 @@ def told_of(text: str, day: str) -> str:
     return text.partition('\\"')[2].partition('\\"')[0]
 
 
+@pytest.mark.parametrize("how", ["is_off", "waits", "not_here"])
+@pytest.mark.parametrize("text", ["What do I have to do tomorrow?", "Look in my tasks: what is due?", "ماذا لدي غدًا؟"])
+def test_nobody_misses_what_is_due_because_a_list_is_silent(live: Live, how: str, text: str) -> None:
+    async def check(here: World) -> None:
+        if how == "waits":
+            wanted = {"address": f"{here.connector_home}/tasks/mcp", "name": "Tasks"}
+            tasks = (await here.http.post("/api/connectors", json=wanted)).json()["connector"]
+        else:
+            tasks = await here.connect("tasks", "Tasks")
+        notes = await here.connect("notes", "Notes")
+        page = await here.chat("doer")
+        if how == "is_off":
+            await here.http.patch(f"/api/connectors/{tasks['id']}", json={"on": False})
+        if how == "not_here":
+            project = (await here.http.post("/api/projects", json={"name": "Garden"})).json()["project"]["id"]
+            await here.http.patch(f"/api/projects/{project}", json={"connectors": [notes["id"]]})
+            await here.http.patch(f"/api/chats/{page.chat}", json={"project": project})
+        here.models.orders = 'call notes_search_notes {"words": "tomorrow"}'
+        for ask in (text, text):  # each time, because each answer could be a wrong "nothing"
+            await here.send(page, ask)
+            assert (await page.finished())["state"] == "done"
+            found = [one["data"] for one in page.messages[-1]["parts"] if one["kind"] == "note"]
+            assert found == [{"what": how, "name": "Tasks", "connector": tasks["id"]}]
+        assert called(here) == []
+        await here.send(page, "What do my notes say about tomorrow?")  # that is about one that works
+        await page.finished()
+        assert called(here) == [{"words": "tomorrow"}]
+
+    live(check)
+
+
+@pytest.mark.parametrize("again", ["I can't see whether they are overdue now.", "No, they aren't overdue any more."])
+def test_nobody_knows_what_is_overdue_from_a_silent_list(live: Live, again: str) -> None:
+    async def check(here: World) -> None:
+        tasks = await here.connect("tasks", "Tasks")
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([{"call": ["tasks_list_tasks", {}]}, {"say": "The bill is overdue."}])
+        await here.send(page, "What is overdue?")
+        await done(page)
+        await here.http.patch(f"/api/connectors/{tasks['id']}", json={"on": False})
+        here.models.orders = json.dumps([{"say": "No, it is no longer overdue."}, {"say": again}])
+        await here.send(page, "Is it still overdue right now?")
+        assert (await done(page))["state"] == "done"
+        assert page.text().strip() == (again if "can't" in again else "")
+        kinds = [one["data"]["what"] for one in page.messages[-1]["parts"] if one["kind"] == "note"]
+        assert kinds == ["switched_off"]
+        here.models.orders = json.dumps([{"say": "You're welcome."}])
+        await here.send(page, "Thanks!")
+        assert (await done(page))["state"] == "done" and page.text().strip() == "You're welcome."
+
+    live(check)
+
+
+def test_nothing_found_is_not_nothing_at_all(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("notes", "Notes")
+        here.connectors.text = '{"notes": []}'
+        page = await here.chat("plays")
+        look = {"call": ["notes_search_notes", {"words": "alarm"}]}
+        here.models.orders = json.dumps([look, {"say": "You have no notes at all."}, {"say": "I found nothing."}])
+        await here.send(page, "What is the alarm code?")
+        assert (await done(page))["state"] == "done" and page.text().strip() == "I found nothing."
+        assert "say only that you found nothing about that" in sent(here)
+        here.connectors.text = "It is done."
+        here.models.orders = json.dumps([look, {"say": "Nothing useful came back."}])
+        await here.send(page, "Look for the alarm code again.")
+        await done(page)
+        assert "This is all that came back" in sent(here)
+
+    live(check)
+
+
+def test_a_first_day_hides_what_is_overdue(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        here.connectors.tasks[0]["due_date"], here.connectors.tasks[1]["due_date"] = days(-22), days(-2)
+        page = await here.chat("plays")
+        scene = [
+            {"call": ["tasks_list_tasks", {"due_from": days(-2), "due_to": days(6)}]},
+            {"say": "One task is overdue: Return the library books."},
+            {"call": ["tasks_list_tasks", {"due_to": days(6)}]},
+            {"say": "Two are overdue."},
+        ]
+        here.models.orders = json.dumps(scene)
+        await here.send(page, "What is overdue, and how many things do I have this week?")
+        assert (await done(page))["state"] == "done" and page.text().strip() == "Two are overdue."
+        said = sent(here)
+        assert "Something overdue can lie before that" in said
+        assert "due 22 days ago" in said and "due 2 days ago" in said
+
+    live(check)
+
+
 @pytest.mark.parametrize("only_asked", [True, False])
 def test_who_wants_no_search_gets_none(live: Live, only_asked: bool) -> None:
     async def check(here: World) -> None:
@@ -1048,7 +1142,7 @@ def test_a_connector_that_waits_is_named(live: Live) -> None:
         assert await notes("What is overdue in my tasks?") == [
             {"what": "waits", "name": "Tasks", "connector": found["id"]}
         ]
-        assert await notes("And which task is next?") == []  # once in a chat
+        assert len(await notes("And which task is next?")) == 1  # each time, or the answer seems a fresh one
 
         await here.connect("notes")
         await here.send(page, "And now?")

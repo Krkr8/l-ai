@@ -154,7 +154,15 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
               </Fragment>
             );
           if (own && first.kind === "facts")
-            return <Facts key={first.id} part={first} about={own} paused={paused} />;
+            return (
+              <Facts
+                key={first.id}
+                part={first}
+                about={own}
+                paused={paused}
+                told={message.parts.some((one) => one.kind === "text" && one.text.trim())}
+              />
+            );
           if (first.kind === "suggestion")
             return <Suggestion key={first.id} message={message.id} part={first} />;
           if (first.kind === "action") return <Action key={first.id} part={first} />;

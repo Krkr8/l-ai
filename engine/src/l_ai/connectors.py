@@ -302,6 +302,21 @@ class Connectors:
         rows = self.store.all("SELECT id, name FROM connectors WHERE NOT enabled ORDER BY created_at")
         return [(row["id"], row["name"]) for row in rows if allowed is None or row["id"] in allowed]
 
+    def left_out(self, allowed: list[str] | None) -> list[tuple[str, str]]:
+        """Those that work, but that the project of the chat doesn't use."""
+        if allowed is None:
+            return []
+        rows = self.store.all("SELECT id, name FROM connectors WHERE enabled ORDER BY created_at")
+        return [(row["id"], row["name"]) for row in rows if row["id"] not in allowed]
+
+    def with_days(self) -> set[str]:
+        """The connectors that hold what is due or planned, as far as their tools tell: a task list, a calendar."""
+        rows = self.store.all("SELECT connector, name, inputs FROM tools WHERE NOT gone")
+        return {
+            row["connector"] for row in rows
+            if WITH_DAYS.search(" ".join([row["name"], *_names(row["inputs"])]).replace("_", " ").replace("-", " "))
+        }  # fmt: skip
+
     def waiting(self, allowed: list[str] | None) -> list[tuple[str, str]]:
         """The ids and names of those that are on, but do nothing until the person has looked at their tools."""
         rows = self.store.all(
@@ -412,6 +427,17 @@ class Connectors:
 
 
 # What the person agreed to, exactly as it was then.
+WITH_DAYS = re.compile(
+    r"\b(?:tasks?|to ?dos?|calendars?|events?|appointments?|reminders?|due|deadlines?|agenda|schedule)\b|"
+    r"(?:Tasks?|Todos?|Calendar|Events?|Reminders?|Due)(?=[A-Z ]|$)"
+)
+
+
+def _names(inputs: str) -> list[str]:
+    about = json.loads(inputs).get("properties")
+    return list(about) if isinstance(about, dict) else []
+
+
 USABLE = "connectors.enabled AND confirmed_at IS NOT NULL AND tools.enabled AND NOT gone AND confirmed = print"
 
 

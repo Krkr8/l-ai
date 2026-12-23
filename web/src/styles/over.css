@@ -233,10 +233,10 @@
   color: var(--bg);
   font-size: 14px;
   box-shadow: var(--float);
-  pointer-events: auto;
   animation: fall 200ms var(--ease);
 }
 .notice button {
+  pointer-events: auto; /* the words themselves let clicks through to what they cover */
   margin-inline-end: -8px;
   padding: 4px 10px;
   border-radius: 8px;

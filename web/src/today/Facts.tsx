@@ -73,11 +73,21 @@ export function WayOut({ id }: { id: string }) {
 }
 
 /** What was found, exactly as it stands there. No model has touched it. */
-export function Facts({ part, about, paused }: { part: Part; about: ScheduledData; paused: boolean }) {
+export function Facts({
+  part,
+  about,
+  paused,
+  told,
+}: {
+  part: Part;
+  about: ScheduledData;
+  paused: boolean;
+  told?: boolean; // whether words stand above it, which say it already when there is nothing
+}) {
   const today = about.day;
   const data = part.data as unknown as FactsData;
   const several = new Set(data.groups.flatMap((group) => group.entries.map((one) => one.from))).size > 1;
-  const nothing = data.looked && !data.groups.length && !data.texts.length && !data.trouble.length;
+  const nothing = !told && data.looked && !data.groups.length && !data.texts.length && !data.trouble.length;
   return (
     <div className="facts">
       {data.why && data.why !== "nowhere" && (

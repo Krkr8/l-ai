@@ -28,7 +28,7 @@ from .models import ModelProblem, ToolCall, Turn
 from .replies import NoModel, Replies
 from .settings import Settings
 from .store import new_id
-from .words import visible
+from .words import is_about_their_day, plain, visible
 
 log = logging.getLogger(__name__)
 
@@ -459,11 +459,12 @@ class Scheduled:
             more = telling.wants_more(row["wish"])
             if listed_only and not shown.groups and not more:
                 words = plainly  # an empty list needs nobody who words it
-                raise Speechless("partly" if words else "")
-            if not came and wording.is_about_their_day(row["wish"]):
+                raise Speechless("partly" if words and not telling.is_told_by_nothing(row["wish"], now.date()) else "")
+            if not came and is_about_their_day(row["wish"]):
                 raise Speechless("nowhere")  # nobody looked, so whatever a model says about the day is a guess
             days = ready.asked_days(row["wish"], now.date())
-            if listed_only and plainly and not more and (days or ready.is_far(row["wish"], now.date())):
+            by_itself = days or ready.is_far(row["wish"], now.date()) or wording.HOW_MANY.search(plain(row["wish"]))
+            if listed_only and plainly and not more and by_itself:
                 words = plainly  # a model takes the days it sees for all there is
                 judge = telling.is_told if days else telling.is_answered
                 enough = judge(row["wish"], now.date())
@@ -481,7 +482,8 @@ class Scheduled:
                 else:
                     words = await telling.write(found, material, self.settings["name"])
                     if words:
-                        missed = listed_only and telling.may_miss(row["wish"], words, now.date())
+                        some = telling.SPECIAL.search(plain(row["wish"])) is not None  # whether it chose the right ones
+                        missed = listed_only and (some or telling.may_miss(row["wish"], words, now.date()))
                     else:
                         missed = listed_only and not telling.is_answered(row["wish"], now.date())
                     words = words or plainly

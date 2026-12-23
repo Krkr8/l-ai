@@ -9,7 +9,7 @@ import json
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from . import dates, facts, toolbox
@@ -21,7 +21,7 @@ from .models import Tool, ToolCall, Turn
 from .origins import Origins, asks_for_search, forbids_search, names_the_web, words_of
 from .store import Store
 from .toolbox import FIND, Usable, stems
-from .words import LATE, MARKS, NONE, names_it, plain
+from .words import LATE, MARKS, NONE, is_about_their_day, names_it, plain
 
 if TYPE_CHECKING:
     from .link import Outcome
@@ -30,6 +30,10 @@ NONE_BEFORE = "[Worked out by the app: no day in this is before today, and what 
 SOME_BEFORE = (
     "[Worked out by the app: overdue is only what was due before today: {late}. Not overdue, but due today or later: "
     "{ahead}.]"
+)
+LATE_BEFORE = (
+    "[Worked out by the app: this begins on {day}. Something overdue can lie before that, so look once more without a "
+    "first day before you say what is overdue.]"
 )
 NOT_LATE = (
     "[From the app, not from the person: that isn't right. Overdue is only what was due before today: {late}. These "
@@ -117,9 +121,23 @@ NOT_LOOKED = (
     "[From the app, not from the person: that isn't true. You looked nothing up for this answer: {names} is off. What "
     "you know about it stands further above and may be out of date. Answer once more, and say only that.]"
 )
+NOT_EMPTY = (
+    "[From the app, not from the person: you can't know that. You only searched for some words, and nothing was found "
+    "for them. That doesn't mean that there is nothing at all. Answer once more: say only that you found nothing about "
+    "that.]"
+)
+NONE_AT_ALL = re.compile(
+    r"\b(?:no|any) \w+(?: \w+)? (?:at all|yet|saved|stored)\b|\b(?:is|are) (?:currently |completely )?empty\b|"
+    r"\byou (?:currently )?(?:have no|don t have any) \w+$|\bgar keine\b|\bist leer\b|فارغ|لا توجد (?:اي )?ملاحظات$"
+)
 NEVER_LOOKED = (
     "[From the app, not from the person: that isn't true. Nothing was looked up in this chat, because the person said "
     "no. Nothing was sent. Answer once more, and say that.]"
+)
+THEIRS = re.compile(  # beside a day: "what do I have on Friday"
+    r"\b(?:do i have|have i got|i have|am i|is there anything|anything|what is|what s|busy|"
+    r"habe ich|bin ich|was ist|steht)\b|"
+    r"لدي|عندي|هل انا|ماذا يوجد|علي"
 )
 NOT_SEEN = (
     "[From the app, not from the person: that isn't known. Nothing was looked up for this answer, because {why}. So "
@@ -133,6 +151,12 @@ FOUND_NONE = re.compile(
     r"\b(?:nothing|no \w+) (?:is|are) (?:due|scheduled|planned)\b|\bkeine? .{0,40}\bgefunden\b|"
     r"\bdu hast (?:keine?|nichts)\b|"
     r"\b(?:لم اجد|لا توجد|لا يوجد|ليس لديك)\b"
+)
+CANT = re.compile(  # or it says that this is from before
+    r"\b(?:can t|cannot|can not|couldn t|unable|not able|don t (?:know|have access)|no access|without|off|if|whether|"
+    r"may|might|last (?:looked|checked|time|knew)|earlier|at that time|when i|kann (?:ich )?\w* ?nicht|"
+    r"ausgeschaltet|zuletzt|ob)\b|"
+    r"لا (?:يمكن|استطيع|اعرف)|متوقف|اخر مره|سابقا|اذا"
 )
 LOOKED = re.compile(
     r"\bi (?:(?:was|am|m|ve|have|just|now|still|could|can|did|also|already|been|successfully) )*(?:able to )?"
@@ -227,6 +251,14 @@ def claims_it_searched(text: str) -> bool:
 def found_none(text: str) -> bool:
     """Whether an answer says that there is nothing, as if somebody had looked."""
     return any(FOUND_NONE.search(one) for one in map(plain, re.split(r"[.!?:;\n]+", text)))
+
+
+def claims_to_know(text: str) -> bool:
+    """Whether an answer says that something is overdue, or isn't any more, as if it could see that now."""
+    return any(
+        LATE.search(one) and not CANT.search(one)
+        for one in map(plain, re.split(r"[.!?;\n]+", text))
+    )  # fmt: skip
 
 
 def called_late(text: str, titles: Iterable[str], today: date) -> list[str]:
@@ -373,14 +405,30 @@ class Dealing:
     def silent(self) -> list[tuple[str, str, str]]:
         """The connectors that can't be used now, as (what is wrong, id, name)."""
         off = [("is_off", *one) for one in self.connectors.turned_off(self.allowed)]
-        return off + [("waits", *one) for one in self.connectors.waiting(self.allowed)]
+        off += [("waits", *one) for one in self.connectors.waiting(self.allowed)]
+        return off + [("not_here", *one) for one in self.connectors.left_out(self.allowed)]
 
     def elsewhere(self) -> list[tuple[str, str, str]]:
-        """Those of them that the person speaks of by name, and of none that works. Nothing is looked for or done in
-        another place then: a note for one app would end up as a task in the other, or in a search of the web."""
-        meant = [one for one in self.silent() if names_it(self.said, one[2])]
-        works = {one.connector_name for one in self.connectors.usable(self.allowed, self.away)} if meant else set()
-        return [] if any(names_it(self.said, name) for name in works) else meant
+        """Those of them that the person speaks of, and of none that works. Nothing is looked for or done in another
+        place then: a note for one app would end up as a task in the other, or in a search of the web.
+
+        "What do I have to do tomorrow?" speaks of the task list without its name. Somebody who hears "nothing" then
+        misses what is due."""
+        silent = self.silent()
+        usable = self.connectors.usable(self.allowed, self.away) if silent else []
+        if any(names_it(self.said, one.connector_name) for one in usable):
+            return []
+        if meant := [one for one in silent if names_it(self.said, one[2])]:
+            return meant
+        if not self.asks_for_their_day():
+            return []
+        days = self.connectors.with_days()
+        return [] if any(one.connector in days for one in usable) else [one for one in silent if one[1] in days]
+
+    def asks_for_their_day(self) -> bool:
+        asks = plain(self.said)
+        named = bool(dates.find(self.said, self.when.date()))
+        return is_about_their_day(self.said) or bool(LATE.search(asks) or (named and THEIRS.search(asks)))
 
     def no_to_looking(self) -> bool:
         """Whether the person said no to a lookup in this reply. One no is enough."""
@@ -458,10 +506,12 @@ class Dealing:
                 today = self.when.date()
                 notes = [
                     dates.weekdays(said, today),
-                    "" if row["changes"] else _after_looking(row, said, self._free(row)),
+                    "" if row["changes"] else _after_looking(row, said, self._free(row), self._needed(row)),
                 ]
                 if LATE.search(plain(self.said)):
                     notes.insert(1, _what_is_late(said, where, today))
+                    if first := self._hides_what_is_late(row):
+                        notes.insert(1, LATE_BEFORE.format(day=first))
                 if not row["changes"]:
                     notes.insert(1, self._on_named_days(row, said))
                 return "\n".join(one for one in (result, *notes) if one) or "Done.", False
@@ -625,10 +675,18 @@ class Dealing:
         others = {one.connector_name for one in self.connectors.usable(self.allowed, self.away)}
         return not any(names_it(self.said, name) for name in others - {usable.connector_name})
 
+    def _hides_what_is_late(self, row: Any) -> str:
+        """The first day that was asked for, when nothing in this reply was looked up without one."""
+        rows = [one for one in self.actions.of(self.message) if one["state"] == "done" and not one["changes"]]
+        first = [_first_day(one) for one in rows if one["connector"] == row["connector"]]
+        return min(first) if first and all(first) else ""
+
     def _on_named_days(self, row: Any, said: str) -> str:
         """What is there on "Friday", when the person named that day. A small model takes the next one that has
         something, or says no and yes in one answer."""
-        named = {one.first for one in dates.find(self.said, self.when.date()) if one.exact}
+        named = {
+            (one.first, one.last) for one in dates.find(self.said, self.when.date()) if (one.last - one.first).days < 32
+        }
         if not 0 < len(named) <= 5 or facts.entries(said, "") is None:
             return ""
         found, parts = _dated(said, ""), []
@@ -636,12 +694,21 @@ class Dealing:
             (FROM.search(name) is not None, str(value)[:10])
             for name, value in json.loads(row["input"]).items() if ISO_DAY.match(str(value))
         ]  # fmt: skip
-        for day in sorted(named):
-            if any(limit > str(day) if starts else limit < str(day) for starts, limit in limits):
-                continue  # it wasn't asked for that day
-            there = _quoted(one.title for one in found if one.day == day)
-            parts.append(f"on {dates.named(day)}: {there or 'nothing'}")
+        for first, last in sorted(named):
+            if any(limit > str(first) if starts else limit < str(last) for starts, limit in limits):
+                continue  # not all of it was asked for
+            there = [one.title for one in found if one.day and first <= one.day <= last]
+            when = f"on {dates.named(first)}"
+            if first != last:
+                when = f"from {dates.named(first)} to {dates.named(last)}, {len(there)} in all"
+            parts.append(f"{when}: {_quoted(there) or 'nothing'}")
         return f"[Worked out by the app, for what the person asked: {'; '.join(parts)}.]" if parts else ""
+
+    def _needed(self, row: Any) -> list[str]:
+        """The names of the values that the tool can't do without."""
+        usable = self.connectors.find_usable(row["connector"], row["tool"])
+        needed = usable.inputs.get("required") if usable else None
+        return needed if isinstance(needed, list) else []
 
     def _free(self, row: Any) -> list[str]:
         """The names of the values with words of its own in them, not with days or a choice from a few."""
@@ -665,7 +732,8 @@ class Dealing:
 
     def untrue(self, text: str) -> tuple[str, str]:
         """What the model hears when its last words can't stay, and what to do if it says so again: "note" tells the
-        person that nothing was changed, "drop" leaves only the card, which says it right, "broken" is no answer."""
+        person that nothing was changed, "drop" leaves only the card, which says it right, "alone" only the line of the
+        app about what can't be used, "broken" is no answer."""
         if is_raw(text) and not WANTS_RAW.search(plain(self.said)):
             return NOT_RAW, "broken"
         if self.only_says_so(text):
@@ -678,6 +746,8 @@ class Dealing:
             return NOT_OFFERED, "note"
         if (claims_it_looked(text) or claims_it_searched(text)) and self._never_looked():
             return NEVER_LOOKED, ""
+        if (found_none(text) or claims_to_know(text)) and self.asks_for_their_day() and (silent := self.elsewhere()):
+            return NOT_SEEN.format(why=f"{_quoted(name for _, _, name in silent)} can't be used now"), "alone"
         if found_none(text) and (why := self._nothing_came()):
             return why, ""
         if wrong := self._wrongly_late(text):
@@ -689,6 +759,10 @@ class Dealing:
             return NOT_LATER, ""
         if says_none_is_late(text) and self._only_ahead():
             return NOT_OVERDUE, ""
+        if LATE.search(plain(self.said)) and LATE.search(plain(text)) and self._only_from_a_day():
+            return NOT_OVERDUE, ""
+        if self._found_only_nothing() and NONE_AT_ALL.search(plain(text)):
+            return NOT_EMPTY, ""
         return "", ""
 
     def _never_looked(self) -> bool:
@@ -716,6 +790,15 @@ class Dealing:
         if not wrong:
             return ""
         return NOT_LATE.format(late=_quoted(sorted(late)) or "nothing", ahead=_quoted(wrong))
+
+    def _only_from_a_day(self) -> bool:
+        rows = [one for one in self.actions.of(self.message) if one["state"] == "done" and not one["changes"]]
+        return bool(rows) and all(_first_day(one) for one in rows)
+
+    def _found_only_nothing(self) -> bool:
+        """Whether everything in this reply was a search for some words, and found nothing."""
+        rows = [one for one in self.actions.of(self.message) if one["state"] == "done" and not one["changes"]]
+        return bool(rows) and all(self._free(one) and toolbox.found_nothing(self.actions.result(one)) for one in rows)
 
     def _only_ahead(self) -> bool:
         """Whether everything that was looked up now begins today or later, so nothing overdue can be in it."""
@@ -851,6 +934,15 @@ def _own_words(name: str) -> list[str]:
     return [word for word in name.split() if plain(word).strip() not in ("search", "with", "for", "the", "and")]
 
 
+def _first_day(row: Any) -> str:
+    """From which day on a lookup asked, if it did. A day that is long over hides nothing."""
+    values = json.loads(row["input"]).items()
+    first = min(
+        (str(value)[:10] for name, value in values if FROM.search(name) and ISO_DAY.match(str(value))), default=""
+    )
+    return first if first > str(date.today() - timedelta(60)) else ""
+
+
 def _dated(said: str, where: str) -> list[facts.Entry]:
     return [one for one in facts.entries(said, where) or [] if one.day and not one.done]
 
@@ -866,12 +958,17 @@ def _what_is_late(said: str, where: str, today: date) -> str:
     if not days or min(days) >= today:
         return NONE_BEFORE if days else ""
     found = _dated(said, where)
-    late = [one.title for one in found if one.day and one.day < today]
+    late = [f"{_quoted([one.title])} ({_ago(one.day, today)})" for one in found if one.day and one.day < today]
     ahead = [one.title for one in found if one.day and one.day >= today]
-    return SOME_BEFORE.format(late=_quoted(late), ahead=_quoted(ahead)) if late and ahead else ""
+    return SOME_BEFORE.format(late=", ".join(late[:20]), ahead=_quoted(ahead) or "nothing in this") if late else ""
 
 
-def _after_looking(row: Any, said: str, free: list[str]) -> str:
+def _ago(day: date, today: date) -> str:
+    ago = (today - day).days
+    return "due yesterday" if ago == 1 else f"due {ago} days ago, on {dates.named(day)}"
+
+
+def _after_looking(row: Any, said: str, free: list[str], needed: list[str]) -> str:
     """Small models say "done" after a lookup, and give up when their words weren't found."""
     days = [str(value)[:10] for value in json.loads(row["input"]).values() if dates.ISO.search(str(value))]
     if toolbox.found_nothing(said) and days and not free:
@@ -880,12 +977,22 @@ def _after_looking(row: Any, said: str, free: list[str]) -> str:
             "don't look again. If the person asked about them, say that nothing is there, and don't take another "
             "day for it.]"
         )
+    if toolbox.found_nothing(said) and free and set(free) <= set(needed):
+        return (
+            "[Nothing was found for these words, but that doesn't mean that there is nothing at all. You can try once "
+            "with one other word. Then say only that you found nothing about that.]"
+        )
     if toolbox.found_nothing(said) and free:
         less = f"without {' and '.join(f'"{name}"' for name in free)}"
         return (
             f"[Nothing fits these values, but that doesn't mean that it isn't there: entries can be in another "
             f"language or use other words. Before you answer, call the same tool again {less} and look through what "
             "comes back.]"
+        )
+    if len(said) < 60 and not said.lstrip().startswith(("{", "[")):
+        return (
+            "[This is all that came back. If the answer isn't in it, say that nothing useful came back, and never fill "
+            "it in yourself.]"
         )
     return "[This only looked something up. Nothing has been changed.]"
 

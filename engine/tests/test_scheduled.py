@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from conftest import Check, Page, World, world
-from l_ai import facts, lookups, ready, wording
+from l_ai import facts, lookups, ready, wording, words
 from l_ai.link import LinkProblem, Outcome
 from l_ai.models import ModelProblem
 from l_ai.scheduled import coming, slots
@@ -332,19 +332,19 @@ def test_how_a_day_is_isnt_guessed() -> None:
 
 
 def test_who_wants_to_hear_about_their_day() -> None:
-    words = Path(__file__).parents[2] / "web/src/words"
+    folder = Path(__file__).parents[2] / "web/src/words"
     wishes = [wish for name in ("en.ts", "ar.ts")
-              for wish in re.findall(r'"schedule.(?:morning|evening|weekly)_wish": "(.+)"', (words / name).read_text("utf-8"))]  # fmt: skip
+              for wish in re.findall(r'"schedule.(?:morning|evening|weekly)_wish": "(.+)"', (folder / name).read_text("utf-8"))]  # fmt: skip
     assert len(wishes) == 6
     for wish in (*wishes, "What is on today, and what is overdue", "Was steht heute an?", "How is my week?"):
-        assert wording.is_about_their_day(wish), wish
+        assert words.is_about_their_day(wish), wish
     for wish in (
         "A short poem",
         "Tell me a joke",
         "A word of Spanish with an example",
         "What happened today in history?",
     ):
-        assert not wording.is_about_their_day(wish), wish
+        assert not words.is_about_their_day(wish), wish
 
 
 def things_on(*days: int) -> wording.Material:
@@ -695,6 +695,32 @@ def test_made_up_words_never_arrive(live: Live) -> None:
         # Nothing of that can stay, so the app says it itself.
         assert part(page, "text")["text"] == "Today: **Water the tomatoes**. Nothing is overdue."
         assert part(page, "facts")["data"]["why"] == "" and part(page, "facts")["data"]["groups"]
+
+    live(check)
+
+
+@pytest.mark.parametrize("wish", ["كم مهمة لدي هذا الأسبوع؟", "How many tasks do I have this week?"])
+def test_the_app_counts_in_every_language(live: Live, wish: str) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        here.models.orders = "لديك ثلاث مهام: واحدة متأخرة، اثنتان اليوم واثنتان غدًا."
+        await add(here, morning(found, wish=wish, ahead=7))
+        page = await today(here)
+        assert here.models.log == [], "a model counts wrong"
+        assert re.search(r"\b5\b", part(page, "text")["text"]) and part(page, "facts")["data"]["why"] == ""
+
+    live(check)
+
+
+def test_choosing_some_of_them_gets_the_line(live: Live) -> None:
+    async def check(here: World) -> None:
+        found = await here.connect("tasks")
+        at(here, "08:00")
+        here.models.orders = "Of high priority: [1]."
+        await add(here, morning(found, wish="Which of my tasks are high priority?"))
+        page = await today(here)
+        assert part(page, "facts")["data"]["why"] == "partly"
 
     live(check)
 

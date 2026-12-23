@@ -2,6 +2,7 @@ import { ChevronLeft, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { type ReactNode, useRef } from "react";
 import { t } from "../words";
+import { keepFocus } from "./focus";
 
 type Props = {
   open: boolean;
@@ -41,7 +42,10 @@ export function Sheet({ open, close, title, back, closed, children }: Props) {
           onInteractOutside={(event) => {
             if (entered.current) event.preventDefault();
           }}
-          onCloseAutoFocus={(event) => closed?.() && event.preventDefault()}
+          onCloseAutoFocus={(event) => {
+            if (closed?.()) event.preventDefault();
+            keepFocus();
+          }}
           onOpenAutoFocus={(event) => {
             // Not on the cross: Enter would close what was just opened.
             event.preventDefault();

@@ -170,6 +170,27 @@ def test_next_month_is_neither_today_nor_tomorrow() -> None:
     assert ready.plainly(about) == "2 from January 1 to January 31: **A** and **B**."
 
 
+def test_what_comes_after_a_day_is_looked_for_after_it() -> None:
+    for wish in ("Is there anything after New Year?", "ماذا لدي بعد رأس السنة؟", "Was kommt nach Neujahr?"):
+        assert ready.asked_days(wish, NOW.date())[0][0] == date(2027, 1, 2), wish
+        assert ready.days_for(wish, 7, NOW.date()) >= 60, wish
+    entries = [facts.Entry(name, "x", day) for name, day in (("A", date(2026, 12, 30)), ("B", date(2027, 1, 12)))]
+    groups = facts.groups(entries, NOW.date(), 72)
+    said = ready.plainly(wording.Material("Is there anything after New Year?", NOW, groups, [], True, 72))
+    assert "**B**" in said and "**A**" not in said
+
+
+def test_nothing_is_a_whole_answer() -> None:
+    for wish in ("What is on today?", "What is due this week?", "ماذا لدي اليوم؟", "Is anything overdue?"):
+        assert telling.is_told_by_nothing(wish, NOW.date()), wish
+    for wish in (
+        "What is on today, and how is the weather?",
+        "Which important tasks are due?",
+        "What did I finish today?",
+    ):
+        assert not telling.is_told_by_nothing(wish, NOW.date()), wish
+
+
 def test_a_day_beside_a_count_is_told_too() -> None:
     said = ready.plainly(mixed("What is on Thursday, and how many tasks do I have this month?", 9))
     assert said.startswith("In all up to December 31: ") and "On Thursday, December 24: **Call the plumber**." in said

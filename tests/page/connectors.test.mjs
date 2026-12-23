@@ -296,6 +296,11 @@ describe("connectors", { concurrency: process.env.CI ? 2 : 7 }, () => {
     await button(page, "Switch it on again").click();
     await page.getByText("“Tasks” is on.").waitFor();
     await button(page, "Switch it on again").waitFor({ state: "detached" });
+    // What had the focus is gone, and the keys go on in the page.
+    await to(page, "#/activity");
+    await page.getByRole("heading", { name: "Activity" }).waitFor();
+    await until(() => page.evaluate(() => document.activeElement?.matches("main")), "the focus in the page");
+    await to(page, "#/");
     await w.say(milk);
     await card(page).getByText("Buy milk").first().waitFor();
     assert.deepEqual(w.problems, []);

@@ -501,14 +501,6 @@ THEIR_DAY = re.compile(
 )
 
 
-ASKS_FOR_THEIR_DAY = re.compile(
-    r"\b(?:overdue|due|my tasks?|to do list|to-do list|appointments?|my calendar|agenda|deadlines?|still open|busiest|"
-    r"fullest|what (?:is|s|i have|do i have|have i)(?: got)?(?: still| left)?(?: on| open| planned| up| coming| there|"
-    r" to do)? (?:today|tomorrow|this week|next week)|what comes|(?:coming|next|my) (?:week|day) looks|"
-    r"how (?:is|does|will) my|(?:uber)?fallig|meine aufgaben|termine?|"
-    r"was (?:steht|liegt|kommt|habe ich)\b.{0,30}\b(?:heute|morgen|woche)|wie (?:sieht|wird) (?:mein|meine|die))\b|"
-    r"مهامي|مهام اليوم|موعد|مواعيد|تقويم|متاخر|مطلوب|مستحق|ازدحام|كيف يبدو|ما بقي|ماذا (?:لدي|عندي)"
-)
 HOW_IT_IS = re.compile(
     r"\byou(?: ve| have| ll have| will have| ve got| have got)\b(?: \w+){0,3} (?:time|moments?|day|evening|week|"
     r"morning|afternoon|weekend|hours?)\b|"
@@ -520,11 +512,6 @@ HOW_IT_IS = re.compile(
     r"\bdu hast\b(?: \w+){0,3} zeit\b|\b(?:dein|deine|der|die) (?:tag|abend|woche|morgen) (?:ist|wird|sieht)\b|"
     r"(?:لديك|عندك)(?: \S+){0,2} (?:ال)?وقت|(?:يومك|مساوك|اسبوعك)"
 )
-
-
-def is_about_their_day(wish: str) -> bool:
-    """Whether the person wants to hear what is due. Only a lookup can answer that."""
-    return ASKS_FOR_THEIR_DAY.search(plain(wish)) is not None
 
 
 def _wrongly_knowing(bare: str, material: Material) -> str:

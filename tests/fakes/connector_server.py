@@ -151,6 +151,7 @@ class Access:
 @dataclass
 class FakeConnectors:
     tasks: list[dict[str, Any]] = field(default_factory=some_tasks)
+    saved: list[str] = field(default_factory=list)  # notes
     calls: list[dict[str, Any]] = field(default_factory=list)  # every use of a tool, in order
     asked: list[tuple[str, str]] = field(default_factory=list)  # (kind, method)
     tools: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
@@ -202,7 +203,7 @@ class FakeConnectors:
                 if name == "withdraw":
                     self.withdraw(value)
                 elif name == "reset":
-                    self.tasks, self.calls = some_tasks(), []
+                    self.tasks, self.calls, self.saved = some_tasks(), [], []
                 else:
                     assert hasattr(self, name)
                     setattr(self, name, value)
@@ -362,7 +363,19 @@ class FakeConnectors:
                 return _text(self.work(name, values))
             except LookupError as error:
                 return {**_text(str(error.args[0])), "isError": True}
-        return _text(self.text or ("No results." if name == "web_search" else f"{name} did it."))
+        return _text(
+            self.text or self.note(name, values) or ("No results." if name == "web_search" else f"{name} did it.")
+        )
+
+    def note(self, name: str, values: dict[str, Any]) -> Any:
+        """Notes that are really kept, and found by any of the words."""
+        if name == "save_note":
+            self.saved.append(values["text"])
+            return {"saved": values["text"]}
+        if name == "search_notes":
+            words = values["words"].lower().split()
+            return {"notes": [{"text": one} for one in self.saved if any(word in one.lower() for word in words)]}
+        return None
 
     def work(self, name: str, values: dict[str, Any]) -> Any:
         def one() -> dict[str, Any]:

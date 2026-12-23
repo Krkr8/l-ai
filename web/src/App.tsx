@@ -7,6 +7,7 @@ import { Add } from "./models/Add";
 import { AddToMain } from "./notes/AddToMain";
 import { MainPage } from "./notes/MainPage";
 import { Palette } from "./palette/Palette";
+import { keepFocus } from "./pieces/focus";
 import { Mark } from "./pieces/Mark";
 import { tellColours } from "./pieces/phone";
 import { Tips } from "./pieces/Tips";
@@ -69,6 +70,8 @@ export function App() {
   useNewVersion();
   useKeys();
   useNoStrayFiles();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each time another page is shown
+  useEffect(keepFocus, [here]);
   // At the very first start the usual page isn't shown even for a moment.
   if (!loaded && document.documentElement.dataset.first) return null;
   if (!settings.welcomed)
@@ -142,6 +145,7 @@ function leaf(event: KeyboardEvent) {
   // A click on an entry of the sidebar leaves the focus there, and the page is what the keys are for.
   const idle =
     at === document.body ||
+    at?.matches("main") ||
     (at?.closest(".side") && !at.matches("input")) ||
     (at?.matches(".box textarea") && !(at as HTMLTextAreaElement).value);
   if (!idle || event.defaultPrevented || busyWith()) return;

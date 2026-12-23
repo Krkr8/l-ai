@@ -183,6 +183,7 @@ DAYS_ON = re.compile(
 )
 
 
+AFTER = re.compile(r"\b(?:after|nach)(?: (?:the|dem|den))?\s*$|(?:^|\s)بعد(?: يوم)?\s*$")  # in front of a day
 FAR = 62  # days, for somebody who asks about all there is
 MOST_DAYS = 366  # for somebody who names a day that is far away
 SEVERAL_DAYS = re.compile(  # in front of a day: it is where several of them begin or end
@@ -218,7 +219,10 @@ def days_for(wish: str, ahead: int, today: date) -> int:
         days = max(days, (_end_of_month(today) - today).days)
     if NEXT_MONTH.search(asks):
         days = max(days, (_end_of_month(_end_of_month(today) + timedelta(1)) - today).days)
-    named = [(one.last - today).days for one in dates.find(wish, today)]
+    named = [
+        (one.last - today).days + (FAR if AFTER.search(plain(wish[: one.at[0]])) else 0)
+        for one in dates.find(wish, today)
+    ]
     return max(ahead, FAR if _is_about_all(wish, today) else days, *(min(one, MOST_DAYS) for one in named))
 
 
@@ -228,6 +232,8 @@ def asked_days(wish: str, today: date) -> list[tuple[date, date]]:
     As first and last day, which are the same except for "next month". None of them when it means what lies before or
     after a day: "until Friday", "from Monday to Friday", "in two weeks". A weekend is two days."""
     found = [one for one in dates.find(wish, today) if one.last >= today]
+    if len(found) == 1 and AFTER.search(plain(wish[: found[0].at[0]])):  # "is there anything after New Year?"
+        return [(found[0].last + timedelta(1), found[0].last + timedelta(FAR))]
     days: set[tuple[date, date]] = set()
     for one in found:
         long = (one.last - one.first).days > 1

@@ -34,11 +34,10 @@ from .wording import (
     called_late,
     check,
     filled,
-    is_about_their_day,
     tidy,
     told_again,
 )
-from .words import LATE, NONE, plain
+from .words import LATE, NONE, is_about_their_day, plain
 
 WEATHER = (
     r"weather|forecast|temperatures?|degrees|sunn?y|sunshine|cloud(?:y|s)?|rain(?:y|s|ing)?|snow(?:y|s|ing)?|wind(?:y|s)|"
@@ -176,6 +175,16 @@ def is_answered(wish: str, today: date) -> bool:
     return HOW_MANY.search(asks) is not None and not (
         _several(asks) or SPECIAL.search(asks) or may_miss(wish, "**", today)
     )
+
+
+def is_told_by_nothing(wish: str, today: date) -> bool:
+    """Whether "nothing is due" is the whole answer to a wish."""
+    return is_about_their_day(wish) and not (cant_be_listed(wish) or may_miss(dates.without(wish, today), "**", today))
+
+
+def cant_be_listed(wish: str) -> bool:
+    asks = plain(wish)
+    return ASKS_LIVE.search(asks) is not None or CREATIVE.search(asks) is not None or SPECIAL.search(asks) is not None
 
 
 def is_told(wish: str, today: date) -> bool:

@@ -72,6 +72,12 @@ WAITING = (
     "ask about something that it may hold, such as what is due, answer only that you can't look there before they have "
     "looked at its tools in the settings under Connectors. Don't look for it anywhere else. Otherwise don't mention it."
 )
+NOT_HERE = (
+    "This project doesn't use {names}, so you can't look there in this chat. When they ask about something that it may "
+    "hold, say that it isn't switched on in this project, and don't look for it anywhere else. Otherwise don't "
+    "mention it."
+)
+EACH_TIME = ("is_off", "waits", "not_here")
 ELSEWHERE = (
     "The person speaks of {names} now, which you can't use. You can't look anything up or save it for this answer, not "
     "in another place either. Say in one or two sentences why, and what they can do."
@@ -507,7 +513,7 @@ class Replies:
         parts = [SYSTEM.format(name=self.settings["name"], today=dates.named(datetime.now().date()))]
         if dealing.offer.by_name:
             parts += [TOOLS.format(names=dealing.names), RESULTS]
-        for what, told in (("is_off", OFF), ("waits", WAITING)):
+        for what, told in (("is_off", OFF), ("waits", WAITING), ("not_here", NOT_HERE)):
             if names := [name for why, _, name in dealing.silent() if why == what]:
                 parts.append(told.format(names=_quoted(names)))
         if dealing.wants_no_search():
@@ -691,13 +697,13 @@ class Replies:
                     continue
                 if then == "note":
                     self.chats.new_part(chat, message, "note", data={"what": "nothing_changed"})
-                elif then in ("drop", "broken") and written:
+                elif then in ("drop", "alone", "broken") and written:
                     self.chats.drop_part(message, written)
                     text = ""
                 if then == "broken":
                     raise ModelProblem("broken", "The answer was raw data.")
             if not calls:
-                if not text.strip() and not any(turn.role == "tool" for turn in extra):
+                if not text.strip() and then != "alone" and not any(turn.role == "tool" for turn in extra):
                     raise ModelProblem("broken", "The answer was empty.")
                 if extra:
                     self.turns.keep(message, Turn("assistant", text))
@@ -748,10 +754,17 @@ class Replies:
         ), False
 
     def _note(self, chat: str, message: str, notes: list[dict[str, Any]]) -> None:
-        """Says once in a chat what the person should know about how it was answered."""
-        known = [part["data"] for one in self.chats.path(chat) for part in one["parts"] if part["kind"] == "note"]
+        """Says once in a chat what the person should know about how it was answered. Where nothing could be looked up,
+        each time: the next answer could be taken for a fresh one."""
+        known = [
+            (one["id"], part["data"])
+            for one in self.chats.path(chat)
+            for part in one["parts"]
+            if part["kind"] == "note"
+        ]
         for note in notes:
-            if not any(all(note.get(key) == one.get(key) for key in ("what", "name", "since")) for one in known):
+            told = [one for id, one in known if note["what"] not in EACH_TIME or id == message]
+            if not any(all(note.get(key) == one.get(key) for key in ("what", "name", "since")) for one in told):
                 self.chats.new_part(chat, message, "note", data=note)
 
     def _end_step(self, chat: str, message: str) -> None:
