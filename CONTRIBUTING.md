@@ -49,15 +49,16 @@ npm run check
 
 This runs formatting, linting, type checks and unit tests for all three parts. `npm run check engine` runs only one part: `repo`, `web`, `engine` or `desktop`. `npm run format` fixes the formatting.
 
-The page is also tested in a real browser, with invented chats and a pretend model:
+The page is also tested in a real browser, with invented chats and a pretend model. These tests need Node.js 24 or newer:
 
 ```sh
 npx playwright install chromium
+uv sync --project engine
 npm run build
 npm run test:page
 ```
 
-The first line is needed only once. It fetches the browser for the tests.
+The first two lines are needed only once. They fetch the browser for the tests and what the engine needs.
 
 The check for secrets needs [gitleaks](https://github.com/gitleaks/gitleaks), and the checks of the window need Rust. Without them, these checks are skipped on your computer and run on GitHub.
 
