@@ -157,6 +157,20 @@ def test_the_model_reads_the_day_with_its_name() -> None:
     assert dates.note("Move it", datetime(2026, 3, 18, 9)) == ""
 
 
+def test_from_one_day_to_another() -> None:
+    now = datetime(2026, 12, 23, 9)  # a Wednesday: the Friday after next Monday isn't the one in two days
+    for text in ("What is due from Monday to Friday?", "What is due Monday until Friday?", "Monday - Friday?",
+                 "Was ist von Montag bis Freitag?", "ماذا لدي من الاثنين إلى الجمعة؟"):  # fmt: skip
+        assert [one.first for one in dates.find(text, now.date())] == [date(2026, 12, 28), date(2027, 1, 1)], text
+    both = dates.find("Is it Monday or Friday?", now.date())
+    assert [one.first for one in both] == [date(2026, 12, 28), date(2026, 12, 25)]
+    # In a plan that goes on for weeks it means no dates at all, or a small model writes wrong ones beside every day.
+    for text in ("Write a plan for four weeks, Monday to Sunday.", "Every day from Monday to Friday I run.",
+                 "Schreib einen Trainingsplan von Montag bis Sonntag", "اكتب لي خطة تمارين من الاثنين إلى الأحد"):  # fmt: skip
+        assert dates.note(text, now) == "", text
+    assert "2026-12-25" in dates.note("Add to my weekly plan: Mia comes on Friday", now)
+
+
 def test_results_come_with_their_weekdays() -> None:
     text = '[{"due": "2026-03-19"}, {"due": "2026-03-20T10:00"}, {"due": "2026-02-31"}, {"due": "2026-03-19"}]'
     assert dates.weekdays(text, date(2026, 3, 19)) == (

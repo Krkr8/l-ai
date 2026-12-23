@@ -5,8 +5,9 @@ It knows English, German and Arabic. A word that names a weekday means the next 
 
 import re
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from itertools import pairwise
 from typing import Any
 
 from .words import plain
@@ -251,6 +252,7 @@ RULES: list[tuple[str, Make]] = [
     (rf"{B}الاسبوع\s+(?:القادم|المقبل|الجاي|الجاى){E}", lambda _, today: _week(today, 1, 6)),
     (rf"{B}الاسبوع\s+(?:الماضي|الفايت){E}", lambda _, today: _week(today, -1, 6)),
     (rf"{B}(?:هذا\s+)?الشهر\s+(?:القادم|المقبل|الجاي){E}", lambda _, today: _month_span(today, 1)),
+    (rf"{B}هذا\s+الشهر{E}|{B}نهايه\s+(?:هذا\s+)?الشهر{E}", lambda _, today: _month_span(today, 0)),
     (rf"{B}(?:(?:يوم|نهار|ليله)\s+)?ال({_arabic_weekday})\s+(?:الماضي|الفايت){E}",
      lambda m, today: _last(today, WEEKDAYS[m[1]])),
     (rf"{B}(?:يوم|نهار)\s+(\d{{1,2}}){E}(?!\s*[:.,]?\d)", lambda m, today: _coming(today, int(m[1]))),
@@ -258,6 +260,13 @@ RULES: list[tuple[str, Make]] = [
      lambda m, today: _next(today, WEEKDAYS[m[1]])),
 ]  # fmt: skip
 COMPILED = [(re.compile(pattern), make) for pattern, make in RULES]
+
+
+TO = re.compile(r"\s*(?:[-–—]|(?:up )?to\b|till?\b|until\b|through\b|thru\b|bis\b|الي\b|حتي\b)")
+EVERY_WEEK = re.compile(
+    r"\b(?:every|each|weekly|weeks|plan|schedule|routine|menu|timetable|jede\w*|wochentlich\w*|wochen|\w*plan)\b|"
+    r"\bكل\b|اسبوعي|اسابيع|خطه|جدول"
+)
 
 
 def find(text: str, today: date) -> list[Found]:
@@ -280,7 +289,17 @@ def find(text: str, today: date) -> list[Found]:
             taken.append((start, end))
             at = places[start], places[end - 1] + 1
             found.append(Found(" ".join(text[at[0] : at[1]].split()), first, last, at))
-    return sorted(found, key=lambda one: one.at)
+    found.sort(key=lambda one: one.at)
+    for number, (one, other) in enumerate(pairwise(found)):
+        behind = timedelta(7) if _goes_on(text, one, other) and other.first < one.first else timedelta(0)
+        found[number + 1] = replace(other, first=other.first + behind, last=other.last + behind)
+    return found
+
+
+def _goes_on(text: str, one: Found, other: Found) -> bool:
+    """ "Monday to Friday": the Friday after that Monday, also on a Wednesday."""
+    both = one.exact and other.exact and abs((other.first - one.first).days) < 7
+    return both and TO.match(plain(text[one.at[1] : other.at[1]]).strip() or text[one.at[1] : other.at[1]]) is not None
 
 
 def without(text: str, today: date) -> str:
@@ -331,6 +350,29 @@ def limit(wish: str, today: date) -> int | None:
     return min((last - today).days, MOST_DAYS) if last >= today else None
 
 
+IN_A_MONTH = re.compile(
+    rf"{B}(?:(in|during|within|im|في|خلال|شهر|في شهر)|(before|by|until|till|vor|bis|قبل|حتي)(?: شهر)?) "
+    rf"({'|'.join(name for name in MONTH_NAMES if len(name) > 2 and name != 'mar')})(?: (\d{{4}}))?{E}(?! \d)"
+)
+
+
+def month(wish: str, today: date) -> tuple[date, date] | None:
+    """The month that a wish about what is due names: "in January", or the days until then for "before January".
+
+    Only for such wishes: "I was in Rome in May" is about the past. None when it names other days too."""
+    named = [*IN_A_MONTH.finditer(_even(wish)[0])]
+    if len(named) != 1 or find(wish, today):
+        return None
+    one = named[0]
+    number = MONTH_NAMES[one[3]]
+    year = int(one[4]) if one[4] else today.year + (number < today.month)
+    first = date(year, number, 1)
+    last = _months_later(first, 1) - timedelta(1)
+    if one[2] and first > today:
+        return today, first - timedelta(1)
+    return (max(first, today), last) if last >= today else None
+
+
 def _even(text: str) -> tuple[str, list[int]]:
     """The text as [plain] writes it, and where each letter stood before."""
     letters, places = [], []
@@ -355,7 +397,11 @@ SOON = re.compile(
 def note(text: str, when: datetime) -> str:
     """What the model is told along with a message. Empty when the message names no date."""
     found: dict[str, str] = {}
-    for one in find(text, when.date()):
+    named = find(text, when.date())
+    if EVERY_WEEK.search(plain(text[:20_000])):  # "write a plan for four weeks, Monday to Sunday" means no dates
+        pairs = [pair for pair in pairwise(named) if _goes_on(text, *pair)]
+        named = [one for one in named if not any(one in pair for pair in pairs)]
+    for one in named:
         if re.fullmatch(r"\d{4}-\d\d-\d\d", one.words):
             continue
         meant = f"{one.first} ({DAYS[one.first.weekday()]})"

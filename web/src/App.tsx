@@ -161,6 +161,15 @@ function leaf(event: KeyboardEvent) {
   page.scrollBy({ top: way, behavior: still ? "auto" : "smooth" });
 }
 
+/** What the Tab key went to is seen whole. By itself, the web view shows only the first line of a text field. */
+function reached() {
+  document.activeElement
+    ?.closest(".settings :is(button, input, select, textarea, a, summary)")
+    ?.scrollIntoView({
+      block: "nearest",
+    });
+}
+
 function skip() {
   document.querySelector<HTMLElement>(".box textarea, .paper textarea, .settings input")?.focus();
 }
@@ -203,6 +212,8 @@ function useKeys() {
         everything(event);
       } else if (event.key in PAGES && !control && !event.altKey && !event.shiftKey) {
         leaf(event);
+      } else if (event.key === "Tab") {
+        requestAnimationFrame(reached);
       } else if (event.key === "Escape" && !event.defaultPrevented) {
         const here = route.get();
         if (busyWith()) return;

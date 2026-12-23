@@ -9,9 +9,11 @@ LINES = 16  # that many in a row, made of three different ones
 TIMES = 8  # or the same piece that often, right after each other
 ROUNDS = 3  # or whole sentences that often, in any order
 ENOUGH = 500  # letters in a row that are nothing but such sentences
+WORTH = 200  # letters that are an answer already, and not only its first words
 LONGEST = 12_000  # letters at the end that are looked at
 WANTED = re.compile(
-    r"\b(?:\d+ ?(?:x|mal|times)|(?:ten|twenty|thirty|forty|fifty|sixty|hundred|thousand|many|several) times|"
+    r"\b(?:\d+ ?(?:x|mal|times)|(?:ten|twelve|twenty|thirty|forty|fifty|sixty|hundred|thousand|many|several) times|"
+    r"(?:write|say|print|give|sing|type|copy|schreib\w*)\b.{0,80} (?:two|three|four|five|six|seven|eight|nine) times|"
     r"repeat\w*|over and over|wiederhol\w*|"
     r"\w*(?:zig|zehn|hundert|tausend) ?mal)\b(?! (?:a|per|each|every|pro|am|in der) )|"
     r"مرات|\d+ مره|كرر"
@@ -38,7 +40,8 @@ def without(text: str) -> str | None:
 
 
 def _of_sentences(text: str) -> int | None:
-    """The end is made of sentences that were all said three times. In code, three like each other are normal."""
+    """The end is made of sentences that were all said three times, with nothing new between them. A heading is
+    something new: "Week 3" can have the same days as the two before it. In code, three like each other are normal."""
     if text.count("```") % 2:
         return None
     begins = max(0, len(text) - LONGEST)
@@ -58,7 +61,11 @@ def _of_sentences(text: str) -> int | None:
             break
         letters += len(one)
         different.add(one)
-    if letters < ENOUGH or not _tells(" ".join(different)) or max(map(len, different)) < 25:
+    if (
+        letters < max(ENOUGH, (ROUNDS - 0.5) * sum(map(len, different)))
+        or not _tells(" ".join(different))
+        or max(map(len, different)) < 25
+    ):
         return None
     # What is kept ends before the first sentence from which on nothing new came.
     seen: set[str] = set()

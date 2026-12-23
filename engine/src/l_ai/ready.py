@@ -201,16 +201,20 @@ def days_for(wish: str, ahead: int, today: date) -> int:
     """At least the days that the wish itself speaks of. "Is tomorrow quiet?" can't be told from today alone."""
     if (only := dates.limit(wish, today)) is not None:
         return only
+    if span := dates.month(wish, today):
+        return min((span[1] - today).days, MOST_DAYS)
     asks = plain(wish)
     days = 7 if DAYS_ON.search(asks) else 1 if NEXT_DAY.search(asks) else 0
     if THIS_MONTH.search(asks):
         days = max(days, (_end_of_month(today) - today).days)
     if NEXT_MONTH.search(asks):
         days = max(days, (_end_of_month(_end_of_month(today) + timedelta(1)) - today).days)
-    named = [
-        (one.last - today).days + (FAR if AFTER.search(plain(wish[: one.at[0]])) else 0)
-        for one in dates.find(wish, today)
-    ]
+    named, begins = [], 0
+    for one in dates.find(wish, today):
+        until = dates.limit(wish[begins : one.at[1]], today)  # "before New Year, and is Saturday free?"
+        after = FAR if AFTER.search(plain(wish[: one.at[0]])) else 0
+        named.append(until if until is not None else (one.last - today).days + after)
+        begins = one.at[1]
     return max(ahead, FAR if _is_about_all(wish, today) else days, *(min(one, MOST_DAYS) for one in named))
 
 
@@ -219,6 +223,8 @@ def asked_days(wish: str, today: date) -> list[tuple[date, date]]:
 
     As first and last day, which are the same except for "next month". None of them when it means what lies before or
     after a day: "until Friday", "from Monday to Friday", "in two weeks". A weekend is two days."""
+    if (span := dates.month(wish, today)) and span[0] > today:
+        return [span]
     found = [one for one in dates.find(wish, today) if one.last >= today]
     if len(found) == 1 and AFTER.search(plain(wish[: found[0].at[0]])):  # "is there anything after New Year?"
         return [(found[0].last + timedelta(1), found[0].last + timedelta(FAR))]

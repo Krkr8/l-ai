@@ -3,6 +3,9 @@
   min-height: 0;
   overflow-y: auto;
 }
+.settings :is(button, input, select, textarea, a, summary) {
+  scroll-margin-block: 56px; /* what the Tab key reaches is seen whole, with its name above it */
+}
 .settings .column {
   max-width: 44rem;
   margin-inline: auto;

@@ -36,7 +36,7 @@ LISTED = (
 )
 DONT_COUNT = "Don't count: never say how many things there are. The list below your words shows it."
 COUNT = "Say how many there are only with the numbers that stand here."
-HOW_MANY = re.compile(r"\b(?:how many|how much|number of|count|wie viele?|anzahl)\b|\bكم\b|عدد")
+HOW_MANY = re.compile(r"\b(?:how many|how much|number of|count|wie viele?|anzahl)\b|\b[وف]?كم\b|عدد")
 NOTHING = (
     "The list is empty: {draft}\nSay just that in one or two short, plain and friendly sentences, in the language of "
     "what the person wants to hear. Don't invent anything to do, don't say what kind of day it is, and don't name any "

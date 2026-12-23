@@ -79,7 +79,7 @@ def test_a_wish_covers_the_days_it_speaks_of() -> None:
 def test_a_wish_about_a_long_time_is_counted_by_the_app() -> None:
     for wish, days in {
         "How many tasks do I still have to do this month?": 9, "What comes next month?": 40,
-        "Is there anything in January?": ready.FAR, "How many tasks are open in total?": ready.FAR,
+        "Is there anything in January?": 40, "How many tasks are open in total?": ready.FAR,
         "Tell me only the tasks with high priority, and how many tasks are open in total.": ready.FAR,
         "How many tasks do I have?": ready.FAR, "What is due in the next two weeks?": ready.FAR,
         "كم مهمة مفتوحة لدي في المجموع؟": ready.FAR, "ماذا لدي هذا الشهر؟": 9,
@@ -227,6 +227,25 @@ def test_a_weekend_is_two_days_with_names() -> None:
     said = ready.plainly(mixed("What is on at the weekend? And what is overdue?", 7))
     assert "Saturday, December 26" in said and "Sunday, December 27" in said and "equally" not in said
     assert ready.asked_days("What must be done before the weekend?", NOW.date()) == []
+
+
+def test_a_month_alone_is_all_of_it() -> None:
+    january = (date(2027, 1, 1), date(2027, 1, 31))
+    for wish in ("How many tasks do I have in January?", "What is due in January 2027?", "كم مهمة لدي في يناير؟",
+                 "ماذا لدي في شهر يناير؟", "Was ist im Januar fällig?"):  # fmt: skip
+        assert ready.asked_days(wish, NOW.date()) == [january] and ready.days_for(wish, 0, NOW.date()) == 40, wish
+        assert telling.is_told(wish, NOW.date()), wish
+    for wish, days in {"What must I do before March?": 68, "How many in December?": 9, "كم مهمة قبل يناير؟": 9}.items():
+        assert ready.asked_days(wish, NOW.date()) == [] and ready.days_for(wish, 0, NOW.date()) == days, wish
+    assert ready.asked_days("What is due on January 5?", NOW.date()) == [(date(2027, 1, 5), date(2027, 1, 5))]
+    assert dates.month("I may go out.", NOW.date()) is None
+
+
+def test_a_count_keeps_its_own_days_beside_another_question() -> None:
+    assert ready.days_for("How many tasks before New Year, and is Saturday free?", 0, NOW.date()) == 9
+    assert ready.days_for("Is Saturday free, and how many tasks before New Year?", 0, NOW.date()) == 9
+    said = ready.plainly(mixed("ماذا لدي يوم الجمعة، وكم مهمة هذا الشهر؟", 9))
+    assert said.startswith("المجموع حتى 31 ديسمبر: ")
 
 
 def test_two_dates_are_two_days_and_can_be_counted() -> None:
@@ -408,7 +427,7 @@ def test_days_that_a_wish_names() -> None:
     assert ready.days_for("Tell me what is due on January 12.", 0, NOW.date()) == 21
     assert ready.days_for("What is due on 1 December 2030?", 0, NOW.date()) == dates.MOST_DAYS
     for wish, ahead in {"How many are due by January 12?": 21, "What is left before New Year's Eve?": 8,
-                       "How many tasks are due by January?": ready.FAR}.items():  # fmt: skip
+                       "How many tasks are due by January?": 9}.items():  # fmt: skip
         assert ready.days_for(wish, 0, NOW.date()) == ahead and ready.is_far(wish, NOW.date()), wish
 
 

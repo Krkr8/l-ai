@@ -32,6 +32,36 @@ describe("polish", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.deepEqual(problems, []);
   });
 
+  it("shows what the Tab key reaches whole", async (t) => {
+    const { page, problems } = await world(t, { model: "echo", connectors: { Tasks: "tasks" } });
+    await page.setViewportSize({ width: 1000, height: 420 });
+    await to(page, "#/settings");
+    await page.locator(".settings h2").first().waitFor();
+    await page.locator(".settings button").first().focus();
+    const hidden = () =>
+      page.evaluate(async () => {
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const at = document.activeElement;
+        const around = at?.closest(".settings")?.getBoundingClientRect();
+        if (!around) return null; // the Tab key has left the page
+        const { top, bottom, height } = at.getBoundingClientRect();
+        if (height > around.height || (top >= around.top && bottom <= around.bottom)) return "";
+        return `${at.tagName} ${at.getAttribute("aria-label") ?? at.textContent}: ${top}-${bottom}`;
+      });
+    for (const key of ["Tab", "Shift+Tab"]) {
+      let reached = 0;
+      for (; reached < 80; reached++) {
+        await page.keyboard.press(key);
+        const what = await hidden();
+        if (what === null) break;
+        assert.equal(what, "");
+      }
+      assert.ok(reached > 10, `${key} went over ${reached}`);
+      if (key === "Tab") await page.locator(".settings button:visible").last().focus();
+    }
+    assert.deepEqual(problems, []);
+  });
+
   it("opens every window with the focus where typing starts", async (t) => {
     const w = await world(t, { model: "echo", connectors: { Tasks: "tasks" } });
     const { page } = w;

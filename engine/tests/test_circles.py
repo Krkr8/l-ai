@@ -73,9 +73,40 @@ def test_what_only_looks_alike_stays(text: str) -> None:
     assert circles.without(text) is None
 
 
+LAMPS = """We are the lights along the harbour wall,
+We are the voices when the winter calls,
+Hold on to me and I will hold you too,
+There is a road that always leads to you.
+We are the bells that ring across the bay,
+We are the fire at the end of day,
+Hold on to me and let the cold wind blow,
+There is a place that only we two know."""
+WEEK = """- Monday: 10 push-ups, 20 squats and a plank of 30 seconds, then stretch for five minutes.
+- Tuesday: rest, or a quiet walk of 20 minutes in the evening if you feel like it.
+- Wednesday: 12 push-ups, 25 squats and a plank of 40 seconds, then stretch for five minutes.
+- Thursday: rest, or a quiet walk of 20 minutes in the evening.
+- Friday: 15 push-ups, 30 squats and a plank of 45 seconds, then stretch for five minutes.
+- Saturday: a long walk or a bicycle ride of one hour, slow enough to talk.
+- Sunday: rest, drink enough and sleep well."""
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "\n\n".join(f"### Week {n}\n{WEEK}" for n in range(1, 7)) + "\n\nGood luck!\n",
+        f"[Verse 1]\nA ship.\n\n[Chorus]\n{LAMPS}\n\n[Verse 2]\nA bell.\n\n[Chorus]\n{LAMPS}\n\n[Bridge]\nA light.\n\n"
+        f"[Chorus]\n{LAMPS}\n\n[Chorus]\n{LAMPS}\n\n[Outro]\nHome.\n",
+    ],
+)
+def test_the_same_under_another_heading_is_wanted(text: str) -> None:
+    for at in range(100, len(text) + 1, 7):  # as it is written
+        assert circles.without(text[:at]) is None, text[:at][-80:]
+
+
 def test_who_wants_it_gets_it() -> None:
     assert circles.wants_it("Write 'I must not talk in class' 100 times")
     assert circles.wants_it("Schreib das 50 mal") and circles.wants_it("اكتب ذلك عشر مرات")
+    assert circles.wants_it("Write the chorus three times.") and not circles.wants_it("I told you three times.")
     assert not circles.wants_it("What do these files say?")
     assert not circles.wants_it("What are the opening times?") and not circles.wants_it("I train 3 times a week.")
     assert not circles.wants_it("كم مرة أسقي النبات؟")
@@ -101,6 +132,20 @@ def test_a_reply_doesnt_run_in_circles(live: Live) -> None:
         await here.send(page, "Write that 400 times.")
         await page.finished()
         assert page.text().strip() == endless.strip()
+
+    live(check)
+
+
+def test_what_was_worth_reading_is_never_taken_away(live: Live) -> None:
+    async def check(here: World) -> None:
+        begins = "A walnut wants a deep hole, a strong post beside it and two buckets of water on the first day. " * 2
+        begins += "Leave four metres to the next tree, or the roots get in each other's way later on."
+        here.models.orders = f"{begins}\n\n{'It is a blue door. ' * 400}\n---\nSomething else."
+        page = await here.chat("speaks")
+        await here.send(page, "How do I plant a walnut?")
+        reply = await page.finished()
+        assert reply["state"] == "done" and page.text().startswith(begins) and "Something else" not in page.text()
+        assert [one["data"]["what"] for one in reply["parts"] if one["kind"] == "note"] == ["in_circles"]
 
     live(check)
 

@@ -16,7 +16,7 @@ from .actions import Actions
 from .chats import Chats, NotFound
 from .connectors import Connectors
 from .context import Memory, Said, shorten, tokens, weight, with_summary
-from .dealing import RESULTS, TOOLS, Dealing, Turns, asks_to_remember, only_asks
+from .dealing import RESULTS, TOOLS, Dealing, Turns, asks_beside_an_order, asks_to_remember, only_asks
 from .files import Files
 from .local import ASKING
 from .mainfile import MainFile
@@ -342,7 +342,7 @@ class Replies:
             return
         if row["state"] != "waiting" or self.actions.open_in(message) or row["chat"] in self.jobs:
             return
-        if self._only_no(message):
+        if self._only_no(message) and not self._asks_more(message):
             self.chats.finish(row["chat"], message, "done")  # a plain no needs no further words
             return
         self._go_on(message)
@@ -351,6 +351,15 @@ class Replies:
         """Whether the person said no to every change that a reply asked for."""
         decided = [one for one in self.actions.of(message) if one["decided_at"]]
         return bool(decided) and all(one["state"] == "no" and one["changes"] for one in decided)
+
+    def _asks_more(self, message: str) -> bool:
+        """Whether something else was asked along with the change, which nobody has answered yet."""
+        if sum(len(part["text"]) for part in self.chats.message(message)["parts"] if part["kind"] == "text") > 80:
+            return False
+        path = self.chats.path(str(self.chats.message_row(message)["chat"]))
+        ids = [one["id"] for one in path]
+        asked = path[: ids.index(message)][-1:] if message in ids else []
+        return any(asks_beside_an_order(_text(one)) for one in asked)
 
     def _after_no(self, message: str, turns: list[Turn]) -> list[Turn]:
         """A no in words, where it was said. From a call without a result a model reads that something went wrong, and
@@ -711,7 +720,7 @@ class Replies:
             if kept is not None:
                 if written:
                     self.chats.drop_part(message, written)
-                if not nudge:
+                if not nudge and len(kept) < circles.WORTH:  # what is worth reading is never taken away again
                     nudge, nudged = (Turn("assistant", kept or "…"), Turn("person", IN_CIRCLES)), len(extra)
                     think = think and bool(text)  # what went round in its thoughts would do so again
                     self.chats.new_part(chat, message, "note", data={"what": "began_again"})

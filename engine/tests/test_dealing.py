@@ -119,6 +119,29 @@ def test_a_no_is_a_no(live: Live) -> None:
     live(check)
 
 
+@pytest.mark.parametrize(
+    ("beside", "answered"),
+    [
+        ("Also, how many tasks are left after that?", True),
+        ("وكم مهمة لدي هذا الأسبوع؟", True),
+        ("It has to be on the list. Thank you!", False),
+    ],
+)
+def test_after_a_no_the_other_half_of_the_question_is_answered(live: Live, beside: str, answered: bool) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks")
+        page = await here.chat("doer")
+        await here.send(page, f"{ADD}\n{beside}")
+        await page.finished()
+        asked = len(here.models.log)
+        assert await decide(here, cards(page)[0], False) == "no"
+        assert (await done(page))["state"] == "done"
+        assert (len(here.models.log) > asked) == answered and called(here) == []
+        assert not answered or "answer that other question in full" in sent(here)
+
+    live(check)
+
+
 def test_a_card_is_still_good_after_a_restart_but_only_once(tmp_path: Path) -> None:
     async def check() -> None:
         async with world(tmp_path) as here:
@@ -1194,6 +1217,19 @@ def test_the_app_works_out_what_a_plan_has_on_a_day(live: Live) -> None:
     live(check)
 
 
+def test_texts_need_no_tool(live: Live) -> None:
+    """Beside a main file, a small model took "Write that line twenty times" for something that it has no tool for."""
+
+    async def check(here: World) -> None:
+        await here.connect("tasks")
+        page = await here.chat("doer")
+        await here.send(page, "Write a poem.")
+        await done(page)
+        assert "Everything else you do yourself, right in your answer and without a tool" in sent(here)
+
+    live(check)
+
+
 def test_what_works_again_is_no_longer_off(live: Live) -> None:
     async def check(here: World) -> None:
         web = await here.connect("web", "Web", only_asked=True)
@@ -1241,6 +1277,11 @@ def test_nobody_offers_a_search_that_cant_be_made(live: Live, web: str) -> None:
             await here.send(page, "Which searches did I refuse, and can you search the web now?")
             assert (await done(page))["state"] == "done"
             assert ("search the web" in page.text()) is (web == "on")
+        # Nor as if a better question were all that is missing.
+        topic = "I can't search the web on my own unless you give me a specific topic."
+        here.models.orders = json.dumps([{"say": topic}, {"say": f"It was two. {topic}"}])
+        await here.send(page, "And can you search the web by yourself?")
+        assert (await done(page))["state"] == "done" and ("unless you give" in page.text()) is (web == "on")
         true = "I can't search the web now. If you look at its tools first, I can search the web for you."
         here.models.orders = json.dumps([{"say": true}])
         await here.send(page, "And now?")
