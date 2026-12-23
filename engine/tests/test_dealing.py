@@ -4,6 +4,7 @@ import asyncio
 import json
 import time
 from collections.abc import Callable
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
@@ -12,7 +13,8 @@ import pytest
 
 from conftest import Page, World, world
 from connector_server import days
-from l_ai.dealing import STAYS
+from l_ai import dates
+from l_ai.dealing import STAYS, called_late
 from l_ai.link import LinkProblem, Outcome
 
 Live = Callable[[Any], None]
@@ -816,6 +818,161 @@ def test_a_refused_search_never_becomes_one_that_was_made(live: Live) -> None:
         assert page.text().endswith("Yes, I searched the web for it.")
 
     live(check)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Did you search the web for that?",
+        "Never search without asking me. What does a statue cost?",
+        "Search my tasks.",
+    ],
+)
+def test_only_an_order_is_a_yes_to_a_search(live: Live, said: str) -> None:
+    async def check(here: World) -> None:
+        await here.connect("web", "Web", only_asked=True)
+        await here.connect("tasks", "Tasks")
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([SEARCH, {"say": "I can't know that."}])
+        await here.send(page, "What does a statue cost?")
+        await page.finished()
+        await decide(here, cards(page)[0], False)
+        await done(page)
+        await here.send(page, said)
+        assert (await page.finished())["state"] == "waiting" and called(here) == []
+        assert cards(page)[-1]["why"] == {"what": "not_asked"}
+
+    live(check)
+
+
+@pytest.mark.parametrize(
+    ("values", "told"),
+    [
+        ({"due_from": days(40), "due_to": days(41), "status": "open"}, "Nothing is there for these days"),
+        ({"words": "zebra"}, "entries can be in another language"),
+        ({"words": "zebra", "due_to": days(3)}, "entries can be in another language"),
+    ],
+)
+def test_an_empty_day_is_an_answer(live: Live, values: dict[str, Any], told: str) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        page = await here.chat("doer")
+        await here.send(page, f"What is there?\ncall tasks_list_tasks {json.dumps(values)}")
+        await page.finished()
+        texts = ("Nothing is there for these days", "entries can be in another language")
+        assert [one for one in texts if one in sent(here)] == [told]
+
+    live(check)
+
+
+def test_a_named_day_is_told_with_what_stands_there(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        page = await here.chat("doer")
+
+        async def told(ask: str, **values: Any) -> str:
+            await here.send(page, f"{ask}\ncall tasks_list_tasks {json.dumps(values)}")
+            await page.finished()
+            return sent(here).rpartition("for what the person asked: ")[2]
+
+        assert told_of(await told(f"What is on {days(1)}?"), days(1)) == "Return the library books"
+        assert (
+            f"{int(days(3)[8:])} " in (nothing := await told(f"What is on {days(3)}?")) and ": nothing" in nothing[:60]
+        )
+        # The list ends before that day, so it says nothing about it.
+        await here.send(page, f"And {days(5)}?\ncall tasks_list_tasks {json.dumps({'due_to': days(4)})}")
+        await page.finished()
+        assert f"{date.fromisoformat(days(5)).day} " not in sent(here).rpartition("for what the person asked: ")[2][:30]
+
+    live(check)
+
+
+def told_of(text: str, day: str) -> str:
+    assert dates.named(date.fromisoformat(day)) in text
+    return text.partition('\\"')[2].partition('\\"')[0]
+
+
+@pytest.mark.parametrize("only_asked", [True, False])
+def test_who_wants_no_search_gets_none(live: Live, only_asked: bool) -> None:
+    async def check(here: World) -> None:
+        await here.connect("web", "Web", only_asked=only_asked)
+        await here.connect("tasks", "Tasks")
+        page = await here.chat("doer")
+        here.models.orders = 'call web_search {"query": "statue"}'
+        await here.send(page, "Please don't search the web. What does a statue cost?")
+        assert (await page.finished())["state"] == "done" and cards(page) == [] and called(here) == []
+        names = [one["function"]["name"] for one in here.models.log[0]["body"]["tools"]]
+        assert "tasks_list_tasks" in names and "web_search" not in names
+        assert "doesn't want you to search" in sent(here)
+
+    live(check)
+
+
+@pytest.mark.parametrize("how", ["no", "gone"])
+def test_nobody_says_there_is_nothing_when_nobody_looked(live: Live, how: str) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks", only_asked=how == "no")
+        page = await here.chat("plays")
+        if how == "gone":
+            answer = Outcome("not_sent", "", LinkProblem("unreachable"))
+            here.engine.connectors.call = AsyncMock(return_value=answer)  # type: ignore[method-assign]
+        scene = [
+            {"call": ["tasks_list_tasks", {"due_to": days(1)}]},
+            {"say": "I couldn't find any tasks for tomorrow."},
+            {"say": "I couldn't look."},
+        ]
+        here.models.orders = json.dumps(scene)
+        await here.send(page, "Am I free tomorrow?")
+        await page.finished()
+        if how == "no":
+            await decide(here, cards(page)[0], False)
+        assert (await done(page))["state"] == "done"
+        assert page.text().strip() == "I couldn't look."
+        assert ("the person said no to that" if how == "no" else "Tasks couldn't be reached") in sent(here)
+
+    live(check)
+
+
+def test_only_what_was_due_before_today_is_overdue(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        names = ["Pay the bill", "Dentist", "Return the books"]
+        here.connectors.tasks = [
+            {**here.connectors.tasks[0], "id": at, "title": name, "due_date": days(at - 1), "status": "open"}
+            for at, name in enumerate(names)
+        ]
+        page = await here.chat("plays")
+        wrong = "**Overdue:**\n- Pay the bill\n- Dentist\n- Return the books"
+        right = "**Overdue:**\n- Pay the bill\n\n**Later:**\n- Dentist (today)\n- Return the books"
+        here.models.orders = json.dumps([{"call": ["tasks_list_tasks", {}]}, {"say": wrong}, {"say": right}])
+        await here.send(page, "What is overdue and what comes on Friday?")
+        assert (await done(page))["state"] == "done"
+        assert page.text().strip() == right
+        assert 'overdue is only what was due before today: \\"Pay the bill\\"' in sent(here)
+        assert 'they aren\'t overdue: \\"Dentist\\", \\"Return the books\\"' in sent(here)
+
+    live(check)
+
+
+@pytest.mark.parametrize(
+    ("text", "wrong"),
+    [
+        ("Overdue: Pay the bill, Dentist.", ["Dentist"]),
+        ("### Overdue\n1. Pay the bill\n2. Dentist\n\n### Friday\nNothing.", ["Dentist"]),
+        ("- **Overdue:**\n  - Dentist\n- **Friday:**\n  - Plants", ["Dentist"]),
+        ("You have two overdue tasks:\n\n* Pay the bill\n* Dentist (due today)", ["Dentist"]),
+        ("The Dentist and Pay the bill are overdue.", ["Dentist"]),
+        ("Pay the bill is overdue. The Dentist is today.", []),
+        ("Pay the bill is overdue, and Dentist is due today.", []),
+        ("Overdue: Pay the bill.\n\nToday:\n- Dentist", []),
+        ("- Pay the bill (overdue)\n- Dentist (today)\n- Plants", []),
+        ("Nothing is overdue. Dentist and Plants come later.", []),
+        ("Dentist isn't overdue.", []),
+        ("متأخر:\n- Pay the bill\n- Dentist", ["Dentist"]),
+    ],
+)
+def test_what_an_answer_calls_overdue(text: str, wrong: list[str]) -> None:
+    assert called_late(text, ["Dentist", "Plants"], datetime.now().date()) == wrong
 
 
 def test_what_is_off_is_not_done_in_another_place(live: Live) -> None:

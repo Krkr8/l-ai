@@ -254,6 +254,7 @@ export const ar: Words = {
   "connector.looks": "تبحث فقط",
   "connector.looks_why": "تُستخدم دون سؤال. ترى دائمًا ما أُرسل.",
   "connector.to_switch_on": "شغّله من جديد",
+  "connector.is_on": "«{name}» يعمل الآن.",
   "connector.looks_asked": "لا تُستخدم دون سؤال إلا إذا طلبت البحث. ترى دائمًا ما أُرسل.",
   "connector.changes": "تستطيع تغيير أشياء",
   "connector.changes_why": "تسألك في كل مرة، وتعرض القيم بالضبط.",

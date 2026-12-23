@@ -76,6 +76,11 @@ ELSEWHERE = (
     "The person speaks of {names} now, which you can't use. You can't look anything up or save it for this answer, not "
     "in another place either. Say in one or two sentences why, and what they can do."
 )
+NO_SEARCH = (
+    "The person doesn't want you to search for this answer. Then you can't know what happened lately or changes with "
+    "time: results, winners, prices, news, who holds an office. If it is about that, say in one or two sentences that "
+    "you can't know it without a search, and give no name and no number."
+)
 IN_CIRCLES = (
     "[From the app, not from the person: you began to repeat the same words without end, so that was stopped. Answer "
     "once more, briefly, and say everything only once.]"
@@ -505,6 +510,8 @@ class Replies:
         for what, told in (("is_off", OFF), ("waits", WAITING)):
             if names := [name for why, _, name in dealing.silent() if why == what]:
                 parts.append(told.format(names=_quoted(names)))
+        if dealing.wants_no_search():
+            parts.append(NO_SEARCH)
         if elsewhere := dealing.elsewhere():
             parts.append(ELSEWHERE.format(names=_quoted([name for _, _, name in elsewhere])))
             notes += [{"what": what, "name": name, "connector": id} for what, id, name in elsewhere]

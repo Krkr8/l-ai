@@ -362,7 +362,7 @@ class FakeConnectors:
                 return _text(self.work(name, values))
             except LookupError as error:
                 return {**_text(str(error.args[0])), "isError": True}
-        return _text(self.text or f"{name} did it.")
+        return _text(self.text or ("No results." if name == "web_search" else f"{name} did it."))
 
     def work(self, name: str, values: dict[str, Any]) -> Any:
         def one() -> dict[str, Any]:

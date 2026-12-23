@@ -52,7 +52,7 @@ Afterwards the card says what happened. If the connection broke in the middle, i
 
 ## Why a lookup sometimes asks
 
-A lookup sends words to another app. A web page or a mail could try to talk the assistant into sending something private that way. So L-Ai asks first when the words of a lookup didn't come from you, and marks them. With **Ask before searching**, it also asks whenever you didn't ask for a search yourself. This is on for **Web search with Exa**, and you can switch it on or off for every connector. One **No** is enough: L-Ai then answers without looking anything up.
+A lookup sends words to another app. A web page or a mail could try to talk the assistant into sending something private that way. So L-Ai asks first when the words of a lookup didn't come from you, and marks them. With **Ask before searching**, it also asks whenever you didn't ask for a search yourself. Only a clear order counts as asking for one, such as “Search the web for …”. If you write that you don't want a search, there is none. This is on for **Web search with Exa**, and you can switch it on or off for every connector. One **No** is enough: L-Ai then answers without looking anything up.
 
 This protection has limits. They are written down in [Privacy and security](privacy-and-security.md#what-this-cant-do).
 

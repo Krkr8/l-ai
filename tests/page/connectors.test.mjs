@@ -284,6 +284,23 @@ describe("connectors", { concurrency: process.env.CI ? 2 : 7 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("is named in the chat when it is off, and switched on right there", async (t) => {
+    const w = await world(t, { model: "doer", connectors: { Tasks: "tasks" } });
+    const { page } = w;
+    await to(page, `#/connector/${w.connectors.ids.Tasks}`);
+    await page.getByRole("switch", { name: /^On / }).click();
+    await to(page, "#/");
+    await w.say("What is due in my tasks?");
+    await w.finished();
+    await page.getByText("“Tasks” is switched off").waitFor();
+    await button(page, "Switch it on again").click();
+    await page.getByText("“Tasks” is on.").waitFor();
+    await button(page, "Switch it on again").waitFor({ state: "detached" });
+    await w.say(milk);
+    await card(page).getByText("Buy milk").first().waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+
   it("offers a search of the web, but asks nobody before it is added", async (t) => {
     const w = await world(t, { model: "doer", connectors: {} });
     const { page } = w;

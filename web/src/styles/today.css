@@ -211,6 +211,9 @@ p.looks {
 .facts .when {
   color: var(--soft);
 }
+.facts .time {
+  white-space: nowrap;
+}
 .facts .when::first-letter {
   text-transform: uppercase;
 }

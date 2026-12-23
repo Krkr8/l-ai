@@ -2,7 +2,8 @@ import { CircleAlert } from "lucide-react";
 import { whyNot } from "../connectors/Action";
 import { seen } from "../connectors/values";
 import { Markdown } from "../markdown/Markdown";
-import { scheduling } from "../state/page";
+import * as actions from "../state/actions";
+import { attempt, say, scheduling } from "../state/page";
 import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import type { FactsData, Part, ScheduledData } from "../state/types";
@@ -46,7 +47,7 @@ export function Trouble({ part }: { part: Part }) {
   ));
 }
 
-/** The way to what the person can do about it: look at the tools that wait, sign in again, or switch it on. */
+/** What the person can do about it: look at the tools that wait, sign in again, or switch it on right here. */
 export function WayOut({ id }: { id: string }) {
   const there = useKnown((known) => known.connectors.find((one) => one.id === id));
   if (!there) return null;
@@ -56,10 +57,15 @@ export function WayOut({ id }: { id: string }) {
       ? "connector.look_at_tools"
       : there.state === "sign_in" && "connector.sign_in";
   if (!word) return null;
+  const help = async () => {
+    if (there.on) return go({ at: "connector", connector: id });
+    await actions.changeConnector(id, { on: true });
+    say(t("connector.is_on", { name: there.name }));
+  };
   return (
     <>
       {" "}
-      <button type="button" className="link" onClick={() => go({ at: "connector", connector: id })}>
+      <button type="button" className="link" onClick={() => attempt(help())}>
         {t(word)}
       </button>
     </>
@@ -85,12 +91,9 @@ export function Facts({ part, about, paused }: { part: Part; about: ScheduledDat
             {group.entries.map((one, index) => (
               <li key={index}>
                 <span className="when">
-                  {[
-                    one.day && group.what !== "today" ? dayFrom(one.day, today) : "",
-                    one.time ? clock(one.time) : "",
-                  ]
-                    .filter(Boolean)
-                    .join(t("value.comma"))}
+                  {one.day && group.what !== "today" ? dayFrom(one.day, today) : ""}
+                  {one.day && group.what !== "today" && one.time ? t("value.comma") : ""}
+                  {one.time && <span className="time">{clock(one.time)}</span>}
                 </span>
                 <span dir="auto">
                   {seen(one.title)}

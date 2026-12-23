@@ -88,4 +88,4 @@ class Search:
 
 def _as_read(found: list[list[str | bool]]) -> list[list[str | bool]]:
     """Without the Markdown signs that nobody sees in the chat itself."""
-    return [[text if hit else re.sub(r"\*\*|~~|`|(?<!\S)#{1,6} ", "", str(text)), hit] for text, hit in found]
+    return [[text if hit else re.sub(r"\*\*|~~|`|(?<!\S)(?:#{1,6}|\*) ", "", str(text)), hit] for text, hit in found]

@@ -15,18 +15,70 @@ from .leaks import AROUND, Counter, Pool, joined, listed
 from .toolbox import SMALL, stems
 from .words import is_hidden, plain
 
-ASKED = re.compile(
-    r"\b(?:search|google|look\s+(?:\w+\s+){0,3}up|lookup|web|internet|online|browse|such\w*|googl\w*|googel\w*|"
-    r"recherch\w*|nachschau\w*|nachschlag\w*|nachseh\w*|im netz)\b|schau\w*\s.{0,30}\bnach\b|"
-    r"(?:^\s*|[.!?]\s+|\b(?:please|can you|could you|and|then|bitte)\s+)(?:find\b|(?:look|check|schau)\s+"
-    r"(?:again|once more|noch\s?(?:ein)?mal)\b)|"
-    r"ابحث|بحث|دور|فتش|انترنت|\bالنت\b|كوكل|جوجل|غوغل|قوقل"
+# Somebody wants a search only when they give the order for one. The word alone is not enough: "Did you search the web?"
+# and "Never look anything up" have it too. When in doubt, a question comes first, and that costs only a click.
+POLITE = (
+    r"(?:(?:please|kindly|then|and|now|ok|okay|yes|yeah|sure|thanks|thank you|hey|hi|hello|so|just|go|first|also|but|"
+    r"can you|could you|would you|will you|can we|let s|lets|i want you to|i d like you to|i would like you to|"
+    r"i need you to|bitte|dann|und|jetzt|ja|danke|"
+    r"من فضلك|رجاء|لو سمحت|طيب|نعم|الان|ثم|هل يمكنك|هل تستطيع|ممكن|اريدك|اريد منك|ان)\s+)*"
 )
+ORDER = re.compile(
+    rf"^\s*{POLITE}(?:"
+    r"(?:search|google|browse)\b(?! (?:is|was|are|results?|engines?|history)\b)|"
+    r"(?:do|run|make|try) (?:a|an|another|one more) (?:\w+ ){0,2}search\b|"
+    r"look\s+(?:\w+\s+){0,6}up\b|lookup\b|look (?:\w+ ){0,3}(?:online|on the (?:web|internet))\b|"
+    r"(?:use|try|ask) the (?:web|internet)\b|"
+    r"(?:check|look|see|tell me|show me|get|read)\b.{0,80}\b(?:online|on the (?:web|internet)|on google)\b|"
+    r"(?:look|check)\s+(?:again|once more)\b|find\b|"
+    r"(?:such|suche|googl\w*|googel\w*|recherchier\w*)\b|(?:schau|sieh)\w*\s.{0,60}\bnach\b|"
+    r"(?:schau|sieh)\w*\s+(?:noch\s?(?:ein)?mal)\b|"
+    r"(?:kannst|konntest|wurdest) du\s.{0,80}\b(?:suchen|googeln|recherchieren|nachschauen|nachsehen|nachschlagen)\b|"
+    r"و?(?:ابحث|تبحث|فتش|تفتش|دور|تدور)\b|(?:شوف|انظر)\b.{0,60}(?:انترنت|\bالنت\b|كوكل|جوجل|غوغل|قوقل)"
+    r")"
+)
+FORBIDS = re.compile(
+    r"\b(?:not|never|don t|dont|doesn t|didn t|won t|can t|cannot|no|nothing|without|instead of|stop|avoid|"
+    r"nicht|nichts|nie|niemals|ohne|keine?n?|statt)\b|\b(?:لا|لم|لن|دون|بدون|بلا)\b"
+)
+ABOUT_IT = re.compile(
+    r"\b(?:search\w*|google|look\w*|web|internet|online|brows\w*|such\w*|googel\w*|recherch\w*|nach\w*|netz)\b|"
+    r"بحث|دور|فتش|انترنت|\bالنت\b|كوكل|جوجل|غوغل|قوقل"
+)
+THE_WEB = re.compile(r"\b(?:google|web|internet|online|netz|googel\w*)\b|انترنت|\bالنت\b|كوكل|جوجل|غوغل|قوقل")
+
+
+def _clauses(text: str) -> list[str]:
+    own = re.sub(r"\"[^\"]*\"|“[^”]*”|„[^“”]*[“”]|«[^»]*»", " x ", text)  # what stands in quotes is no order
+    return [plain(one).strip() for one in re.split(r"[.!?؟;:,،\n]+|\s[-–—]\s", own)]
 
 
 def asks_for_search(text: str) -> bool:
-    """Whether a message of the person asks for looking something up elsewhere."""
-    return bool(ASKED.search(plain(text)))
+    """Whether the person gives the order to look something up elsewhere, and says nowhere that they don't want it."""
+    clauses = _clauses(text)
+    if any(FORBIDS.search(one) and ABOUT_IT.search(one) for one in clauses):
+        return False
+    return any(ORDER.search(one) for one in clauses)
+
+
+NO_SEARCH = re.compile(
+    r"^\s*(?:(?:but|and|please|bitte|und|aber|من فضلك) )*"
+    r"(?:(?:do not|don t|dont|never|no|stop|avoid|without|nicht|ohne|kein\w*)\b|"
+    r"(?:لا|دون|بدون)\s)|\b(?:without|ohne|بدون|دون)\b|\b(?:nicht|nichts)\b.{0,40}\b(?:such\w*|googel\w*|nach\w*)\b"
+)
+ASK_ME = re.compile(r"\b(?:ask\w*|permission|frag\w*|erlaubnis)\b|تسال|سوال|اذن")
+
+
+def forbids_search(text: str) -> str:
+    """The words in which the person says that nothing should be looked up now. "Not without asking me" is a wish to be
+    asked, and "I couldn't look it up" is none."""
+    return next(
+        (one for one in _clauses(text) if NO_SEARCH.search(one) and ABOUT_IT.search(one) and not ASK_ME.search(one)), ""
+    )
+
+
+def names_the_web(text: str) -> bool:
+    return THE_WEB.search(plain(text)) is not None
 
 
 def words_of(value: Any) -> Iterator[str]:

@@ -9,7 +9,7 @@ from connector_server import MANY, TASKS
 from l_ai import dates, toolbox
 from l_ai.dealing import claims_a_change, claims_it_saved, claims_it_wrote, is_raw, only_asks, promises_more
 from l_ai.models.base import strict_json
-from l_ai.origins import asks_for_search
+from l_ai.origins import asks_for_search, forbids_search
 from l_ai.toolbox import Usable
 
 WEDNESDAY = date(2026, 3, 18)
@@ -169,6 +169,16 @@ def test_results_come_with_their_weekdays() -> None:
         "Find the current price",
         "Look again: what is it now?",
         "Thanks. Now please find a better one",
+        "Can you search the web for roses?",
+        "What are they? Please look it up online.",
+        "Do a quick search for roses",
+        "Use the web: what do roses cost?",
+        "Tell me what roses cost, look on the internet",
+        "OK, search",
+        "Kannst du im Netz nach Rosen suchen?",
+        "Schau bitte nach, was Rosen kosten",
+        "هل يمكنك أن تبحث عن الورد؟",
+        "من فضلك ابحث في الإنترنت عن الورد",
     ],
 )
 def test_asking_for_a_search(text: str) -> None:
@@ -177,10 +187,58 @@ def test_asking_for_a_search(text: str) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["I like roses", "What is a rose?", "Was ist eine Rose?", "ما هي الوردة؟", "I find that hard", "It looks good"],
+    [
+        "I like roses",
+        "What is a rose?",
+        "Was ist eine Rose?",
+        "ما هي الوردة؟",
+        "I find that hard",
+        "It looks good",
+        "Did you search the web for that?",
+        "Have you looked that up?",
+        "Why did you search for it?",
+        "Please don't search the web. Who won the race?",
+        "Never look anything up without asking me.",
+        "Who won the race? Do not use the internet.",
+        "Answer without searching the web: who won?",
+        "Search nothing, just tell me.",
+        "What does the web say about roses?",
+        "Is my web page online?",
+        "Search engines are useful. Why?",
+        "I read on the internet that roses are red",
+        "Translate “Search the web for roses” into French.",
+        'What does "look it up" mean?',
+        "Look at this text. It came up yesterday, not online.",
+        "Hast du im Netz danach gesucht?",
+        "Bitte nicht im Internet suchen. Wer hat gewonnen?",
+        "لا تبحث في الإنترنت. من فاز؟",
+        "هل بحثت في الإنترنت؟",
+        "أجب دون بحث في الإنترنت",
+    ],
 )
 def test_not_asking_for_a_search(text: str) -> None:
     assert not asks_for_search(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "forbids"),
+    [
+        ("Please don't search the web. Who won the race?", True),
+        ("Who won? Do not look it up.", True),
+        ("No internet, please. Who won?", True),
+        ("Tell me without searching: who won?", True),
+        ("Bitte nicht im Internet suchen. Wer hat gewonnen?", True),
+        ("لا تبحث في الإنترنت. من فاز؟", True),
+        ("Never look anything up without asking me.", False),
+        ("I couldn't look it up. Who won?", False),
+        ("Don't forget the milk.", False),
+        ("Search for the race.", False),
+        ("I like the web.", False),
+        ("Why does nobody search for this?", False),
+    ],
+)
+def test_wanting_no_search(text: str, forbids: bool) -> None:
+    assert bool(forbids_search(text)) is forbids
 
 
 @pytest.mark.parametrize(

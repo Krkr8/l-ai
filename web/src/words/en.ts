@@ -248,6 +248,7 @@ export const en = {
   "connector.looks": "Looks things up",
   "connector.looks_why": "Used without asking. You always see what was sent.",
   "connector.to_switch_on": "Switch it on again",
+  "connector.is_on": "“{name}” is on.",
   "connector.looks_asked":
     "Used without asking only when you asked for a search. You always see what was sent.",
   "connector.changes": "Can change things",

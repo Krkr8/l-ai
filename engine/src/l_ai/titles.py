@@ -1,5 +1,7 @@
 """Short titles that a model gives to chats."""
 
+import re
+
 from .context import shorten
 from .models import Ended, Model, Request, Text, Turn
 
@@ -38,4 +40,8 @@ def clean(text: str) -> str | None:
         if line.lower().startswith(start):
             line = line[len(start) :]
     line = " ".join(line.strip("#*_`\"'“”„«»‘’ ").rstrip(".").split())
-    return line if line and len(line) <= 70 and len(line.split()) <= 10 and line.isprintable() else None
+    return (
+        line
+        if re.search(r"[^\W\d_]", line) and len(line) <= 70 and len(line.split()) <= 10 and line.isprintable()
+        else None
+    )
