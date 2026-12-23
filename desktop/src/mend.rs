@@ -9,7 +9,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow, WindowEvent};
 
 /// A page that crashes again and again gets no more tries than this by itself, until the person opens its window.
 const TRIES: usize = 3;
@@ -83,14 +83,24 @@ fn mend(app: &AppHandle, name: &str, all: bool) {
     // A main window that is closed gets its page when it is opened: a new window would show itself. The quick box stays
     // hidden, and has to be ready before it is wanted.
     let seen = name == QUICK || window.is_visible().unwrap_or(false);
-    if all {
-        let _ = window.destroy(); // where a window is missing, the next wish for it opens a new one
-    } else {
+    let fill_now = may_try && seen;
+    if !all {
         state.empty.lock().unwrap().insert(name.to_owned());
+        if fill_now {
+            fill(app, name);
+        }
+        return;
     }
-    if may_try && seen {
-        fill(app, name);
-    }
+    state.empty.lock().unwrap().remove(name);
+    // Where a window is missing, the next wish for it opens a new one. It is gone only a moment later: a page that came
+    // before that would still go to the old one, and be lost with it.
+    let (app, name) = (app.clone(), name.to_owned());
+    window.on_window_event(move |event| {
+        if fill_now && matches!(event, WindowEvent::Destroyed) {
+            fill(&app, &name);
+        }
+    });
+    let _ = window.destroy();
 }
 
 fn is_worth_a_try(before: &mut Vec<Instant>, now: Instant) -> bool {

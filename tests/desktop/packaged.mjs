@@ -589,10 +589,17 @@ const checks = {
   },
   "a page that crashes comes back, but no window that was closed": async () => {
     const app = await open();
+    /** How many pages listen, once the lines of what they asked for before are gone. */
     const listening = async () => {
-      await sleep(7000);
-      return lines().length;
+      await sleep(6000);
+      let least = lines().length;
+      for (let n = 0; n < 5; n++) {
+        await sleep(400);
+        least = Math.min(least, lines().length);
+      }
+      return least;
     };
+    await sleep(6000); // the first start asks for more
     const all = await listening();
     assert.ok(all > 0, "no page listens");
     const crash = (everything) => {
