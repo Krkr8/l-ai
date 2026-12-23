@@ -32,6 +32,23 @@ LONG = (
     "And a last sentence to end with. "
 )  # fmt: skip
 
+
+def rounds(count: int) -> str:
+    """The long answer many times, each time a little different: one that only repeats itself is stopped."""
+    changes = (
+        ("a longer answer", "part {n} of a longer answer"), ("a few paragraphs", "{n} paragraphs"),
+        ("A heading", "Heading {n}"), ("first point", "first point of part {n}"),
+        ("second point", "second point of part {n}"), ("a last sentence", "a last sentence for part {n}"),
+    )  # fmt: skip
+    found = [LONG]
+    for number in range(2, count + 1):
+        text = LONG
+        for old, new in changes:
+            text = text.replace(old, new.format(n=number))
+        found.append(text)
+    return "".join(found)
+
+
 RICH = """# A walk through everything
 
 A paragraph with **bold**, *italic*, ~~old~~, `code`, a [link](https://example.org/a_(b)) and money: $5 or $7.
@@ -170,13 +187,13 @@ def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
         case "slow":
             return Script(LONG, pause=0.06)
         case "fast":
-            return Script(LONG * 40, pause=0, size=60)
+            return Script(rounds(40), pause=0, size=60)
         case "steady":  # about sixty words a second, like a good graphics card
-            return Script(LONG * 20, pause=0.016, size=6)
+            return Script(rounds(20), pause=0.016, size=6)
         case "rich":
             return Script(RICH, pause=0.008, size=5)
         case "bursts":
-            return Script(LONG * 3, pause=0.5, size=180)
+            return Script(rounds(3), pause=0.5, size=180)
         case "thinking":
             return Script("The answer is 42.", thought="Let me think about this. Six times seven is 42. ", pause=0.01)
         case "waits":
