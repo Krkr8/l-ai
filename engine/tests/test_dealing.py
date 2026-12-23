@@ -150,18 +150,18 @@ def test_after_a_no_the_number_comes_from_the_whole_list(live: Live) -> None:
         here.models.orders = json.dumps([part, {"say": "Two are due today."}])
         await here.send(page, "What is due today?")
         await done(page)
+        there = len([one for one in here.connectors.tasks if one["status"] == "open"])
         here.models.title = "First task deleted"
         call = {"call": ["tasks_delete_task", {"id": 11}]}
         whole = {"call": ["tasks_list_tasks", {}]}
         here.models.orders = json.dumps(
-            [call, {"say": "You have 2 tasks left."}, whole, {"say": "All of them are left."}]
+            [call, {"say": "You have 2 tasks left."}, whole, {"say": f"All {there} are left."}]
         )
         await here.send(page, "Delete the first one. And how many are left?")
         await page.finished()
         assert await decide(here, cards(page)[-1], False) == "no"
         assert (await done(page))["state"] == "done"
-        assert page.text().strip() == "All of them are left.", "the 2 came from a part of the list"
-        there = len([one for one in here.connectors.tasks if one["status"] == "open"])
+        assert page.text().strip() == f"All {there} are left.", "the 2 came from a part of the list"
         assert f"for what the person asked: {there} in all. due today: 1, " in sent(here)
         # It has seen the whole list now, and nothing has changed since.
         right = {"say": f"You have {there} tasks."}
@@ -188,6 +188,145 @@ def test_a_chat_isnt_named_after_what_didnt_happen(live: Live) -> None:
             while here.engine.replies.titles:
                 await asyncio.sleep(0.01)
             assert here.engine.chats.row(page.chat)["title"] == title
+
+    live(check)
+
+
+@pytest.mark.parametrize("beside", ["And how many tasks are left then?", "وكم مهمة ستبقى؟"])
+@pytest.mark.parametrize(
+    "claim", ["تمت إضافة المهمة. كانت 8 قبل إضافتها، والآن هناك 9 مهام.", "It was added, so there are 9 tasks now.", ""]
+)
+def test_what_was_refused_is_never_called_done(live: Live, beside: str, claim: str) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        there = len([one for one in here.connectors.tasks if one["status"] == "open"])
+        page = await here.chat("plays")
+        call, look = {"call": ["tasks_create_task", {"title": "Buy bread"}]}, {"call": ["tasks_list_tasks", {}]}
+        here.models.orders = json.dumps([look, call, {"say": claim}, {"say": claim}])
+        await here.send(page, f"Add bread. {beside}")
+        await page.finished()
+        assert await decide(here, cards(page)[-1], False) == "no"
+        assert (await done(page))["state"] == "done"
+        # Told once more, it says the same. Then the app takes it out, and counts by itself.
+        assert page.text().strip() == ""
+        notes = [one["data"] for one in page.messages[-1]["parts"] if one["kind"] == "note"]
+        assert notes == [{"what": "counted", "name": "Tasks", "count": there}]
+        here.models.orders = json.dumps([look, call, {"say": claim}, {"say": f"Not added. {there} are open."}])
+        page = await here.chat("plays")
+        await here.send(page, f"Add bread. {beside}")
+        await page.finished()
+        await decide(here, cards(page)[-1], False)
+        assert (await done(page))["state"] == "done" and page.text().strip() == f"Not added. {there} are open."
+
+    live(check)
+
+
+@pytest.mark.parametrize("asks", ["How many tasks are open now?", "كم مهمة مفتوحة لدي الآن؟"])
+def test_an_old_number_isnt_told_as_new(live: Live, asks: str) -> None:
+    async def check(here: World) -> None:
+        tasks = await here.connect("tasks", "Tasks")
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([{"call": ["tasks_list_tasks", {}]}, {"say": "8 are open."}])
+        await here.send(page, asks)
+        await done(page)
+        here.engine.store.run("DELETE FROM tools")
+        here.engine.store.run("UPDATE connectors SET confirmed_at = NULL")
+        here.models.orders = json.dumps([{"say": "عدد المهام المفتوحة هو 8."}, {"say": "8 are open."}])
+        await here.send(page, asks)
+        assert (await done(page))["state"] == "done" and "8" not in page.text()
+        notes = [one["data"] for one in page.messages[-1]["parts"] if one["kind"] == "note"]
+        assert {"what": "waits", "name": "Tasks"}.items() <= notes[0].items(), tasks
+
+    live(check)
+
+
+def test_a_refused_value_isnt_out_of_reach(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([
+            {"call": ["tasks_list_tasks", {"category": "Gym"}]}, {"say": "I can't reach Tasks now."},
+            {"call": ["tasks_list_tasks", {}]}, {"say": "Found it."},
+        ])  # fmt: skip
+        await here.send(page, "Complete Gym")
+        assert (await done(page))["state"] == "done" and page.text().strip() == "Found it."
+
+    live(check)
+
+
+@pytest.mark.parametrize(
+    "asks",
+    ["أكمل مهمة Water the tomatoes وكم مهمة بقيت؟", "Complete Water the tomatoes, and how many tasks are left?",
+     "Mark the tomatoes for tomorrow as done and how many tasks are left?"],
+)  # fmt: skip
+def test_an_order_isnt_only_looked_up(live: Live, asks: str) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        there = [one for one in here.connectors.tasks if one["status"] == "open"]
+        look = {"call": ["tasks_list_tasks", {"words": "tomatoes"}]}
+        call = {"call": ["tasks_complete_task", {"id": there[0]["id"]}]}
+        says = {"say": "It is still open. There is 1 open task."}
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([look, says, call, {"say": f"Done. {len(there) - 1} are left."}])
+        await here.send(page, asks)
+        await page.finished()
+        await decide(here, cards(page)[-1], True)
+        assert (await done(page))["state"] == "done" and cards(page)[-1]["state"] == "done"
+        # Who never does it doesn't get to tell a number from a part of the list.
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([look, says, says, says])
+        await here.send(page, asks)
+        assert (await done(page))["state"] == "done" and page.text().strip() == "It is still open."
+        notes = [one["data"] for one in page.messages[-1]["parts"] if one["kind"] == "note"]
+        assert notes == [{"what": "seen_in_part"}]
+
+    live(check)
+
+
+def test_the_same_list_can_be_looked_up_again_after_a_change(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        there = [one for one in here.connectors.tasks if one["status"] == "open"]
+        page = await here.chat("plays")
+        look, call = {"call": ["tasks_list_tasks", {}]}, {"call": ["tasks_delete_task", {"id": there[0]["id"]}]}
+        end = {"say": f"Deleted. {len(there) - 1} are left."}
+        here.models.orders = json.dumps([look, look, call, look, call, end])
+        await here.send(page, "Delete the first task. And how many tasks are left?")
+        await page.finished()
+        await decide(here, cards(page)[-1], True)
+        assert (await done(page))["state"] == "done" and page.text().strip() == end["say"]
+        made = [(one["tool"], one["state"]) for one in cards(page)]
+        assert made == [("list_tasks", "done"), ("delete_task", "done"), ("list_tasks", "done")], "nothing twice"
+
+    live(check)
+
+
+@pytest.mark.parametrize("honest", ["The search found nothing.", "لم أجد أي نتائج."])
+def test_a_search_that_found_nothing_is_said(live: Live, honest: str) -> None:
+    async def check(here: World) -> None:
+        await here.connect("web", "Web")
+        guess = {"say": "The oldest stands in Italy. I couldn't find any more details."}
+        for answers, text, notes in (
+            ([guess, {"say": honest}], honest, []), ([{"say": honest}], honest, []),
+            ([guess, guess], guess["say"], [{"what": "found_nothing"}]),
+        ):  # fmt: skip
+            page = await here.chat("plays")
+            here.models.orders = json.dumps([SEARCH, *answers])
+            await here.send(page, "Search the web for the oldest olive tree.")
+            assert (await done(page))["state"] == "done" and page.text().strip() == text
+            assert [one["data"] for one in page.messages[-1]["parts"] if one["kind"] == "note"] == notes
+
+    live(check)
+
+
+def test_who_asks_what_was_found_gets_no_new_search(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("web", "Web", only_asked=True)
+        for asks in ("What did you find on the web about this?", "Did you search the web for that?"):
+            page = await here.chat("plays")
+            here.models.orders = json.dumps([SEARCH, {"say": "Nothing was looked up."}])
+            await here.send(page, asks)
+            assert (await done(page))["state"] == "done" and cards(page) == [], asks
 
     live(check)
 
@@ -935,7 +1074,6 @@ def test_a_refused_search_never_becomes_one_that_was_made(live: Live) -> None:
 @pytest.mark.parametrize(
     "said",
     [
-        "Did you search the web for that?",
         "Never search without asking me. What does a statue cost?",
         "Search my tasks.",
         "And can you search the web now? What does it cost?",

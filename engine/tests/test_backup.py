@@ -201,6 +201,27 @@ def test_a_restored_chat_knows_what_was_refused_and_what_is_old(tmp_path: Path) 
     asyncio.run(go())
 
 
+def test_what_the_app_counted_is_in_the_backup(tmp_path: Path) -> None:
+    (tmp_path / "first").mkdir()
+    (tmp_path / "second").mkdir()
+    note = {"what": "counted", "name": "Tasks", "count": 8}
+
+    async def go() -> None:
+        async with world(tmp_path / "first") as here:
+            page = await here.chat("echo")
+            await here.send(page, "How many are left?")
+            await page.finished()
+            here.engine.chats.new_part(page.chat, page.messages[-1]["id"], "note", data=note)
+            content = await asyncio.to_thread(Path((await here.http.post("/api/backup")).json()["path"]).read_bytes)
+        async with world(tmp_path / "second") as there:
+            status, said = await restore(there, content)
+            assert status == 200, said
+            parts = there.engine.chats.path(page.chat)[-1]["parts"]
+            assert [one["data"] for one in parts if one["kind"] == "note"] == [note]
+
+    asyncio.run(go())
+
+
 def test_a_backup_never_takes_away_or_changes_what_is_here(tmp_path: Path) -> None:
     (tmp_path / "first").mkdir()
 

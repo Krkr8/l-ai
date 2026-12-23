@@ -243,6 +243,19 @@ describe("connectors", { concurrency: process.env.CI ? 2 : 7 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("counts by itself when the model says after a No that it was done", async (t) => {
+    const w = await world(t, { model: "plays", connectors: { Tasks: "tasks" } });
+    const claim = { say: "It was added, so there are 99 tasks now." };
+    const add = { call: ["tasks_create_task", { title: "Buy bread" }] };
+    await w.orders(JSON.stringify([{ call: ["tasks_list_tasks", {}] }, add, claim, claim]));
+    await w.say("Add bread. And how many tasks are left then?");
+    await w.page.getByRole("button", { name: "No", exact: true }).click();
+    await w.page.getByText(/^Counted by L-Ai: \d+ open in “Tasks”\.$/).waitFor();
+    assert.doesNotMatch(await w.page.locator(".reply").innerText(), /It was added|99/);
+    await w.page.screenshot({ path: `${shots}/m10-counted.png` });
+    assert.deepEqual(w.problems, []);
+  });
+
   it("can be renamed, kept to local models, chosen by projects, switched off and removed", async (t) => {
     const w = await world(t, { model: "doer", connectors: { Tasks: "tasks", Notes: "notes" } });
     const { page } = w;

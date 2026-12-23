@@ -269,9 +269,18 @@ def checked(values: dict[str, Any], schema: dict[str, Any]) -> tuple[dict[str, A
     return values, f"{place + ': ' if place else ''}{error.message[:300]}"
 
 
+NO_RESULTS = re.compile(
+    r"(?:there (?:are|were) )?(?:no|0|zero) (?:\w+ ){0,2}(?:results?|matches|hits|entries|pages)"
+    r"(?: (?:were |was )?found)?"
+    r"(?: for .{0,300})?[.!]?|"
+    r"nothing (?:was )?found[.!]?|keine (?:ergebnisse|treffer)(?: gefunden)?[.!]?|لا توجد نتائج[.!]?",
+    re.I,
+)
+
+
 def found_nothing(text: str) -> bool:
-    """Whether a result is empty: no text, or JSON in which every list is empty."""
-    if not text.strip():
+    """Whether a result is empty: no text, "No results.", or JSON in which every list is empty."""
+    if not text.strip() or NO_RESULTS.fullmatch(text.strip()):
         return True
     try:
         said = json.loads(text)

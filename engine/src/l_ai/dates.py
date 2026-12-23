@@ -120,6 +120,17 @@ def _between(today: date, one: int, other: int) -> tuple[date, date] | None:
     return (first, last) if first and last else None
 
 
+def _in_a_month(today: date, month: int, one: str, other: str) -> tuple[date, date] | None:
+    """ "January 1 to 10"."""
+    first = _named(today, one, month, None)
+    if first is None or int(other) <= int(one):
+        return None
+    try:
+        return first, first.replace(day=int(other))
+    except ValueError:
+        return None
+
+
 def _named(today: date, day: str, month: int, year: str | None) -> date | None:
     """That day this year, or next year once it is well past."""
     for candidate in [_year(year)] if year else [today.year, today.year + 1]:
@@ -166,6 +177,14 @@ def _fixed(days: int) -> Make:
 
 # The first rule that fits wins, and what it took is not looked at again.
 RULES: list[tuple[str, Make]] = [
+    (rf"{B}(?:from\s+|between\s+)?({_month})\s+(\d{{1,2}})(?:st|nd|rd|th)?\s*(?:to|until|till|through|and|[-–])\s*(?:the\s+)?"
+     rf"(\d{{1,2}})(?:st|nd|rd|th)?{E}(?!\s+(?:{_month})|:)",
+     lambda m, today: _in_a_month(today, _month_name(m[1]), m[2], m[3])),
+    (rf"{B}(?:من\s+|vom\s+|from\s+)?(\d{{1,2}})\.?\s*(?:to|until|bis|الي|حتي|[-–])\s*(\d{{1,2}})\.?\s+({_month}){E}",
+     lambda m, today: _in_a_month(today, _month_name(m[3]), m[1], m[2])),
+    (rf"{B}(?:between|zwischen|بين)\s+(?:the\s+|dem\s+)?(\d{{1,2}})(?:st|nd|rd|th|\.)?\s+(?:and\s+|und\s+|و\s*)(?:the\s+|dem\s+)?"
+     rf"(\d{{1,2}})(?:st|nd|rd|th|\.)?\s+(?:of\s+)?({_month}){E}",
+     lambda m, today: _in_a_month(today, _month_name(m[3]), m[1], m[2])),
     (rf"{B}(\d{{4}})-(\d{{1,2}})-(\d{{1,2}})(?!\d)", lambda m, today: _named(today, m[3], int(m[2]), m[1])),
     (rf"{B}(\d{{1,2}})\.(\d{{1,2}})\.(\d{{4}}|\d\d)?(?!\d)", lambda m, today: _named(today, m[1], int(m[2]), m[3])),
     (rf"{B}(\d{{1,2}})(?:st|nd|rd|th|\.)?\s+(?:of\s+)?({_month}){E}(?:,?\s+(\d{{4}}))?",
@@ -298,7 +317,7 @@ def find(text: str, today: date) -> list[Found]:
     return found
 
 
-def _joined(text: str, one: Found, other: Found) -> bool:
+def joined(text: str, one: Found, other: Found) -> bool:
     """Whether one day is where something begins, and the other where it ends."""
     behind = text[one.at[1] : other.at[1]]
     if BETWEEN.search(plain(text[: one.at[0]])) and AND.match(plain(behind)):
@@ -309,14 +328,14 @@ def _joined(text: str, one: Found, other: Found) -> bool:
 def _goes_on(text: str, one: Found, other: Found) -> bool:
     """ "Monday to Friday": the Friday after that Monday, also on a Wednesday."""
     both = one.exact and other.exact and abs((other.first - one.first).days) < 7
-    return both and _joined(text, one, other)
+    return both and joined(text, one, other)
 
 
 def span(wish: str, today: date) -> tuple[date, date] | None:
     """The days from one to another: "Monday to Friday next week", "between the 28th and the 31st"."""
     found = find(wish, today)
     ends = [one for one in found if one.exact]
-    if len(ends) != 2 or not _joined(wish, *ends) or not today <= ends[1].first >= ends[0].first:
+    if len(ends) != 2 or not joined(wish, *ends) or not today <= ends[1].first >= ends[0].first:
         return None
     around = [one for one in found if not one.exact]  # "next week, from Monday to Friday"
     if any(one.last < ends[0].first or one.first > ends[1].first for one in around):
@@ -379,21 +398,32 @@ IN_A_MONTH = re.compile(
 )
 
 
-def month(wish: str, today: date) -> tuple[date, date] | None:
-    """The month that a wish about what is due names: "in January", or the days until then for "before January".
+def months(wish: str, today: date) -> list[Found]:
+    """The months that a wish about what is due names: "in January", or the days until then for "before January".
 
-    Only for such wishes: "I was in Rome in May" is about the past. None when it names other days too."""
-    named = [*IN_A_MONTH.finditer(_even(wish)[0])]
-    if len(named) != 1 or find(wish, today):
-        return None
-    one = named[0]
-    number = MONTH_NAMES[one[3]]
-    year = int(one[4]) if one[4] else today.year + (number < today.month)
-    first = date(year, number, 1)
-    last = _months_later(first, 1) - timedelta(1)
-    if one[2] and first > today:
-        return today, first - timedelta(1)
-    return (max(first, today), last) if last >= today else None
+    Only for such wishes: "I was in Rome in May" is about the past."""
+    low, places = _even(wish)
+    taken = [one.at for one in find(wish, today)]  # "the 5th of January" is a day
+    named = []
+    for one in IN_A_MONTH.finditer(low):
+        at = places[one.start()], places[one.end() - 1] + 1
+        if any(at[0] < end and start < at[1] for start, end in taken):
+            continue
+        number = MONTH_NAMES[one[3]]
+        year = int(one[4]) if one[4] else today.year + (number < today.month)
+        first = date(year, number, 1)
+        last = _months_later(first, 1) - timedelta(1)
+        if one[2] and first > today:
+            named.append(Found(wish[at[0] : at[1]], today, first - timedelta(1), at))
+        elif last >= today:
+            named.append(Found(wish[at[0] : at[1]], max(first, today), last, at))
+    return named
+
+
+def month(wish: str, today: date) -> tuple[date, date] | None:
+    """The month, when a wish names only that."""
+    named = months(wish, today)
+    return (named[0].first, named[0].last) if len(named) == 1 and not find(wish, today) else None
 
 
 def _even(text: str) -> tuple[str, list[int]]:

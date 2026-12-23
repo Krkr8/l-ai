@@ -189,7 +189,8 @@ function ModelStep({ heading, back, finish }: ModelProps) {
     return (
       <Step heading={heading} title={t("welcome.ready", { model: choice.model.label })} back={back}>
         <Check size={40} className="good" />
-        <button type="button" className="button main large" onClick={finish}>
+        {/* biome-ignore lint/a11y/noAutofocus: the only thing on this page, and what was clicked before is gone */}
+        <button type="button" className="button main large" autoFocus onClick={finish}>
           {t("welcome.start")}
         </button>
       </Step>

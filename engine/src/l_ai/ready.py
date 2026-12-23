@@ -189,11 +189,7 @@ LONG = re.compile(
 ALL_OF_IT = re.compile(
     r"\b(?:in total|total|altogether|overall|in all|(?:this|next|the whole) year|insgesamt|(?:next|coming) months|"
     r"(?:in|next) (?:the )?(?:next )?(?:\d+|two|three|four|five|six|a few|several|couple of) "
-    r"(?:weeks|months)|fortnight|"
-    + "|".join(f"(?:in|until|till|before|by|for|of|next|bis|im) {month.lower()}" for month in (
-        *dates.MONTHS, "januar", "februar", "marz", "mai", "juni", "juli", "oktober", "dezember"))
-    + r")\b|المجموع|اجمالي|بالكامل|هذا العام|هذه السنه|الاشهر القادمه|الاسابيع القادمه|"
-    r"(?:في|حتي|قبل|شهر) (?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)"
+    r"(?:weeks|months)|fortnight)\b|المجموع|اجمالي|بالكامل|هذا العام|هذه السنه|الاشهر القادمه|الاسابيع القادمه"
 )  # fmt: skip
 
 
@@ -209,7 +205,7 @@ def days_for(wish: str, ahead: int, today: date) -> int:
         days = max(days, (_end_of_month(today) - today).days)
     if NEXT_MONTH.search(asks):
         days = max(days, (_end_of_month(_end_of_month(today) + timedelta(1)) - today).days)
-    named, begins = [], 0
+    named, begins = [(one.last - today).days for one in dates.months(wish, today)], 0
     for one in dates.find(wish, today):
         until = dates.limit(wish[begins : one.at[1]], today)  # "before New Year, and is Saturday free?"
         after = FAR if AFTER.search(plain(wish[: one.at[0]])) else 0
@@ -221,31 +217,48 @@ def days_for(wish: str, ahead: int, today: date) -> int:
 def asked_days(wish: str, today: date) -> list[tuple[date, date]]:
     """The days that a wish names, when it isn't only about today: "tomorrow", "on Friday", "the 25th".
 
-    As first and last day, which are the same except for "next month". None of them when it means what lies before or
-    after a day: "until Friday", "from Monday to Friday", "in two weeks". A weekend is two days."""
-    span = dates.month(wish, today) or dates.span(wish, today)
-    if span and span[0] > today:
-        return [span]
-    found = [one for one in dates.find(wish, today) if one.last >= today]
-    if len(found) == 1 and AFTER.search(plain(wish[: found[0].at[0]])):  # "is there anything after New Year?"
-        return [(found[0].last + timedelta(1), found[0].last + timedelta(FAR))]
-    days: set[tuple[date, date]] = set()
-    for one in found:
-        long = (one.last - one.first).days > 1
-        if (
-            (long and one.first <= today)
-            or SEVERAL_DAYS.search(plain(wish[: one.at[0]]))
-            or LONG.search(plain(one.words).strip())
-        ):
+    As first and last day, which are the same except for "next month" or "from Monday to Friday". None of them when all
+    of it lies before a day ("until Friday"), or when nobody can say which days are meant ("in two weeks"). A weekend is
+    two days."""
+    if span := dates.month(wish, today) or dates.span(wish, today):
+        return [span] if span[0] > today else []
+    found = dates.find(wish, today)
+    single: set[tuple[date, date]] = set()
+    spans = {(one.first, one.last) for one in dates.months(wish, today)}
+    at = begins = 0
+    while at < len(found):
+        one, other = found[at], found[at + 1] if at + 1 < len(found) else None
+        at += 1
+        if other and one.exact and other.exact and one.first <= other.first and dates.joined(wish, one, other):
+            spans.add((one.first, other.first))
+            at, begins = at + 1, other.at[1]
+            continue
+        front, until = plain(wish[begins : one.at[0]]), dates.limit(wish[begins : one.at[1]], today)
+        begins = one.at[1]
+        if until is not None:
+            spans.add((today, today + timedelta(until)))
+        elif one.last < today:
+            continue
+        elif AFTER.search(front):  # "is there anything after New Year?"
+            spans.add((one.last + timedelta(1), one.last + timedelta(FAR)))
+        elif SEVERAL_DAYS.search(front) or LONG.search(plain(one.words).strip()):
             return []
-        days |= {(one.first, one.last)} if long else {(day, day) for day in (one.first, one.last) if day >= today}
-    return sorted(days) if days and max(days)[1] > today else []
+        elif (one.last - one.first).days > 1:
+            spans.add((one.first, one.last))
+        else:
+            single |= {(day, day) for day in (one.first, one.last) if day >= today}
+    spans = {(max(first, today), last) for first, last in spans if last >= today}
+    from_now = max((last for first, last in spans if first == today), default=None)
+    if from_now and all(last <= from_now for _, last in spans | single):
+        return []  # one list from today on tells all of it
+    days = sorted(spans | single)
+    return days if days and max(last for _, last in days) > today else []
 
 
 def is_far(wish: str, today: date) -> bool:
     """About more than a week. Then the app counts and tells by itself: a model takes what it sees for all there is."""
     asks = plain(wish)
-    if any((one.last - today).days > 7 for one in dates.find(wish, today)):
+    if any((one.last - today).days > 7 for one in (*dates.find(wish, today), *dates.months(wish, today))):
         return True
     return any(one.search(asks) for one in (THIS_MONTH, NEXT_MONTH)) or _is_about_all(wish, today)
 
@@ -255,7 +268,7 @@ def _is_about_all(wish: str, today: date) -> bool:
     if ALL_OF_IT.search(asks):
         return True
     spans = (SPAN, LATE, NEXT_DAY, DAYS_ON, THIS_MONTH, NEXT_MONTH)
-    named = dates.find(wish, today) or any(one.search(asks) for one in spans)
+    named = dates.find(wish, today) or dates.months(wish, today) or any(one.search(asks) for one in spans)
     return HOW_MANY.search(asks) is not None and not named
 
 
@@ -337,7 +350,8 @@ class _Teller:
         now, late, coming = (self.found.get(what, []) for what in ("today", "overdue", "next"))
         said, count = [], 0
         for day, last in days:
-            there = [one for one in coming if one[1].day and day <= one[1].day <= last]
+            within = coming if day > self.today or last == self.today else [*now, *coming]
+            there = [one for one in within if one[1].day and day <= one[1].day <= last]
             count += len(now if last == self.today else there)
             if last == self.today:
                 said.append(self._line("today", now, whole="nothing_today"))
@@ -345,7 +359,8 @@ class _Teller:
                 said.append(self._line("tomorrow", there, whole="nothing_tomorrow"))
             else:
                 said.append(self._on(day, last, there, HOW_MANY.search(asks) is not None))
-        if len(days) > 1 and HOW_MANY.search(asks) and self.material.whole:
+        alike = all(day == last for day, last in days)  # "on Friday, and how many in January" are two questions
+        if len(days) > 1 and alike and HOW_MANY.search(asks) and self.material.whole:
             said.append(self.say["together"].format(count=count))
         said.append(self._line("late", late, whole="nothing_late" if LATE.search(asks) else ""))
         return " ".join(one for one in said if one)

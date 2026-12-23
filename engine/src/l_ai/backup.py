@@ -47,7 +47,8 @@ TYPES = {"image/png": "image", "image/jpeg": "image", "application/pdf": "pdf", 
 STEPS = ("summing_up", "fetching_program", "starting_model")
 NOTES = ("main_in_part", "file_in_part", "cant_see", "no_tools", "nothing_changed", "left_out", "too_long_to_finish",
          "switched_off", "out_of_reach", "from_before", "in_circles", "began_again", "waits", "is_off", "not_here",
-         "not_looked")  # fmt: skip
+         "not_looked", "counted", "found_nothing",
+         "seen_in_part")  # fmt: skip
 ENDED = ("done", "refused", "unsure", "not_sent", "no", "dropped", "stopped")
 GROUPS = ("overdue", "today", "next", "undated", "done")
 
@@ -541,6 +542,8 @@ def _part(value: Any, where: str, role: str, number: int) -> dict[str, Any]:
                 part["data"]["name"] = data.text("name", 200)
             if data.has("percent"):
                 part["data"]["percent"] = data.number("percent", 0, 0, 100)
+            if data.has("count"):
+                part["data"]["count"] = data.number("count", 0)
             if data.has("since"):
                 part["data"]["since"] = data.number("since", 0)
             if data.has("problem"):

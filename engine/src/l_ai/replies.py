@@ -16,7 +16,7 @@ from .actions import Actions
 from .chats import Chats, NotFound
 from .connectors import Connectors
 from .context import Memory, Said, shorten, tokens, weight, with_summary
-from .dealing import RESULTS, TOOLS, Dealing, Turns, asks_beside_an_order, asks_to_remember, only_asks
+from .dealing import RESULTS, TOOLS, Dealing, Turns, asks_beside_an_order, asks_to_remember, only_asks, tells_a_number
 from .files import Files
 from .local import ASKING
 from .mainfile import MainFile
@@ -746,22 +746,40 @@ class Replies:
                     continue
                 if then == "note":
                     self.chats.new_part(chat, message, "note", data={"what": "nothing_changed"})
+                elif then == "in_vain":
+                    self.chats.new_part(chat, message, "note", data={"what": "found_nothing"})
                 elif then == "unseen" and not dealing.tells_why():
                     self.chats.new_part(chat, message, "note", data={"what": "not_looked"})
                 elif then == "cut" and written:
                     self.chats.drop_part(message, written)
-                    if text := dealing.without_groundless(text):
+                    in_part = tells_a_number(text) and dealing.saw_only_a_part()
+                    text = dealing.without_groundless(text)
+                    if count := dealing.counts_itself(text):  # what is left doesn't tell the number that was asked for
+                        text = "" if tells_a_number(text) else text
+                    if text:
                         writer.add("text", text)
                         writer.end()
-                    if not dealing.tells_why():
+                    if count:
+                        self.chats.new_part(chat, message, "note", data=count)
+                    if in_part:
+                        self.chats.new_part(chat, message, "note", data={"what": "seen_in_part"})
+                    elif not dealing.tells_why():
                         self.chats.new_part(chat, message, "note", data={"what": "not_looked"})
+                elif then == "count":
+                    if written and dealing.count:
+                        self.chats.drop_part(message, written)
+                        text = ""
+                    elif not text.strip() and not dealing.count:
+                        raise ModelProblem("broken", "The answer was empty.")
+                    if dealing.count:  # the app has counted, so nobody needs the model for that
+                        self.chats.new_part(chat, message, "note", data=dealing.count)
                 elif then in ("drop", "broken") and written:
                     self.chats.drop_part(message, written)
                     text = ""
                 if then == "broken":
                     raise ModelProblem("broken", "The answer was raw data.")
             if not calls:
-                if not text.strip() and then != "cut" and not any(turn.role == "tool" for turn in extra):
+                if not text.strip() and then not in ("cut", "count") and not any(turn.role == "tool" for turn in extra):
                     raise ModelProblem("broken", "The answer was empty.")
                 if extra:
                     self.turns.keep(message, Turn("assistant", text))

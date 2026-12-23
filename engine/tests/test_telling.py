@@ -241,6 +241,29 @@ def test_a_month_alone_is_all_of_it() -> None:
     assert dates.month("I may go out.", NOW.date()) is None
 
 
+def test_each_question_keeps_its_own_days() -> None:
+    def day(month: int, number: int) -> date:
+        return date(2026 if month == 12 else 2027, month, number)
+
+    friday, january = (day(12, 25), day(12, 25)), (day(1, 1), day(1, 31))
+    for wish, days in {
+        "What is on Friday and how many tasks do I have in January?": [friday, january],
+        "ماذا لدي يوم الجمعة وكم مهمة لدي في يناير؟": [friday, january],
+        "What is due on Friday, and what is due from January 1 to January 10?": [friday, (day(1, 1), day(1, 10))],
+        "What is on before Christmas, and what do I have between January 4 and January 20?":
+            [(day(12, 22), day(12, 24)), (day(1, 4), day(1, 20))],
+        "What do I have this month, and what is on January 5?": [(day(12, 22), day(12, 31)), (day(1, 5), day(1, 5))],
+        "What is due January 1 to 10?": [(day(1, 1), day(1, 10))], "ماذا لدي من 1 إلى 10 يناير؟": [(day(1, 1), day(1, 10))],
+        "What do I have between 3 and 5 January?": [(day(1, 3), day(1, 5))], "ماذا لدي بين 3 و5 يناير؟": [(day(1, 3), day(1, 5))],
+        "What do I have between the 3rd and the 5th of January?": [(day(1, 3), day(1, 5))],
+        "Was habe ich zwischen dem 3. und 5. Januar?": [(day(1, 3), day(1, 5))], "What is due on January 5?": [(day(1, 5),) * 2],
+    }.items():  # fmt: skip
+        assert ready.asked_days(wish, NOW.date()) == days, wish
+        assert ready.days_for(wish, 0, NOW.date()) == (days[-1][1] - NOW.date()).days, wish
+    said = ready.plainly(mixed("What do I have this month, and how many are there on January 5?", 14))
+    assert "December 22 to December 31" in said and "January 5" in said and "Together" not in said
+
+
 def test_a_count_keeps_its_own_days_beside_another_question() -> None:
     assert ready.days_for("How many tasks before New Year, and is Saturday free?", 0, NOW.date()) == 9
     assert ready.days_for("Is Saturday free, and how many tasks before New Year?", 0, NOW.date()) == 9
@@ -511,3 +534,21 @@ def test_the_app_answers_for_a_named_day(live: Live) -> None:
         assert data["why"] == "" and data["ahead"] == 20 and len(here.models.log) == asked
 
     live(check)
+
+
+def test_the_days_that_were_asked_about_stand_in_the_list() -> None:
+    today = NOW.date()
+    many = [facts.Entry(f"No. {n}", "Tasks", today + timedelta(1 + n // 5), owed=True) for n in range(100)]
+    groups = facts.groups(many, today, 30)
+
+    def shown(*days: tuple[date, date]) -> list[str]:
+        (only,) = facts.as_data(groups, days)
+        assert only["count"] == 100
+        return [one["title"] for one in only["entries"]]
+
+    assert shown() == [f"No. {n}" for n in range(12)]
+    week = (today + timedelta(4), today + timedelta(6))
+    assert shown(week) == [f"No. {n}" for n in range(15, 30)]
+    late = (today + timedelta(20), today + timedelta(20))
+    assert shown(late) == [f"No. {n}" for n in (*range(7), *range(95, 100))]
+    assert len(shown((today, today + timedelta(30)))) == 40

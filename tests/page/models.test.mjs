@@ -71,6 +71,25 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("the first start ends with Enter when a model is there already", async (t) => {
+    const { page, problems } = await world(t, { model: "echo" });
+    await page.evaluate(() =>
+      fetch("/api/settings", {
+        method: "PATCH",
+        body: '{"welcomed":false}',
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await page.getByRole("button", { name: "Continue" }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByRole("heading", { name: "Choose a look" }).waitFor();
+    await page.getByRole("button", { name: "Continue" }).press("Enter");
+    await page.getByRole("button", { name: "Start" }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByPlaceholder("Write to").waitFor();
+    assert.deepEqual(problems, []);
+  });
+
   it("a cloud says what is wrong with a key, and is always marked", async (t) => {
     const w = await world(t, { model: "echo" });
     const { page } = w;

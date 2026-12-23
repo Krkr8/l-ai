@@ -6,7 +6,7 @@ and counts in a scheduled message come only from here, never from a model.
 
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -28,6 +28,7 @@ DETAILS = ("priority", "category", "project", "list", "location", "place", "from
 BULLET = re.compile(r"^\s*(?:[-*•–]|\d{1,3}[.)])\s+(?:\[([ xX])\]\s*)?(.+)$")
 LONGEST = 160  # letters of a title
 SHOWN = 12  # entries of a group that stand in the message
+MOST_SHOWN = 40  # when somebody asked about days with more than that
 DEEPEST = 8
 
 
@@ -197,8 +198,20 @@ def groups(found: list[Entry], today: date, ahead: int) -> list[Group]:
     return [Group(name, tuple(some)) for name, some in sorted_.items() if some]
 
 
-def as_data(found: list[Group]) -> list[dict[str, Any]]:
-    """For the page, which has the words for it."""
+def _shown(group: Group, days: Sequence[tuple[date, date]]) -> list[Entry]:
+    """The first ones, and before them those of the days that somebody asked about. All in their order."""
+    if group.what == "undated":
+        return list(group.entries[:5])
+    asked = [
+        number for number, one in enumerate(group.entries)
+        if one.day and any(first <= one.day <= last for first, last in days)
+    ][:MOST_SHOWN]  # fmt: skip
+    others = [number for number in range(len(group.entries)) if number not in asked]
+    return [group.entries[number] for number in sorted(asked + others[: max(SHOWN - len(asked), 0)])]
+
+
+def as_data(found: list[Group], days: Sequence[tuple[date, date]] = ()) -> list[dict[str, Any]]:
+    """For the page, which has the words for it. The [days] are those that somebody asked about."""
     return [
         {
             "what": group.what,
@@ -208,7 +221,7 @@ def as_data(found: list[Group]) -> list[dict[str, Any]]:
                     "title": one.title, "from": one.source, "time": one.time,
                     "day": one.day.isoformat() if one.day else None,
                 }
-                for one in group.entries[: SHOWN if group.what != "undated" else 5]
+                for one in _shown(group, days)
             ],
         }
         for group in found

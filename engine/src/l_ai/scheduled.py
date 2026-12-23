@@ -506,7 +506,8 @@ class Scheduled:
         if words:
             self.chats.new_part(chat, message, "text", words)
         data = {
-            "groups": facts.as_data(shown.groups), "ahead": row["ahead"], "why": why, "looked": bool(came),
+            "groups": facts.as_data(shown.groups, ready.asked_days(row["wish"], now.date())),
+            "ahead": row["ahead"], "why": why, "looked": bool(came),
             "texts": [{"from": where, "text": text[:1500]} for where, text in shown.texts] if not words else [],
             "trouble": [
                 {"from": one.where, "problem": one.problem, "connector": about["connector"]}

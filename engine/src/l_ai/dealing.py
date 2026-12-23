@@ -72,6 +72,49 @@ THE_REST = (
     "left it as it was, and then answer that other question in full. Look up what you need for it. What was to be "
     "changed or deleted is still there as before, and it counts."
 )
+NOT_CHANGED = (
+    "[From the app, not from the person: that isn't true. The person pressed No, so it didn't happen: nothing was "
+    "added, changed or deleted, and every number is as it was before. Answer once more. Say that it wasn't done, and "
+    "then answer what else they asked.]"
+)
+A_CHANGE = re.compile(  # said of something that was refused, in whatever order of words
+    r"\b(?:added|adding|marked|completed|completing|created|creating|deleted|deleting|removed|removing|moved|moving|"
+    r"updated|updating|changed|renamed|reopened|scheduled|saved|ticked|booked|done|finished|"
+    r"abgehakt|hinzugefugt|erstellt|angelegt|geloscht|entfernt|verschoben|geandert|eingetragen|markiert|umbenannt|"
+    r"aktualisiert|gespeichert|erledigt)\b|اضاف|اضيف|اضفت|حذف|انشا|انشي|اكتمل|اكتمال|اكمل|اكمال|انجز|انجاز|نقل|عدلت|"
+    r"تعديل|تحديث|تغيير|تسجيل|سجلت|الجديد"
+)
+REFUSED = re.compile(
+    r"\b(?:not|nothing|no|never|t|cannot|without|declin\w*|refus\w*|reject\w*|cancel\w*|abort\w*|unchanged|nicht|"
+    r"nichts|keine?n?|abgelehnt|abgebrochen|unverandert)\b|لم |لن |ليس|بدون|دون |رفض|الغاء|الغيت|كما هي|كما هو|\bلا\b"
+)
+STILL_TO_DO = (
+    "[From the app, not from the person: they asked you to change something, and you called no tool for that yet. If "
+    "you found what they mean, call the tool for it now. The person is asked before anything is changed. Then answer "
+    "the rest. If it can't be done, say so and why.]"
+)
+AN_ORDER = re.compile(  # at the beginning of a sentence, for something that stands in a list
+    r"^ *(?:(?:please|and|also|then|now|ok|okay|bitte|und|dann|من فضلك) +)*"
+    r"(?:(?:can|could|will|would) you (?:please )?)?"
+    r"(?:add|complete|finish|mark|tick|check off|delete|remove|move|postpone|rename|cancel|reopen|losch\w*|streich\w*|"
+    r"verschieb\w*|hake?|erledig\w*|اضف|اكمل|انه|احذف|امسح|انقل|اجل|علم|الغ)\b"
+)
+EMPTY_SEARCH = (
+    "[From the app, not from the person: the search found nothing, and your answer doesn't say so. Answer once more. "
+    "Say first that the search found nothing. What you remember yourself you may add, but say that it is from memory "
+    "and may be wrong.]"
+)
+NO_RESULT = re.compile(  # "nothing", but not "nothing more"
+    r"\b(?:nothing|no (?:\w+ )?(?:results?|information|matches|answers?|sources?|pages?)|without (?:any )?results?|"
+    r"empty|(?:not|t) (?:\w+ )?(?:find|return|bring|give|show)\w*|nichts|keine? (?:\w+ )?(?:ergebnis\w*|treffer|"
+    r"informationen))\b(?! (?:any )?(?:more|other|else|further|additional|weitere\w*))|"
+    r"لم (?:\w+ )?(?:اجد|اعثر|يعثر|يجد|يظهر|تظهر|يسفر|تسفر|يعط|تعط|يات|تات)|"
+    r"لا (?:توجد|يوجد|نتائج)|(?:اي|بدون|دون) نتائج|لا شيء|لا شيئ"
+)
+NOT_ANSWERED = (
+    "[From the app, not from the person: your answer was empty. Answer now what they asked, in words, from what you "
+    "know and what was looked up.]"
+)
 PART_OF_IT = (
     "[From the app, not from the person: you haven't seen all of it. What you looked up shows only some days or some "
     "words, or it is from before a change. Call the tool that lists them once more, now without any date and without "
@@ -93,10 +136,20 @@ WRONG_COUNT = (
 )
 ONLY_HOW_MANY = re.compile(  # the words of a question about all there is, and about nothing special
     r"how|many|tasks?|to|dos?|i|have|left|are|there|in|total|all|altogether|now|still|open|remain(?:ing)?|currently|my|"
-    r"and|so|then|of|them|is|the|number|what|s|on|list|wie|viele|aufgaben|habe|ich|noch|offen|insgesamt|sind|es|ubrig|"
-    r"jetzt|und|و?كم|عدد|مهمه|مهام|المهام|لدي|عندي|بقيت?|تبقت?|تبقي|(?:ال)?متبقيه|الان|(?:ال)?مفتوحه|في|"
+    r"and|so|then|after|that|this|will|be|of|them|is|the|number|what|s|on|list|wie|viele|aufgaben|habe|ich|noch|offen|insgesamt|sind|es|ubrig|"
+    r"jetzt|und|و?كم|عدد|مهمه|مهام|المهام|لدي|عندي|بقيت?|[ست]?تبقت?|س?[تي]بقي|(?:ال)?(?:متبقيه|باقيه)|الان|حاليا|بعد|ذلك|(?:ال)?مفتوحه|في|"
     r"المجموع|هناك|من|لا|"
     r"تزال|ما|زالت"
+)
+ONE = re.compile(r"\b(?:one|a single|eine?)\b|واحد")
+WRONG_VALUES = (
+    "[From the app, not from the person: {name} can be reached and works. It only refused the values you sent: {said} "
+    "Call the tool again without the value that was wrong. Then do what the person asked.]"
+)
+OUT_OF_REACH = re.compile(
+    r"\b(?:can t|cannot|couldn t|could not|unable to|not able to)\b.{0,40}\b(?:reach|access|connect|open|look|retrieve|"
+    r"get)\b|\b(?:not (?:available|reachable)|unavailable|nicht erreich\w*)\b|"
+    r"لا (?:يمكنني|استطيع|يمكن) (?:ال)?(?:وصول|اتصال)|تعذر|غير متاح"
 )
 NO_ACCESS = re.compile(
     r"\b(?:don t|do not) (?:\w+ )?have (?:\w+ )?access\b|\bno access\b|\bkeinen zugriff\b|ليس لدي (?:وصول|صلاحي)|"
@@ -105,6 +158,10 @@ NO_ACCESS = re.compile(
 SAID_NO = (
     "[From the app, not from the person: you could look there. The person just said no to it. Answer once more, and "
     "say that you didn't look because they said no.]"
+)
+ONLY_BEFORE = (
+    "Nothing was sent, and no card was shown: the person asks what was looked up or found before, and not for a new "
+    "search. Tell them that."
 )
 ONLY_ASKED = (
     "Nothing was sent, and no card was shown: the person said no to looking something up, and never asked for a "
@@ -270,6 +327,7 @@ ABOUT_A_PLAN = re.compile(r"\b(?:plan|schedule|timetable|training|above|stundenp
 ASKS_WHAT_WAS_DONE = re.compile(
     r"\b(?:did|have|has|were|was|which|what)\b.{0,60}\b(?:look(?:ed)? (?:\w+ )?up|search(?:ed)?|sen[dt]|googled?)\b|"
     r"\b(?:which|what|how many)\b.{0,30}\b(?:searches|lookups|requests)\b|"
+    r"\bwhat (?:did|have) you (?:find|found|seen?|got?)\b|\bwas hast du gefunden\b|ماذا وجدت|"
     r"\b(?:welche|wie viele)\b.{0,30}\b(?:suchen|suchanfragen|abfragen)\b|(?:اي|كم) (?:عمليات |عمليه )?بحث|"
     r"\b(?:hast|wurde|was)\b.{0,60}\b(?:gesucht|nachgesehen|nachgeschaut|gesendet)\b|"
     r"(?:هل|ماذا|ما) .{0,40}(?:بحثت|البحث|ارسلت|ارسال)"
@@ -386,6 +444,17 @@ def claims_a_change(text: str) -> bool:
     return any(CLAIMS.search(one) and not NEGATION.search(one) for one in map(plain, sentences))
 
 
+def claims_what_was_refused(sentence: str) -> bool:
+    """Whether a sentence speaks of a change as done. Asked only when the person said no to it."""
+    clauses = map(plain, re.split(r"[.!?؟:;,،\n]+|\s(?:and|und|but|aber)\s", sentence))
+    return any(A_CHANGE.search(one) and not REFUSED.search(one) for one in clauses)
+
+
+def tells_a_number(sentence: str) -> bool:
+    words = plain(re.sub(r"\d{4}-\d\d-\d\d", "", sentence)).split()
+    return any(word.isdecimal() or word in COUNTS for word in words) and not CANT.search(plain(sentence))
+
+
 def claims_it_saved(text: str) -> bool:
     """Whether an answer beside a card for the main file says that the line is in the file already."""
     return any(
@@ -458,6 +527,27 @@ def asks_beside_an_order(text: str) -> bool:
     ]
     parts = [plain(one) for one in parts if len(one.split()) > 1]
     return len(parts) > 1 and any(QUESTION.search(one) for one in parts)
+
+
+def gives_an_order(text: str) -> bool:
+    """ "Complete the car task, and how many are left?" Not "what did I complete?"."""
+    return any(AN_ORDER.search(plain(one)) for one in re.split(r"[.!?؟;\n]+", text))
+
+
+def _the_count(text: str) -> list[str]:
+    """The parts of a message that ask how many there are: "Complete the car task, *and how many are left*?"."""
+    parts = re.split(
+        r"[.!?؟;,،\n]+|\s(?=(?:and|und|then)\s(?:(?:then|also)\s)?(?:how many|wie viel))|\s(?=و\s?كم\b)",
+        text,
+        flags=re.I,
+    )
+    return [one for one in parts if HOW_MANY.search(plain(one))]
+
+
+def asks_how_many(text: str) -> bool:
+    """ "How many tasks are open?" Not how many somebody finished, or how many one can do in a day."""
+    asks = plain(". ".join(_the_count(text)))
+    return HOW_MANY_THERE.search(asks) is not None and not OTHER_THINGS.search(asks)
 
 
 def asks_for_a_change(text: str) -> bool:
@@ -687,6 +777,8 @@ class Dealing:
         self.away = True
         self.allowed: list[str] | None = None
         self.said = ""  # the newest message of the person
+        self.reminded = False  # once in a reply, that a change was asked for
+        self.count: dict[str, Any] | None = None  # what the app says when the model can't count
         self.with_files = False  # whether files came along with it
         self.when = datetime.now()
         self.origins = Origins()
@@ -747,7 +839,8 @@ class Dealing:
     def asks_for_their_day(self) -> bool:
         asks = plain(self.said)
         named = bool(dates.find(self.said, self.when.date()))
-        return is_about_their_day(self.said) or bool(LATE.search(asks) or (named and THEIRS.search(asks)))
+        about = is_about_their_day(self.said) or asks_how_many(self.said)
+        return about or bool(LATE.search(asks) or (named and THEIRS.search(asks)))
 
     def no_to_looking(self) -> bool:
         """Whether the person said no to a lookup in this reply. One no is enough."""
@@ -851,7 +944,7 @@ class Dealing:
                     "The person pressed No, so it didn't happen. That was their decision and no error, and nobody "
                     "else refused it. Accept that, and don't offer it again."
                     + (f" {THE_REST}" if asks_beside_an_order(self.said) else "")
-                    + f"\n{PART_OF_IT if self._saw_only_a_part() else self._on_the_whole()}".rstrip()
+                    + f"\n{PART_OF_IT if self.saw_only_a_part() else self._on_the_whole()}".rstrip()
                 ), False
             case "dropped":
                 return "The person didn't decide and went on. It didn't happen.", False
@@ -918,7 +1011,10 @@ class Dealing:
         if doubt := self._guessed(usable, values) or self._odd_date(usable, values) or self._made_up(usable, values):
             return self._answer(call, doubt, True)
         mine = [row for row in self.actions.of(self.message) if row["connector"] == usable.connector]
-        if any(row["tool"] == usable.name and json.loads(row["input"]) == values for row in mine):
+        # After a change, the same list is another one. The change itself stays where it is, so nothing is done twice.
+        changed = max((n for n, row in enumerate(mine) if row["changes"] and row["state"] == "done"), default=-1)
+        since = mine if usable.changes else mine[changed + 1 :]
+        if any(row["tool"] == usable.name and json.loads(row["input"]) == values for row in since):
             return self._answer(call, "You asked for exactly this before. Use what came out of it.", True)
         own = self.origins.results.get(usable.connector, [])
         if usable.changes:
@@ -934,6 +1030,8 @@ class Dealing:
             )  # fmt: skip
             return None
         why, spent = self._reason_to_ask(usable, values)
+        if why and ASKS_WHAT_WAS_DONE.search(plain(self.said)):
+            return self._answer(call, ONLY_BEFORE, True)
         if why and self.no_to_looking():
             return self._answer(call, "The person said no to looking something up. Answer without it.", True)
         if why:
@@ -1069,17 +1167,25 @@ class Dealing:
     def untrue(self, text: str) -> tuple[str, str]:
         """What the model hears when its last words can't stay, and what to do if it says so again: "note" tells the
         person that nothing was changed, "drop" leaves only the card, which says it right, "cut" takes out the sentences
-        that nobody can know, "unseen" tells that nothing was looked up, "broken" is no answer."""
+        that nobody can know, "unseen" tells that nothing was looked up, "count" lets the app say the number, "broken"
+        is no answer."""
         if is_raw(text) and not WANTS_RAW.search(plain(self.said)):
             return NOT_RAW, "broken"
         if self.only_says_so(text):
             return NOT_DONE, "note"
+        if not text.strip():
+            only_looked = bool(self._lookups()) and not self._changes()
+            lost = only_looked or (self._refused() and asks_beside_an_order(self.said))
+            return (self._miscounted(text) or NOT_ANSWERED, "count") if lost else ("", "")
         if any(name in text and name not in self.said for name in ("suggest_for_main_file", FIND.name)):
             return NOT_NAMED, ""
         if self._suggested() and claims_it_saved(text):
             return NOT_SAVED, "drop"
         if not self._suggested() and claims_it_wrote(text):
             return NOT_OFFERED, "note"
+        if not self.reminded and self._left_undone(text):
+            self.reminded = True
+            return STILL_TO_DO, ""
         for says, why in self._groundless():
             if says(text):
                 return why, "cut"
@@ -1089,10 +1195,14 @@ class Dealing:
             return IT_IS_ON.format(names=names), ""
         if self.no_to_looking() and NO_ACCESS.search(plain(text)):
             return SAID_NO, ""
-        if self._saw_only_a_part() and not HONEST.search(plain(text)):
+        if (row := self._only_wrong_values()) and OUT_OF_REACH.search(plain(text)):
+            return WRONG_VALUES.format(name=row["connector_name"], said=self.actions.result(row)[:300]), ""
+        if self.saw_only_a_part() and not HONEST.search(plain(text)):
             return PART_OF_IT, "unseen"
         if right := self._miscounted(text):
-            return WRONG_COUNT.format(right=right), ""
+            return right, "count"
+        if self._searched_in_vain() and not NO_RESULT.search(plain(text)):
+            return EMPTY_SEARCH, "in_vain"
         if self._gives_up(text):
             return LOOK_FIRST.format(names=self.names, days=""), ""
         if self._hides_that_nobody_looked(text) and (why := self._day_unseen()):
@@ -1111,6 +1221,21 @@ class Dealing:
             return NOT_EMPTY, ""
         return "", ""
 
+    def _left_undone(self, text: str) -> bool:
+        """Whether the model found what was to be changed, and then called nothing for it."""
+        if not self.can_change() or self._changes() or not gives_an_order(self.said) or re.search(r"[?؟]\s*$", text):
+            return False
+        looked = [row for row in self._lookups() if row["state"] == "done"]
+        can = {one.connector for one in self.offer.by_name.values() if one.changes}
+        return any(row["connector"] in can and not toolbox.found_nothing(self.actions.result(row)) for row in looked)
+
+    def _searched_in_vain(self) -> bool:
+        """Whether the web was searched for this answer, and brought nothing at all."""
+        rows = [row for row in self._lookups() if row["state"] == "done"]
+        if not rows or not all(_is_the_web(row["connector_name"]) for row in rows):
+            return False
+        return all(toolbox.found_nothing(self.actions.result(row)) for row in rows)
+
     def _called_off(self, text: str) -> str:
         """The connectors that work, while the answer says that they are off or have to be switched on."""
         said = [one for one in map(plain, re.split(r"[.!?؟\n]+", text)) if TURN_IT_ON.search(one)]
@@ -1121,16 +1246,19 @@ class Dealing:
 
     def _asks_for_all(self) -> bool:
         """ "How many tasks are left?", without a day: only the whole list can tell."""
-        asks = plain(self.said)
-        if LATE.search(asks) or OTHER_THINGS.search(asks) or self._asked_days() or self.with_files:
+        asks, order, counts = plain(self.said), gives_an_order(self.said), ". ".join(_the_count(self.said))
+        if LATE.search(asks) or OTHER_THINGS.search(plain(counts)) or self.with_files:
+            return False
+        if (
+            dates.find(counts, self.when.date()) if order else self._asked_days()
+        ):  # "add it for tomorrow" asks for no day
             return False
         if dates.month(self.said, self.when.date()) or self.told_before() or dates.THIS_MONTH.search(asks):
             return False
-        changes = any(row["changes"] for row in self.actions.of(self.message))
-        beside = changes and asks_beside_an_order(self.said) and WHAT_IS_LEFT.search(asks)
+        beside = (self._changes() or order) and asks_beside_an_order(self.said) and WHAT_IS_LEFT.search(asks)
         return bool(beside or HOW_MANY_THERE.search(asks))
 
-    def _saw_only_a_part(self) -> bool:
+    def saw_only_a_part(self) -> bool:
         """Whether nothing that was looked up since the last change shows the whole list, when that was asked for."""
         about = self._about_days()
         can = any(not one.changes and one.connector in about for one in self.offer.by_name.values())
@@ -1138,6 +1266,11 @@ class Dealing:
             return False
         tried = [row for row in self._lookups() if row["connector"] in about and self.actions.problem(row)]
         return not tried and not self._whole_lists()
+
+    def _only_wrong_values(self) -> Any:
+        """The last lookup, when each one of this reply came back with "there is no such category" or the like."""
+        rows = self._lookups()
+        return rows[-1] if rows and all(row["state"] == "refused" for row in rows) else None
 
     def _whole_lists(self) -> list[Any]:
         """The lookups of today that show everything there is, without those from before a change."""
@@ -1157,7 +1290,7 @@ class Dealing:
 
     def _miscounted(self, text: str) -> str:
         """The right count, when the answer to a plain "how many tasks are left?" has only other numbers."""
-        asked = [one for one in re.split(r"[.!?؟;,،\n]+", self.said) if HOW_MANY.search(plain(one))]
+        asked = _the_count(self.said)
         words = [word for one in asked for word in plain(one).split()]
         if not asked or not all(map(ONLY_HOW_MANY.fullmatch, words)) or not self._asks_for_all():
             return ""
@@ -1169,7 +1302,19 @@ class Dealing:
             return ""
         there = [one for one in facts.entries(self.actions.result(rows[-1]), "") or [] if not one.done]
         told = {COUNTS.get(word) or (int(word) if word.isdecimal() else 0) for word in plain(text).split()} - {0}
-        return self._on_the_whole() if there and told and len(there) not in told else ""
+        if (
+            not there
+            or len(there) in told
+            or (len(there) == 1 and ONE.search(plain(text)))
+            or HONEST.search(plain(text))
+        ):
+            return ""
+        self.count = {"what": "counted", "name": rows[-1]["connector_name"], "count": len(there)}
+        return WRONG_COUNT.format(right=self._on_the_whole())
+
+    def counts_itself(self, text: str) -> dict[str, Any] | None:
+        """What the app says when these words don't tell the right number, and somebody asked for it."""
+        return self.count if self._miscounted(text) else None
 
     def _on_all(self, row: Any, said: str) -> str:
         """The whole list in order, for somebody who asks how many there are. A small model counts wrongly, and calls
@@ -1220,6 +1365,10 @@ class Dealing:
     def _groundless(self) -> list[tuple[Callable[[str], bool], str]]:
         """What can't be said in this answer, because nobody has looked, and what the model hears then."""
         found: list[tuple[Callable[[str], bool], str]] = []
+        if self._refused():
+            found.append((claims_what_was_refused, f"{NOT_CHANGED}\n{self._on_the_whole()}".strip()))
+        if self.saw_only_a_part():
+            found.append((tells_a_number, PART_OF_IT))
         if self._never_looked():
             found.append((_claims_a_lookup, NEVER_LOOKED))
         elif not any(row["state"] != "no" for row in self._lookups()) and not WHAT_WAS_DONE.search(plain(self.said)):
@@ -1232,6 +1381,8 @@ class Dealing:
             found.append((says_nothing_is_there, why))
             if self.elsewhere():
                 found.append((claims_to_know, why))
+            if asks_how_many(self.said):
+                found.append((tells_a_number, why))
         elif why := self._nothing_came():
             found.append((found_none, why))
         return found
@@ -1263,7 +1414,14 @@ class Dealing:
 
     def tells_why(self) -> bool:
         """Whether the chat shows already why nothing was looked up: a card with No, or a line about a connector."""
-        return bool(self._lookups() or self.elsewhere())
+        return bool(self._lookups() or self._refused() or self.elsewhere())
+
+    def _changes(self) -> list[Any]:
+        return [row for row in self.actions.of(self.message) if row["changes"]]
+
+    def _refused(self) -> bool:
+        """Whether the person said no to every change of this reply."""
+        return bool(self._changes()) and all(row["state"] == "no" for row in self._changes())
 
     def _lookups(self) -> list[Any]:
         return [row for row in self.actions.of(self.message) if not row["changes"]]
@@ -1374,7 +1532,9 @@ class Dealing:
                 if limit > str(first) if FROM.search(name) else limit < str(last):
                     return False
         # Words of the person's own ("dentist") are what they asked for. "Friday" or "tasks" in no title means nothing.
-        own = {stem for word in words_of(dates.without(self.said, self.when.date())) for stem in (word, *stems(word))}
+        # In "complete the dentist, and how many are left?" they stand in the other half.
+        said = ". ".join(_the_count(self.said)) if first == date.min and gives_an_order(self.said) else self.said
+        own = {stem for word in words_of(dates.without(said, self.when.date())) for stem in (word, *stems(word))}
         return all(any({word, *stems(word)} & own for word in words_of(values[name])) for name in self._free(row))
 
     def _never_looked(self) -> bool:

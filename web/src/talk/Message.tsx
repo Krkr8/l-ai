@@ -199,10 +199,18 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
 
 /** What the app itself has to say about a reply, and what the person can do about it. */
 function Note({ data }: { data: Record<string, unknown> }) {
-  const { what, name = "", percent = "", since, problem: code, connector } = data as Record<string, string>;
+  const {
+    what,
+    name = "",
+    percent = "",
+    since,
+    problem: code,
+    connector,
+    count = 0,
+  } = data as Record<string, string>;
   return (
     <p className="aside">
-      {t(`note.${what}` as Word, { name, percent, time: since ? when(Number(since), true) : "" })}
+      {t(`note.${what}` as Word, { name, percent, count, time: since ? when(Number(since), true) : "" })}
       {code && ` ${why(code, name.split(", ")[0] ?? "")}`}
       {connector && <WayOut id={connector} />}
     </p>
