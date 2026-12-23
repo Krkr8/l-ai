@@ -122,12 +122,20 @@ class Page:
             await asyncio.sleep(0.005)
 
     async def finished(self) -> dict[str, Any]:
+        # What was finished before a retry or a "no" still stands here until the page has heard of the new round.
+        now = (await self.http.get(f"/api/chats/{self.chat}")).raise_for_status().json()["now"]
+        await self.until(lambda: _reached(self.last, now))
         await self.until(
             lambda: (
                 self.messages and self.messages[-1]["role"] == "assistant" and self.messages[-1]["state"] != "writing"
             )
         )
         return self.messages[-1]
+
+
+def _reached(last: str, now: str) -> bool:
+    (run, number), (run_now, number_now) = last.split("-"), now.split("-")
+    return run != run_now or int(number) >= int(number_now)
 
 
 @dataclass

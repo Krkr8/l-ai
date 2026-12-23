@@ -148,7 +148,8 @@ class App:
         about = {**os.environ, "L_AI_DATA": str(data.resolve()), "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nowhere"}
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=about)
         assert self.process.stdout
-        url = urllib.parse.urlsplit(json.loads(self.process.stdout.readline())["ready"])
+        said = (json.loads(line) for line in self.process.stdout)
+        url = urllib.parse.urlsplit(next(one["ready"] for one in said if "ready" in one))
         self.at, self.cookie = url.netloc, ""
         http_ = http.client.HTTPConnection(self.at)
         http_.request("GET", f"{url.path}?{url.query}")
