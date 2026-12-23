@@ -95,12 +95,17 @@ function used() {
   return run("pgrep", "-x", "l-ai")
     .split("\n")
     .flatMap(kids)
-    .filter((id, at, all) => all.indexOf(id) === at && existsSync(`/proc/${id}/smaps_rollup`))
-    .map((id) => {
-      const [, name, rest] = readFileSync(`/proc/${id}/stat`, "utf8").match(/\((.*)\) (.*)/);
-      const [user, system] = rest.split(" ").slice(11, 13).map(Number);
-      const kb = readFileSync(`/proc/${id}/smaps_rollup`, "utf8").match(/^Pss:\s+(\d+)/m)[1];
-      return { id, name, mb: kb / 1000, ms: (user + system) * 10 };
+    .filter((id, at, all) => all.indexOf(id) === at)
+    .flatMap((id) => {
+      try {
+        const [, name, rest] = readFileSync(`/proc/${id}/stat`, "utf8").match(/\((.*)\) (.*)/);
+        const [user, system] = rest.split(" ").slice(11, 13).map(Number);
+        const kb = readFileSync(`/proc/${id}/smaps_rollup`, "utf8").match(/^Pss:\s+(\d+)/m)[1];
+        return [{ id, name, mb: kb / 1000, ms: (user + system) * 10 }];
+      } catch (error) {
+        if (existsSync(`/proc/${id}/smaps_rollup`)) throw error;
+        return []; // it ended while it was looked at
+      }
     });
 }
 
@@ -114,7 +119,7 @@ function drawing(all = false) {
   return ours.map((one) => one.id).filter((id) => found.includes(id));
 }
 
-/** The ends of the lines over which the open pages listen to the engine. A page that is loaded anew has new ones. */
+/** The lines over which the open pages listen to the engine. The engine ends every other one after 5 s of silence. */
 function lines() {
   if (windows)
     return powershell(
@@ -584,37 +589,37 @@ const checks = {
   },
   "a page that crashes comes back, but no window that was closed": async () => {
     const app = await open();
-    await until("the page to listen", () => lines().length > 0);
-    await sleep(1500);
-    const crash = async (all) => {
-      const before = { lines: lines(), pages: drawing() };
-      const ended = drawing(all);
+    const listening = async () => {
+      await sleep(7000);
+      return lines().length;
+    };
+    const all = await listening();
+    assert.ok(all > 0, "no page listens");
+    const crash = (everything) => {
+      const ended = drawing(everything);
       assert.ok(ended.length, "no process of a page was found");
       for (const id of ended) end(id);
-      return () =>
-        until("a new page", () => {
-          const pages = drawing();
-          return (
-            pages.some((id) => !before.pages.includes(id)) &&
-            lines().some((one) => !before.lines.includes(one)) &&
-            system.hasWindow()
-          );
-        });
+      return () => until("a new page", () => drawing().some((id) => !ended.includes(id)));
     };
-    const started = Date.now();
-    await (await crash())();
-    console.log(`     back after ${Date.now() - started} ms`);
-    if (windows) {
-      await sleep(1000);
-      await (await crash(true))(); // nothing is left of the web view then, so the window is a new one
-    }
-    system.close(app);
-    await until("the window to go", () => !system.hasWindow());
-    const back = await crash();
-    await sleep(2500);
-    assert.equal(system.hasWindow(), false, "it opened by itself");
+    // On Windows nothing is left of the web view then, so the window is a new one. No more than three times a minute.
+    await crash(true)();
+    await until("the window", () => system.hasWindow());
+    assert.equal(await listening(), all, "not every page came back");
+    await crash()();
+    system.close(app); // while its page still loads
+    assert.equal(await listening(), all, "not every page came back after the window was closed");
+    assert.equal(system.hasWindow(), false, "a page that was ready opened the window");
+    crash();
+    assert.equal(await listening(), all - 1, "the page of a closed window waits until it is wanted");
+    assert.equal(system.hasWindow(), false, "a crash opened the window");
+    const engine = engines()[0];
+    end(engine);
+    await until("a new engine", () => engines().some((id) => id !== engine));
+    assert.ok((await listening()) >= all - 1, "the new engine has no pages");
+    assert.equal(system.hasWindow(), false, "a new engine opened the window");
     spawn(system.program, [], { env, stdio: "ignore" });
-    await back();
+    await until("the window again", () => system.hasWindow());
+    assert.equal(await listening(), all, "not every page is back");
     assert.equal(engines().length, 1);
     await quit(app);
   },

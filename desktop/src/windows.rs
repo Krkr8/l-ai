@@ -239,6 +239,7 @@ pub fn show(app: &AppHandle, target: WebviewUrl) {
     let place = Place::read(&chosen(app, "place"));
     let size =
         place.map_or(LogicalSize::new(1180.0, 800.0), |place| LogicalSize::new(place.width, place.height));
+    let shown = AtomicBool::new(false);
     let builder = WebviewWindowBuilder::new(app, MAIN, target)
         .title("L-Ai")
         .inner_size(size.width, size.height)
@@ -246,8 +247,11 @@ pub fn show(app: &AppHandle, target: WebviewUrl) {
         .center()
         .visible(false)
         .disable_drag_drop_handler() // files are dropped on the page itself
-        .on_page_load(|window, load| {
-            if load.event() == PageLoadEvent::Finished {
+        .on_page_load(move |window, load| {
+            // Later pages come into a window that may have been closed since. Only bad news opens it again.
+            if load.event() == PageLoadEvent::Finished
+                && (!shown.swap(true, Ordering::SeqCst) || is_own_page(load.url()))
+            {
                 let _ = window.show();
             }
         });

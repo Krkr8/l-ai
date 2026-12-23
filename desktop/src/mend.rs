@@ -77,7 +77,7 @@ fn mend(app: &AppHandle, name: &str, all: bool) {
     let state = app.state::<Mending>();
     let may_try =
         is_worth_a_try(state.crashed.lock().unwrap().entry(name.to_owned()).or_default(), Instant::now());
-    // A page that is ready shows the main window, and nobody asked for that while it was closed. The quick box stays
+    // A main window that is closed gets its page when it is opened: a new window would show itself. The quick box stays
     // hidden, and has to be ready before it is wanted.
     let seen = name == QUICK || window.is_visible().unwrap_or(false);
     if all {
