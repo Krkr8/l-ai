@@ -13,6 +13,17 @@ const UPWARDS = new Set(["ArrowUp", "PageUp", "Home"]);
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
+/** Where a chat was scrolled to when it was left: a message, and how far its top was from the top of the window. */
+export const left = new Map<string, { message: string; top: number }>();
+
+export const open = new Map<string, () => void>();
+
+/** Shows the end of a chat, now or when it is opened next, wherever it was left. */
+export function showEnd(chat: string) {
+  left.delete(chat);
+  open.get(chat)?.();
+}
+
 export function useFollow(scroller: RefObject<HTMLElement | null>, content: RefObject<HTMLElement | null>) {
   const following = useRef(true);
   const frame = useRef(0);

@@ -106,6 +106,19 @@ def _weekend(today: date, later: int) -> tuple[date, date]:
     return saturday + timedelta(7 * later), saturday + timedelta(7 * later + 1)
 
 
+def _arabic_weekend(today: date, later: int) -> tuple[date, date]:
+    """Friday and Saturday, as in most countries where Arabic is spoken."""
+    friday = today - timedelta(1) if today.weekday() == 5 else today + timedelta((4 - today.weekday()) % 7)
+    return friday + timedelta(7 * later), friday + timedelta(7 * later + 1)
+
+
+def _between(today: date, one: int, other: int) -> tuple[date, date] | None:
+    """ "From the 28th to the 3rd." """
+    first = _coming(today, one)
+    last = _coming(first, other) if first else None
+    return (first, last) if first and last else None
+
+
 def _named(today: date, day: str, month: int, year: str | None) -> date | None:
     """That day this year, or next year once it is well past."""
     for candidate in [_year(year)] if year else [today.year, today.year + 1]:
@@ -158,7 +171,13 @@ RULES: list[tuple[str, Make]] = [
      lambda m, today: _named(today, m[1], _month_name(m[2]), m[3])),
     (rf"{B}({_month})\s+(?:the\s+)?(\d{{1,2}})(?:st|nd|rd|th)?{E}(?:,?\s+(\d{{4}}))?",
      lambda m, today: _named(today, m[2], _month_name(m[1]), m[3])),
+    (rf"{B}(?:between|from)\s+the\s+(\d{{1,2}})(?:st|nd|rd|th)\s+(?:and|to|until|till|through)\s+(?:the\s+)?"
+     rf"(\d{{1,2}})(?:st|nd|rd|th){E}", lambda m, today: _between(today, int(m[1]), int(m[2]))),
     (rf"{B}(?:on|by|until|till|before|for)\s+the\s+(\d{{1,2}})(?:st|nd|rd|th){E}",
+     lambda m, today: _coming(today, int(m[1]))),
+    # "on the 28th and the 31st", but not "and the 3rd chapter"
+    (rf"(?<=\d(?:st|nd|rd|th))(?:,?\s+(?:and|or)|,)\s+(?:on\s+)?the\s+(\d{{1,2}})(?:st|nd|rd|th)"
+     rf"(?=\s*(?:$|[.,;:!?)]|(?:and|or|please|together|in\s+all|in\s+total){E}))",
      lambda m, today: _coming(today, int(m[1]))),
     (rf"{B}(?:am|bis zum)\s+(\d{{1,2}})\.(?!\d)", lambda m, today: _coming(today, int(m[1]))),
     (rf"{B}(?:on|by|until|till|before|for|due|from|since|am|bis|vom|يوم|في|قبل|حتي)\s+(\d{{1,2}})/(\d{{1,2}})"
@@ -226,6 +245,8 @@ RULES: list[tuple[str, Make]] = [
     (rf"{B}(?:بعد|خلال)\s+(?:اسبوع){E}", _fixed(7)),
     (rf"{B}(?:بعد|خلال)\s+(?:شهر){E}", lambda _, today: _months_later(today, 1)),
     (rf"{B}(?:بعد|خلال)\s+{_count}\s+(يوم|ايام|اسبوع|اسابيع|شهر|اشهر){E}", _in),
+    (rf"{B}نهايه\s+(?:هذا\s+)?الاسبوع\s+(?:القادم|المقبل|الجاي){E}", lambda _, today: _arabic_weekend(today, 1)),
+    (rf"{B}(?:نهايه\s+(?:هذا\s+)?الاسبوع|الويكند|الويك\s?اند){E}", lambda _, today: _arabic_weekend(today, 0)),
     (rf"{B}(?:هذا|هذ|ها)\s*(?:الاسبوع|لاسبوع){E}", lambda _, today: _week(today, 0, 6)),
     (rf"{B}الاسبوع\s+(?:القادم|المقبل|الجاي|الجاى){E}", lambda _, today: _week(today, 1, 6)),
     (rf"{B}الاسبوع\s+(?:الماضي|الفايت){E}", lambda _, today: _week(today, -1, 6)),

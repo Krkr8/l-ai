@@ -18,7 +18,7 @@ from .chats import Chats
 from .connectors import Connectors
 from .context import shorten, tokens
 from .models import Tool, ToolCall, Turn
-from .origins import Origins, asks_for_search, forbids_search, names_the_web, words_of
+from .origins import Origins, asks_for_search, forbids_search, names_the_web, only_asks_if_it_can, words_of
 from .store import Store
 from .toolbox import FIND, Usable, stems
 from .words import LATE, MARKS, NONE, is_about_their_day, names_it, plain
@@ -143,6 +143,31 @@ BESIDE_A_PLAN = (
     "[From the app: the person also told a plan of their own in this chat, and asks about it. Say first, for each day "
     "they ask about, what stands in that plan. Then add what came back here.]"
 )
+ON_THE_PLAN = (
+    "[Worked out by the app from the plan that the person told in this chat, for the days they ask about: {days}. Say "
+    "it exactly so, and put nothing of that plan on another day.]"
+)
+EVERY = re.compile(  # then a day that isn't named can still have something
+    r"\b(?:every|each|daily|weekdays?|weekends?|always|except|other days?|jede\w*|taglich|werktags|immer|ausser)\b|"
+    r"كل|يوميا|دايما|ماعدا|الا "
+)
+CANT_SEARCH = (
+    "[From the app, not from the person: that isn't true. You can't search the web now{why}. Answer once more, and say "
+    "that. Searches further above are from before.]"
+)
+CAN_SEARCH = re.compile(
+    r"\b(?:i|we) (?:(?:can|could|am able to|m able to|will|ll|do|also|still|now|just|currently|certainly|happily) )+"
+    r"(?:\w+ )?(?:search|browse|google|look|find|check)\b.{0,40}\b(?:web|internet|online|google)\b|"
+    r"\byes i can (?:\w+ )?(?:search|browse|google)\b(?! (?:your|my|the|this|that|in|through)\b)|"
+    r"\bich kann\b.{0,60}\b(?:web|internet|netz|online|google)\b.{0,40}\b(?:suchen|googeln|nachsehen|nachschauen)\b|"
+    r"(?:يمكنني|استطيع|بامكاني) (?:الان )?(?:البحث|ان ابحث) .{0,20}(?:الويب|الانترنت|الشبكه)"
+)
+IF_THEY_LIKE = re.compile(
+    r"\bif (?:you|that|it)(?: d| would|ll)? (?:like|want|wish|need|prefer|helps?)\b|\bwenn du \w+\b"
+)
+IF_IT_WERE_ON = re.compile(
+    r"\b(?:if|once|when|after|as soon as|until|unless|before|wenn|sobald|nachdem|bis)\b|اذا|عندما|بعد|بمجرد|حتي"
+)
 NOT_SEEN = (
     "[From the app, not from the person: that isn't known. Nothing was looked up for this answer, because {why}. So "
     "there may well be something. Answer once more. For that part, say only that you couldn't look, and why. If the "
@@ -191,6 +216,8 @@ REQUEST = re.compile(
 ABOUT_A_PLAN = re.compile(r"\b(?:plan|schedule|timetable|training|above|stundenplan|zeitplan|oben)\b|خطه|خطتي|جدول")
 ASKS_WHAT_WAS_DONE = re.compile(
     r"\b(?:did|have|has|were|was|which|what)\b.{0,60}\b(?:look(?:ed)? (?:\w+ )?up|search(?:ed)?|sen[dt]|googled?)\b|"
+    r"\b(?:which|what|how many)\b.{0,30}\b(?:searches|lookups|requests)\b|"
+    r"\b(?:welche|wie viele)\b.{0,30}\b(?:suchen|suchanfragen|abfragen)\b|(?:اي|كم) (?:عمليات |عمليه )?بحث|"
     r"\b(?:hast|wurde|was)\b.{0,60}\b(?:gesucht|nachgesehen|nachgeschaut|gesendet)\b|"
     r"(?:هل|ماذا|ما) .{0,40}(?:بحثت|البحث|ارسلت|ارسال)"
 )
@@ -265,6 +292,15 @@ TELLS = re.compile(
 )
 
 
+THE_WEB = {
+    "web",
+    "search",
+    "internet",
+    "browser",
+    "google",
+    "exa",
+}  # words in the names of connectors that search there
+
 ID = re.compile(r"(?:^|[_-])(?:ids?|key|uuid)$|I[dD]s?$")
 
 
@@ -325,6 +361,14 @@ def claims_it_searched(text: str) -> bool:
     return any(SEARCHED.search(one) and not NEGATION.search(one) for one in map(plain, re.split(r"[.!?:;,\n]+", text)))
 
 
+def claims_it_can_search(text: str) -> bool:
+    """Whether an answer says that the assistant can search the web, and not only what would have to be done first."""
+    return any(
+        CAN_SEARCH.search(one) and not NEGATION.search(one) and not IF_IT_WERE_ON.search(one)
+        for one in (IF_THEY_LIKE.sub(" ", plain(part)) for part in re.split(r"[.!?؟:;\n]+", text.replace(",", "")))
+    )
+
+
 def says_nothing_is_there(text: str) -> bool:
     """The same in more words, for an answer about somebody's day: "Friday is free"."""
     return any(
@@ -348,6 +392,74 @@ def _told_in(text: str) -> str:
         if said and not REQUEST.search(plain(said)):
             told.append(said)
     return "\n".join(told)
+
+
+def _asked_in(text: str) -> list[str]:
+    """The other half of [_told_in]: what the person asks or wants."""
+    asked = []
+    for one in re.findall(r"[^.!?؟\n]+[.!?؟]*", text):
+        said = one.strip()
+        if said.endswith(("?", "؟")):
+            before, _, after = said.rpartition("،" if "،" in said else ",")
+            asked.append(after if after and TELLS.search(plain(before)) else said)
+        elif said and REQUEST.search(plain(said)):
+            asked.append(said)
+    return asked
+
+
+AROUND_A_DAY = re.compile(r"\s*\b(?:on|am|يوم|في)$|^(?:on|am|يوم|في)\b\s*|^(?:on|am)$", re.I)
+
+
+IT_WORKS = (
+    "[From the app, not from the person: that isn't right. {names} is on now and works. Whatever stands further above "
+    "is from before. Answer once more, and say that you can use it now.]"
+)
+SAYS_IT_CANT = re.compile(
+    r"\b(?:i|we) (?:\w+ ){0,2}?(?:can t|cannot|can not|couldn t|am unable|m unable|am not able|m not able)\b|"
+    r"\b(?:is|s|are|remains?|stays?) (?:\w+ ){0,3}?(?:off|disabled|deactivated|not (?:on|available|connected))\b|"
+    r"\bkann (?:ich )?.{0,30}\bnicht\b|\bausgeschaltet\b|لا (?:يمكنني|استطيع)|متوقف|معطل"
+)
+ASKS_IF_IT_CAN = re.compile(
+    r"\b(?:can|could|are) you\b.{0,30}\b(?:search|look|browse|use|see|access|connected)\b|"
+    r"\bkannst du\b.{0,40}\b(?:suchen|nachsehen|nachschauen|benutzen|nutzen)\b|هل (?:يمكنك|تستطيع)"
+)
+
+
+def _by_day(plan: str, today: date) -> list[tuple[date, str]]:
+    """The parts of a plan with their day, whether it stands in front ("Monday running, then a rest") or behind
+    ("a run and yoga on Monday")."""
+    entries: list[tuple[date, str]] = []
+    days: list[date] = []  # of the last part that named some
+    new = False  # nothing stands on them yet
+    behind = False  # the last part ended with its day
+    waiting: list[str] = []  # what belongs to a day that comes later
+    for part in re.split(r"[,،;.!\n]+|:\s|\s(?:and|und|then|dann)\s|\s(?:و|ثم )(?=\w)", plan):
+        words = " ".join(part.split()).strip(" :-–")
+        if not words:
+            continue
+        found = dates.find(words, today)
+        named = [one.first for one in found]
+        bare = AROUND_A_DAY.sub("", " ".join(dates.without(words, today).split())).strip(" :-–")
+        if not named:
+            if behind or not days:
+                waiting.append(words)
+            else:
+                entries += [(day, words) for day in days]
+                new = False
+            continue
+        if not bare:
+            if behind:  # "a run on Monday and Thursday"
+                entries += [(day, entries[-1][1]) for day in named]
+            else:  # "Monday and Thursday a run"
+                days, new = [*days, *named] if new else named, True
+            continue
+        behind = found[-1].at[1] >= len(words) and found[0].at[0] > 0
+        days, new = [*days, *named] if new and not behind else named, False
+        entries += [(day, one) for day in days for one in ([*waiting, bare] if behind else [bare])]
+        waiting = []
+    if behind and waiting:
+        entries += [(day, one) for day in days for one in waiting]
+    return entries
 
 
 def _claims_a_lookup(text: str) -> bool:
@@ -507,6 +619,8 @@ class Dealing:
             usable = [one for one in usable if one.changes or not self._is_meant(one, words)]
         if self.elsewhere():
             usable = []
+        if only_asks_if_it_can(self.said):  # a small model would search for anything, just to show it
+            usable = []
         if self.with_files and not asks_for_search(self.said) and not names_the_web(self.said):
             # What somebody asks about a file stands in the file. Each of these would bring a card for nothing.
             usable = [one for one in usable if one.changes or not one.only_asked]
@@ -628,7 +742,7 @@ class Dealing:
                 if not row["changes"]:
                     notes.insert(1, self._on_named_days(row, said))
                     if self.asks_for_their_day() and self._asks_about_a_plan():
-                        notes.append(BESIDE_A_PLAN)
+                        notes.append(self.on_the_plan() or BESIDE_A_PLAN)
                 return "\n".join(one for one in (result, *notes) if one) or "Done.", False
             case "no" if not row["changes"]:
                 return (
@@ -772,7 +886,7 @@ class Dealing:
 
     def _is_meant(self, usable: Usable, words: str) -> bool:
         """Whether "don't search the web" is about this connector."""
-        web = names_it(usable.connector_name, "web search internet browser google exa")
+        web = _is_the_web(usable.connector_name)
         named = any(names_it(words, word) for word in _own_words(usable.connector_name))
         others = {one.connector_name for one in self.connectors.usable(self.allowed, self.away)}
         if (
@@ -871,6 +985,8 @@ class Dealing:
         for says, why in self._groundless():
             if says(text):
                 return why, "cut"
+        if not self._lookups() and SAYS_IT_CANT.search(plain(text)) and (names := self.can_be_used()):
+            return IT_WORKS.format(names=names), ""
         if self._gives_up(text):
             return LOOK_FIRST.format(names=self.names, days=""), ""
         if self._hides_that_nobody_looked(text) and (why := self._day_unseen()):
@@ -925,6 +1041,8 @@ class Dealing:
             off = self.connectors.switched_off(self.allowed)
             why = NOT_LOOKED.format(names=_quoted(off)) if off else self._nothing_came() or self._look_first()
             found.append((_claims_a_lookup, why))
+        if why := self._cant_search():
+            found.append((claims_it_can_search, why))
         if self.asks_for_their_day() and (why := self._day_unseen()):
             found.append((says_nothing_is_there, why))
             if self.elsewhere():
@@ -932,6 +1050,25 @@ class Dealing:
         elif why := self._nothing_came():
             found.append((found_none, why))
         return found
+
+    def can_be_used(self) -> str:
+        """The connectors that somebody asks about and that work now. From earlier answers a model believes that one is
+        still off."""
+        if not ASKS_IF_IT_CAN.search(plain(self.said)):
+            return ""
+        web = names_the_web(self.said)
+        return _quoted(dict.fromkeys(
+            one.connector_name for one in self.connectors.usable(self.allowed, self.away)
+            if names_it(self.said, one.connector_name) or (web and (one.only_asked or _is_the_web(one.connector_name)))
+        ))  # fmt: skip
+
+    def _cant_search(self) -> str:
+        """Why the web can't be searched for this answer. "" when it can."""
+        usable = self.connectors.usable(self.allowed, self.away)
+        if any(one.only_asked or _is_the_web(one.connector_name) for one in usable):
+            return ""
+        silent = [name for _, _, name in self.silent() if _is_the_web(name)]
+        return CANT_SEARCH.format(why=f", because {_quoted(silent)} can't be used now" if silent else "")
 
     def without_groundless(self, text: str) -> str:
         """The answer without the sentences that nobody can know."""
@@ -1001,6 +1138,26 @@ class Dealing:
     def told_before(self) -> bool:
         """Whether a plan of several days stands in this chat."""
         return any(self._is_plan(text) for text in (*map(_told_in, self.origins.person), *self.origins.files))
+
+    def on_the_plan(self) -> str:
+        """What the person's own plan has on the days they ask about. A small model puts Saturday's walk on Friday."""
+        if not self._asks_about_a_plan():
+            return ""
+        today = self.when.date()
+        plans = [text for text in map(_told_in, self.origins.person) if self._is_plan(text)]
+        asked = [one for part in _asked_in(self.said) for one in dates.find(part, today)]
+        if not plans or not asked or len(asked) > 7 or EVERY.search(plain(plans[-1])):
+            return ""
+        entries = _by_day(plans[-1], today)
+        parts = []
+        for one in asked:
+            if not one.exact:
+                return ""
+            there = [text for day, text in entries if day == one.first]
+            parts.append(
+                f"{dates.named(one.first)}: {_quoted(there) or 'nothing stands there, so it is free in that plan'}"
+            )
+        return ON_THE_PLAN.format(days="; ".join(dict.fromkeys(parts)))
 
     def _is_plan(self, text: str) -> bool:
         return len({one.first for one in dates.find(text, self.when.date())}) > 1
@@ -1195,6 +1352,10 @@ class Dealing:
         said = "; ".join(f'"{one.words}" is {one.first} ({dates.DAYS[one.first.weekday()]})' for one in named[:4])
         sent = ", ".join(str(day) for day in sorted(odd))
         return f"Nothing was sent yet. You wrote {sent}, but {said}. Call it again with the right date."
+
+
+def _is_the_web(name: str) -> bool:
+    return not THE_WEB.isdisjoint(re.findall(r"[^\W_]+", plain(name)))
 
 
 def _own_words(name: str) -> list[str]:

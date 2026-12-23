@@ -37,6 +37,19 @@ ORDER = re.compile(
     r"و?(?:ابحث|تبحث|فتش|تفتش|دور|تدور)\b|(?:شوف|انظر)\b.{0,60}(?:انترنت|\bالنت\b|كوكل|جوجل|غوغل|قوقل)"
     r")"
 )
+# "Can you search the web now?" asks whether it works. Nothing says what for, so it is no yes to an earlier search.
+ONLY_IF_IT_CAN = re.compile(
+    r"^\s*(?:\S+ ){0,3}?(?:"
+    r"(?:can|could|will|would) you (?:\w+ )??(?:search|google|browse|look (?:things|stuff|something|anything) up)"
+    r"(?: (?:(?:on |in |through )?the (?:web|internet|net)|online|things|google|now|again|here|today|too|yourself|"
+    r"at all|for me|this time|anything|something|or not))*|"
+    r"(?:kannst|konntest) du (?:(?:jetzt|wieder|auch|hier|heute|mir|denn|etwas|was|im|in|das|dem|internet|"
+    r"netz|web|online) )*"
+    r"(?:suchen|googeln|recherchieren|nachschauen|nachsehen)|"
+    r"(?:هل )?(?:يمكنك|تستطيع|ممكن) (?:ان )?(?:تبحث|البحث)"
+    r"(?: (?:في|علي|الان|الويب|الانترنت|النت|الشبكه|لي|هنا|اليوم|مجددا))*"
+    r")\s*$"
+)
 FORBIDS = re.compile(
     r"\b(?:not|never|don t|dont|doesn t|didn t|won t|can t|cannot|no|nothing|without|instead of|stop|avoid|"
     r"nicht|nichts|nie|niemals|ohne|keine?n?|statt)\b|\b(?:لا|لم|لن|دون|بدون|بلا)\b"
@@ -58,7 +71,13 @@ def asks_for_search(text: str) -> bool:
     clauses = _clauses(text)
     if any(FORBIDS.search(one) and ABOUT_IT.search(one) for one in clauses):
         return False
-    return any(ORDER.search(one) for one in clauses)
+    return any(ORDER.search(one) and not ONLY_IF_IT_CAN.search(one) for one in clauses)
+
+
+def only_asks_if_it_can(text: str) -> bool:
+    """ "Can you search the web now?", and nothing else that could be looked up."""
+    clauses = [one for one in _clauses(text) if len(one.split()) > 2]
+    return bool(clauses) and all(ONLY_IF_IT_CAN.search(one) for one in clauses)
 
 
 NO_SEARCH = re.compile(

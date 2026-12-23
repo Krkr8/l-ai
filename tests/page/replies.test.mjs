@@ -146,6 +146,46 @@ describe("live replies", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await w.page.screenshot({ path: `${shots}/m1-stopped.png` });
   });
 
+  it("show no signs of Markdown when they are stopped or copied", async (t) => {
+    const w = await world(t, {
+      model: "speaks",
+      page: { permissions: ["clipboard-read", "clipboard-write"] },
+    });
+    const words = Array.from({ length: 400 }, (_, at) => `word${at}`).join(" ");
+    await w.orders(`It begins. **${words}** and ends.`);
+    await w.say("Tell me something bold");
+    await until(async () => (await text(w.page)).includes("word20"), "the bold words");
+    await w.page.getByRole("button", { name: "Stop", exact: true }).click();
+    await w.page.getByText("Stopped.").waitFor();
+    assert.doesNotMatch(await text(w.page), /\*/, "bold words without an end are still bold");
+    await w.page.reload();
+    await w.page.getByText("Stopped.").waitFor();
+    assert.doesNotMatch(await text(w.page), /\*/, "also when the chat is opened again");
+
+    await w.orders("It costs \\$30, not \\$5. In code it stays: `\\$HOME`.");
+    await w.page.getByRole("button", { name: "New chat" }).first().click();
+    await w.say("What does it cost?");
+    await w.finished();
+    assert.match(await text(w.page), /It costs \$30, not \$5\./);
+    await w.reply().hover();
+    await w.reply().getByRole("button", { name: "Copy" }).click();
+    const copied = await until(() => w.page.evaluate(() => navigator.clipboard.readText()), "a copy");
+    assert.equal(copied.trim(), "It costs $30, not $5. In code it stays: `\\$HOME`.");
+  });
+
+  it("say so when they begin again", async (t) => {
+    const w = await world(t, { model: "speaks" });
+    const round = "The pear tree is not the oldest one in the garden. The oldest is the walnut by the wall. ";
+    await w.orders(`${round.repeat(60)}\n---\nThe walnut is the oldest.`);
+    await w.say("Which tree is the oldest?");
+    await w.finished();
+    await w.page.getByText("The model began to repeat itself").waitFor();
+    assert.match(await text(w.page), /The walnut is the oldest\./);
+    assert.doesNotMatch(await text(w.page), /pear/);
+    await w.page.screenshot({ path: `${shots}/m10-began-again.png` });
+    assert.deepEqual(w.problems, []);
+  });
+
   it("keep everything that was shown when the engine is killed", async (t) => {
     const w = await world(t, { model: "slow" });
     await w.say("Tell me something long");

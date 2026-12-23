@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from conftest import Check, Page, World
-from l_ai import languages
+from l_ai import languages, search
 from l_ai.hub import Hub
 from l_ai.mainfile import Changed, MainFile, added, headings, outline
 from l_ai.material import choose
@@ -506,7 +506,7 @@ def test_searching_ten_thousand_messages_is_quick(tmp_path: Path) -> None:
             )
             store.run("INSERT INTO parts (message, position, kind, text) VALUES (?, 0, 'text', ?)", f"m{number}", text)
             store.run("INSERT INTO said (message, plain) VALUES (?, ?)", f"m{number}", plain(text))
-    search = Search(store, Projects(store, Hub()), MainFile(store, Hub(), tmp_path, in_english))
+    finder = Search(store, Projects(store, Hub()), MainFile(store, Hub(), tmp_path, in_english))
     for query, count in (
         ("swing", 1),
         ("ارجوحه", 1),
@@ -521,9 +521,15 @@ def test_searching_ten_thousand_messages_is_quick(tmp_path: Path) -> None:
         # Other tests run at the same time, so one slow try says nothing about the search.
         while len(times) < 3 or (min(times) >= limit and len(times) < 20):
             start = time.perf_counter()
-            found = search.find(query)["messages"]
+            found = finder.find(query)["messages"]
             times.append(time.perf_counter() - start)
         assert len(found) == count, query
         print(f"{query}: {min(times) * 1000:.0f} ms")
         assert min(times) < limit, query
     store.close()
+
+
+def test_what_is_found_shows_no_signs() -> None:
+    text = "*Overdue* since the 2nd: buy \\$30 of **seeds**. 3 * 4 stays."
+    found = "".join(str(one) for one, _ in search._as_read(pieces(text, ["overdue"])))
+    assert found == "Overdue since the 2nd: buy $30 of seeds. 3 * 4 stays."

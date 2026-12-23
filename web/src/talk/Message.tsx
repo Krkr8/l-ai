@@ -8,12 +8,13 @@ import { Grow } from "../pieces/Grow";
 import * as actions from "../state/actions";
 import { attempt, noting } from "../state/page";
 import { go } from "../state/route";
-import { useKnown } from "../state/store";
+import { get, useKnown } from "../state/store";
 import type { FileBrief, Message, Part, ScheduledData } from "../state/types";
 import { Facts, Heading, Trouble, WayOut, why } from "../today/Facts";
 import { problem, t, type Word, when } from "../words";
 import { useArrival } from "./arrival";
 import { Sent } from "./Files";
+import { showEnd } from "./follow";
 import { opened } from "./found";
 import { Steps } from "./Steps";
 import { whyWaiting } from "./waiting";
@@ -23,6 +24,10 @@ const textOf = (parts: Part[]) =>
     .filter((part) => part.kind === "text")
     .map((part) => part.text)
     .join("\n\n");
+
+/** "\$30" is only for the page: a model writes it so that a price isn't taken for a formula. Code stays as it is. */
+const withoutSlashes = (text: string) =>
+  text.replace(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)|\\([$~])/g, (_, code, sign) => code ?? sign);
 
 /** [free] says that no reply is being written in this chat, so it can be changed. */
 export const MessageView = memo(function MessageView({ message, free }: { message: Message; free: boolean }) {
@@ -145,7 +150,14 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
           const last = index === groups.length - 1;
           const first = group[0] as Part;
           if (first.kind === "text")
-            return <Markdown key={first.id} text={first.text} arriving={arriving && first.id === end} />;
+            return (
+              <Markdown
+                key={first.id}
+                text={first.text}
+                arriving={arriving && first.id === end}
+                cut={message.state !== "done"}
+              />
+            );
           if (own && first.kind === "scheduled")
             return (
               <Fragment key={first.id}>
@@ -176,7 +188,7 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
       <div className="actions">
         <Versions message={message} free={free} />
         <div className="extra">
-          {text && <CopyButton text={text} label={t("message.copy")} />}
+          {text && <CopyButton text={withoutSlashes(text)} label={t("message.copy")} />}
           {text && <Keep text={text} />}
           {free && !["failed", "waiting"].includes(message.state) && <Retry message={message} />}
         </div>
@@ -314,7 +326,7 @@ function Again({ message }: { message: Message }) {
   const paused = useKnown((known) => known.local.paused) && message.problem?.kind === "paused";
   const again = async () => {
     if (paused) await actions.pauseAI(false);
-    await actions.retry(message.id);
+    await retry(message);
     return true;
   };
   return (
@@ -375,8 +387,15 @@ function Keep({ text }: { text: string }) {
   );
 }
 
+/** Whoever tries the last message again wants to see what comes, also after scrolling up a little. */
+const retry = async (message: Message) => {
+  const last = get().talks[message.chat]?.messages.at(-1)?.id === message.id;
+  await actions.retry(message.id);
+  if (last) showEnd(message.chat);
+};
+
 const Retry = ({ message }: { message: Message }) => (
-  <IconButton label={t("message.retry")} onClick={() => attempt(actions.retry(message.id))}>
+  <IconButton label={t("message.retry")} onClick={() => attempt(retry(message))}>
     <RotateCw size={16} />
   </IconButton>
 );

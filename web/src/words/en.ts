@@ -181,6 +181,7 @@ export const en = {
   "wait.no_answer": "No answer yet",
   "step.many": "{count} steps",
 
+  "note.began_again": "The model began to repeat itself, so L-Ai stopped it and let it answer again.",
   "note.in_circles": "The model only repeated itself from here on, so L-Ai stopped it.",
   "note.too_long_to_finish": "The reply got too long for this model and ends here.",
 

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import time
 from collections.abc import Callable
 from datetime import date, datetime
@@ -13,7 +14,7 @@ import pytest
 
 from conftest import Page, World, world
 from connector_server import days
-from l_ai import dates
+from l_ai import dates, dealing
 from l_ai.dealing import STAYS, called_late
 from l_ai.link import LinkProblem, Outcome
 
@@ -809,7 +810,7 @@ def test_a_refused_search_never_becomes_one_that_was_made(live: Live) -> None:
         roles = [(one["role"], one["content"]) for one in first if one["role"] != "system"]
         assert [role for role, _ in roles] == ["user", "assistant", "user", "assistant", "user"]
         assert roles[1][1].startswith("May I look this up?") and "price of a statue" in roles[1][1]
-        assert roles[2][1].startswith("No, don't look that up.") and roles[3][1] == "I can't know that."
+        assert "only pressed the button No" in roles[2][1] and roles[3][1] == "I can't know that."
         assert not any(one.get("tool_calls") for one in first)
 
         # What was allowed in the same chat stays a search.
@@ -830,6 +831,7 @@ def test_a_refused_search_never_becomes_one_that_was_made(live: Live) -> None:
         "Did you search the web for that?",
         "Never search without asking me. What does a statue cost?",
         "Search my tasks.",
+        "And can you search the web now? What does it cost?",
     ],
 )
 def test_only_an_order_is_a_yes_to_a_search(live: Live, said: str) -> None:
@@ -1146,10 +1148,103 @@ def test_a_plan_in_the_message_is_what_was_told(live: Live, ask: str, on: bool) 
             here.models.orders = json.dumps([{"call": ["tasks_list_tasks", {}]}, {"say": "Swimming, and the dentist."}])
             await here.send(page, ask)
             await done(page)
-            assert "Say first, for each day they ask about, what stands in that plan" in sent(here)
+            assert "Worked out by the app from the plan that the person told" in sent(here)
         else:
             assert "answer all of it from there" in sent(here)
             assert [one["data"]["what"] for one in page.messages[-1]["parts"] if one["kind"] == "note"] == ["is_off"]
+
+    live(check)
+
+
+@pytest.mark.parametrize(
+    ("plan", "parts"),
+    [
+        (PLAN, {0: ["running"], 3: ["swimming"], 5: ["a long walk"]}),
+        ("A run and yoga on Monday, piano on Thursday", {0: ["A run", "yoga"], 3: ["piano"]}),
+        ("Monday: gym, sauna.\nThursday: a swim", {0: ["gym", "sauna"], 3: ["a swim"]}),
+        ("I run on Monday and Thursday, and swim on Friday.", {0: ["I run"], 3: ["I run"], 4: ["swim"]}),
+        ("Monday and Thursday running, Friday off", {0: ["running"], 3: ["running"], 4: ["off"]}),
+        ("الاثنين جري، الخميس سباحة، السبت مشي طويل.", {0: ["جري"], 3: ["سباحة"], 5: ["مشي طويل"]}),
+    ],
+)
+def test_a_plan_is_read_day_by_day(plan: str, parts: dict[int, list[str]]) -> None:
+    found: dict[int, list[str]] = {}
+    for day, words in dealing._by_day(plan, date(2026, 3, 18)):
+        found.setdefault(day.weekday(), []).append(words)
+    assert found == parts
+
+
+def test_the_app_works_out_what_a_plan_has_on_a_day(live: Live) -> None:
+    async def check(here: World) -> None:
+        await here.connect("tasks", "Tasks")
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([{"call": ["tasks_list_tasks", {}]}, {"say": "Friday is free."}])
+        await here.send(page, f"{PLAN} Tell me if Friday is free and what I have on Thursday")
+        await done(page)
+        told = sent(here).replace('\\"', '"').replace('\\"', '"')
+        assert re.search(r"Friday, \d+ \w+ \d+: nothing stands there", told)
+        assert re.search(r'Thursday, \d+ \w+ \d+: \\*"swimming', told) and 'long walk\\"' not in told
+        page = await here.chat("plays")
+        # Who trains every day has something on Friday too, and the app can't know what.
+        here.models.orders = json.dumps([{"say": "Stretching."}])
+        await here.send(page, "My plan: Monday a run, Thursday a swim, stretching every day. Is Friday free in it?")
+        await done(page)
+        assert "Worked out by the app from the plan" not in sent(here)
+
+    live(check)
+
+
+def test_what_works_again_is_no_longer_off(live: Live) -> None:
+    async def check(here: World) -> None:
+        web = await here.connect("web", "Web", only_asked=True)
+        page = await here.chat("plays")
+        here.models.orders = json.dumps([SEARCH, {"say": "I can't know that."}])
+        await here.send(page, "What does a statue cost?")
+        await page.finished()
+        await decide(here, cards(page)[0], False)
+        await done(page)
+        here.models.orders = json.dumps([{"say": "I can't say more."}])
+        await here.http.patch(f"/api/connectors/{web['id']}", json={"on": False})
+        await here.send(page, "Which searches did I refuse here, and can you search the web now?")
+        await done(page)
+        assert "never sent, because the person said no: Web (price of a statue)" in sent(here).replace("\\", "")
+        assert "is on and works now" not in sent(here)
+        await here.http.patch(f"/api/connectors/{web['id']}", json={"on": True})
+        still = "No, I still cannot search the web. The Web feature remains turned off."
+        here.models.orders = json.dumps([{"say": still}, {"say": "Yes, I can search the web now."}])
+        await here.send(page, "And can you search the web now?")
+        assert (await done(page))["state"] == "done" and page.text().endswith("Yes, I can search the web now.")
+        assert '"Web" is on and works now' in sent(here).replace("\\", "")
+        names = [one["function"]["name"] for one in here.models.log[-1]["body"].get("tools", [])]
+        assert names == ["suggest_for_main_file"], "there is nothing to look up"
+        await here.send(page, "What does a horse cost?")
+        await done(page)
+        assert "is on and works now" not in sent(here)
+
+    live(check)
+
+
+@pytest.mark.parametrize("web", ["waits", "off", "on", "none"])
+def test_nobody_offers_a_search_that_cant_be_made(live: Live, web: str) -> None:
+    async def check(here: World) -> None:
+        if web != "none":
+            found = await here.connect("web", "Web")
+            await here.http.patch(f"/api/connectors/{found['id']}", json={"on": web != "off"})
+        if web == "waits":
+            here.engine.store.run("DELETE FROM tools")
+            here.engine.store.run("UPDATE connectors SET confirmed_at = NULL")
+        page = await here.chat("plays")
+        yes = "**Yes, I can search the web now** — you've connected it."
+        still = "I refused nothing. I can still search the web for other topics if you'd like."
+        for says in (yes, still):
+            here.models.orders = json.dumps([{"say": says}, {"say": f"It was two. {says}"}])
+            await here.send(page, "Which searches did I refuse, and can you search the web now?")
+            assert (await done(page))["state"] == "done"
+            assert ("search the web" in page.text()) is (web == "on")
+        true = "I can't search the web now. If you look at its tools first, I can search the web for you."
+        here.models.orders = json.dumps([{"say": true}])
+        await here.send(page, "And now?")
+        assert (await done(page))["state"] == "done" and page.text().endswith(true)
 
     live(check)
 
@@ -1381,7 +1476,7 @@ def test_a_connector_that_waits_is_named(live: Live) -> None:
         await here.connect("notes")
         await here.send(page, "And now?")
         await page.finished()
-        assert '\\"Tasks\\", but you can\'t use it yet' in sent(here)  # not the one that works
+        assert '\\"Tasks\\" is connected too, but you can\'t use it yet' in sent(here)  # not the one that works
 
     live(check)
 

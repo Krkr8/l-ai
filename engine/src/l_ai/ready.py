@@ -68,6 +68,7 @@ TEXTS = {
         "name_tomorrow": "tomorrow",
         "name_next": "next {day}",
         "date": "{month} {day}",
+        "together": "Together: {count}.",
         "and": " and ",
         "comma": ", ",
         "more": "{what} and {count} more",
@@ -113,6 +114,7 @@ TEXTS = {
         "name_tomorrow": "غدًا",
         "name_next": "{day} القادم",
         "date": "{day} {month}",
+        "together": "المجموع: {count}.",
         "and": " و",
         "comma": "، ",
         "more": "{what} و{count} غيرها",
@@ -213,7 +215,7 @@ def days_for(wish: str, ahead: int, today: date) -> int:
 
 
 def asked_days(wish: str, today: date) -> list[tuple[date, date]]:
-    """The days that a wish names, when one of them is after tomorrow: "on Friday", "the 25th".
+    """The days that a wish names, when it isn't only about today: "tomorrow", "on Friday", "the 25th".
 
     As first and last day, which are the same except for "next month". None of them when it means what lies before or
     after a day: "until Friday", "from Monday to Friday", "in two weeks". A weekend is two days."""
@@ -230,7 +232,7 @@ def asked_days(wish: str, today: date) -> list[tuple[date, date]]:
         ):
             return []
         days |= {(one.first, one.last)} if long else {(day, day) for day in (one.first, one.last) if day >= today}
-    return sorted(days) if days and (max(days)[1] - today).days > 1 else []
+    return sorted(days) if days and max(days)[1] > today else []
 
 
 def is_far(wish: str, today: date) -> bool:
@@ -326,15 +328,18 @@ class _Teller:
         """Only what was asked for, and what is overdue: everything else stands in the list."""
         asks = plain(self.material.wish)
         now, late, coming = (self.found.get(what, []) for what in ("today", "overdue", "next"))
-        said = []
+        said, count = [], 0
         for day, last in days:
             there = [one for one in coming if one[1].day and day <= one[1].day <= last]
+            count += len(now if last == self.today else there)
             if last == self.today:
                 said.append(self._line("today", now, whole="nothing_today"))
             elif last == self.today + timedelta(1):
                 said.append(self._line("tomorrow", there, whole="nothing_tomorrow"))
             else:
                 said.append(self._on(day, last, there, HOW_MANY.search(asks) is not None))
+        if len(days) > 1 and HOW_MANY.search(asks) and self.material.whole:
+            said.append(self.say["together"].format(count=count))
         said.append(self._line("late", late, whole="nothing_late" if LATE.search(asks) else ""))
         return " ".join(one for one in said if one)
 

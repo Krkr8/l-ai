@@ -122,6 +122,40 @@ describe("today", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("shows the end of a message that was tried again without luck", async (t) => {
+    const w = await world(t, { model: "speaks", connectors: { Tasks: "tasks" } });
+    const { page } = w;
+    await w.orders("Good morning.");
+    await page.evaluate(
+      (values) => fetch("/api/scheduled", { method: "POST", body: JSON.stringify(values) }),
+      {
+        name: "Custom",
+        days: [0],
+        time: "04:00",
+        wish: "What is due this week?",
+        lookups: [{ connector: w.connectors.ids.Tasks }],
+      },
+    );
+    const { scheduled } = await known(page);
+    for (let count = 0; count < 3; count++) {
+      await page.evaluate((id) => fetch(`/api/scheduled/${id}/send`, { method: "POST" }), scheduled[0].id);
+      await until(async () => (await known(page)).chats.every((one) => !one.writing));
+    }
+    await to(page, "#/today");
+    const box = page.locator(".conversation");
+    const below = () => box.evaluate((one) => one.scrollHeight - one.clientHeight - one.scrollTop);
+    await until(async () => (await below()) < 2, "the end");
+    await w.connectors.end();
+    await box.hover();
+    await page.mouse.wheel(0, -30); // a little, so that the button can still be seen
+    await until(async () => (await below()) > 20, "a bit further up");
+    await w.reply().hover();
+    await button(w.reply(), "Try again").click();
+    await page.getByText("Tried again, but nothing came").waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(700);
+    assert.ok((await below()) < 2, `${await below()} pixels are hidden below`);
+  });
+
   it("explains itself without connectors", async (t) => {
     const w = await world(t, { model: "speaks" });
     const { page } = w;

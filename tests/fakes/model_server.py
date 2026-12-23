@@ -205,6 +205,11 @@ def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
         case "speaks":  # says what it was given to say, one piece for each time it is asked again
             pieces = orders.split("\n---\n")
             return Script(pieces[min(sum(one["role"] == "assistant" for one in messages), len(pieces) - 1)])
+        case "ponders":  # the same, but it only thinks the first piece
+            pieces = orders.split("\n---\n")
+            if any(one["role"] == "assistant" for one in messages):
+                return Script(pieces[-1])
+            return Script("", thought=pieces[0])
         case "plays":  # a whole scene for the screenshots: [{"say": text, "call": [name, values]}, ...]
             scene = json.loads(orders or "[]")
             own = [one for one in messages if not str(one.get("content") or "").startswith("[From the app")]

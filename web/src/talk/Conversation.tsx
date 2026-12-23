@@ -4,7 +4,7 @@ import { seeking } from "../state/page";
 import { load, useKnown } from "../state/store";
 import type { Message } from "../state/types";
 import { t } from "../words";
-import { useFollow } from "./follow";
+import { left, open, useFollow } from "./follow";
 import { type Goal, opened, showFound } from "./found";
 import { MessageView } from "./Message";
 
@@ -26,17 +26,6 @@ function reach(messages: Message[], from: number, pixels: number): number {
   let at = from;
   for (let sum = 0; at > 0 && sum < pixels; at--) sum += height(messages[at - 1] as Message);
   return at;
-}
-
-/** Where a chat was scrolled to when it was left: a message, and how far its top was from the top of the window. */
-const left = new Map<string, { message: string; top: number }>();
-
-const open = new Map<string, () => void>();
-
-/** Shows the end of a chat, now or when it is opened next, wherever it was left. */
-export function showEnd(chat: string) {
-  left.delete(chat);
-  open.get(chat)?.();
 }
 
 export type Handle = { toEnd: () => void };

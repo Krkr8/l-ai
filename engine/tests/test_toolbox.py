@@ -124,6 +124,10 @@ def test_strange_descriptions_dont_hurt(schema: dict[str, Any]) -> None:
         ("nächsten Montag", "2026-03-23", ""),
         ("am 12.4.", "2026-04-12", ""),
         ("الخميس القادم", "2026-03-19", ""),
+        ("نهاية الأسبوع", "2026-03-20", "2026-03-21"),
+        ("نهاية الأسبوع القادم", "2026-03-27", "2026-03-28"),
+        ("from the 28th to the 3rd", "2026-03-28", "2026-04-03"),
+        ("between the 20th and the 22nd", "2026-03-20", "2026-03-22"),
         ("بعد ثلاثة أيام", "2026-03-21", ""),
     ],
 )
@@ -132,7 +136,10 @@ def test_words_for_days(text: str, first: str, last: str) -> None:
     assert (str(found.first), str(found.last)) == (first, last or first)
 
 
-@pytest.mark.parametrize("text", ["I may go", "the second one", "version 3.4", "march along", "a sunny day"])
+@pytest.mark.parametrize(
+    "text",
+    ["I may go", "the second one", "version 3.4", "march along", "a sunny day", "read the 2nd and the 3rd chapter"],
+)
 def test_words_that_are_no_days(text: str) -> None:
     assert dates.find(text, WEDNESDAY) == []
 
@@ -179,6 +186,8 @@ def test_results_come_with_their_weekdays() -> None:
         "Schau bitte nach, was Rosen kosten",
         "هل يمكنك أن تبحث عن الورد؟",
         "من فضلك ابحث في الإنترنت عن الورد",
+        "Can you look that up for me?",
+        "Could you search the web for the price now?",
     ],
 )
 def test_asking_for_a_search(text: str) -> None:
@@ -213,6 +222,12 @@ def test_asking_for_a_search(text: str) -> None:
         "Bitte nicht im Internet suchen. Wer hat gewonnen?",
         "لا تبحث في الإنترنت. من فاز؟",
         "هل بحثت في الإنترنت؟",
+        "And can you search the web now?",
+        "Can you search the web for me?",
+        "Can you still search?",
+        "OK, can you look things up online now?",
+        "Kannst du jetzt im Internet suchen?",
+        "هل يمكنك أن تبحث في الإنترنت الآن؟",
         "أجب دون بحث في الإنترنت",
     ],
 )

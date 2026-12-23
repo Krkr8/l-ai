@@ -189,6 +189,7 @@ export const ar: Words = {
   "wait.no_answer": "لا إجابة بعد",
   "step.many": { two: "خطوتان", few: "{count} خطوات", other: "{count} خطوة" },
 
+  "note.began_again": "بدأ النموذج يكرر نفسه، فأوقفه L-Ai وجعله يجيب من جديد.",
   "note.in_circles": "صار النموذج يكرر نفسه من هنا، فأوقفه L-Ai.",
   "note.too_long_to_finish": "صار الرد أطول مما يستطيع هذا النموذج، وينتهي هنا.",
 

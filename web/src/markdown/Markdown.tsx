@@ -8,10 +8,17 @@ import { Maths } from "./Maths";
 
 const LIVE = 3; // blocks at the end whose words may still be fading in
 
-export const Markdown = memo(function Markdown({ text, arriving }: { text: string; arriving: boolean }) {
+type MarkdownProps = {
+  text: string;
+  arriving: boolean;
+  /** It was stopped somewhere in the middle, perhaps within bold words. */
+  cut?: boolean;
+};
+
+export const Markdown = memo(function Markdown({ text, arriving, cut = false }: MarkdownProps) {
   const blocks = useRef<Blocks>(undefined);
   blocks.current ??= new Blocks();
-  const tokens = blocks.current.read(text, arriving);
+  const tokens = blocks.current.read(text, arriving || cut);
   return (
     <div className="markdown">
       {tokens.map((token, index) => (

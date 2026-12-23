@@ -11,6 +11,13 @@ from .words import as_written, pieces, plain, wanted
 MOST = 40
 
 
+SIGNS = re.compile(
+    r"\*\*|~~|`|(?<!\S)(?:#{1,6}|\*) (?!\d)|"
+    r"(?<![\w*])\*(?=\w)|(?<=[\w.!?,:)])\*(?![\w*])|"  # around slanted words
+    r"\\(?=[$*_~`#\[\]])"
+)
+
+
 class Search:
     def __init__(self, store: Store, projects: Projects, main: MainFile) -> None:
         self.store = store
@@ -88,4 +95,10 @@ class Search:
 
 def _as_read(found: list[list[str | bool]]) -> list[list[str | bool]]:
     """Without the Markdown signs that nobody sees in the chat itself."""
-    return [[text if hit else re.sub(r"\*\*|~~|`|(?<!\S)(?:#{1,6}|\*) ", "", str(text)), hit] for text, hit in found]
+    read: list[list[str | bool]] = []
+    for at, (text, hit) in enumerate(found):
+        # What was searched for stands beside it, so the piece begins or ends within a line.
+        before, after = "x" if at and found[at - 1][1] else "", "x" if at + 1 < len(found) and found[at + 1][1] else ""
+        shown = str(text) if hit else SIGNS.sub("", f"{before}{text}{after}")[len(before) :]
+        read.append([shown[: len(shown) - len(after)] if after and not hit else shown, hit])
+    return read

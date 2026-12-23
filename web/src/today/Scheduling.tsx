@@ -9,7 +9,7 @@ import { attempt, say, scheduling } from "../state/page";
 import { go } from "../state/route";
 import { get, useKnown } from "../state/store";
 import type { Connector, Schedule, WhatToLookUp } from "../state/types";
-import { showEnd } from "../talk/Conversation";
+import { showEnd } from "../talk/follow";
 import { language, t, type Word } from "../words";
 import { type Example, isReady, wishOf } from "./examples";
 import { Lookup } from "./Lookup";

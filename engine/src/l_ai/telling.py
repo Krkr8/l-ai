@@ -162,6 +162,8 @@ def may_miss(wish: str, said: str, today: date) -> bool:
     named = dates.find(wish, today)
     if QUIET.search(asks) and not (named and all(one.exact for one in named)):
         return True  # "is tomorrow quiet?" is told with what comes tomorrow
+    if any(one.last < today for one in named):
+        return True  # "what was due last week?": only what is still open from then can be seen
     return (_several(asks) and "**" not in said) or any(
         one.search(asks) for one in (DONE, DID, NO_DATE, ASKS_FACT, OCCASION)
     )
@@ -191,6 +193,8 @@ def cant_be_listed(wish: str) -> bool:
 def is_told(wish: str, today: date) -> bool:
     """Whether what is due on the days it names is all that a wish asks for, or that and what is overdue."""
     named = dates.find(wish, today)
+    if any(one.last < today for one in named):
+        return False
     asks = HOW_MANY.sub(" ", plain(dates.without(wish, today)))
     if all(one.exact for one in named):
         asks = QUIET.sub(" ", asks)

@@ -68,7 +68,8 @@ OFF = (
     "What stands about it in this chat is from before that: never say that you looked it up now."
 )
 WAITING = (
-    "The person has also connected {names}, but you can't use it yet: they first have to look at its tools. When they "
+    "In the settings of the app, {names} is connected too, but you can't use it yet: the person first has to look at "
+    "its tools. That is all the app tells you; the person said nothing about it. When they "
     "ask about something that it may hold, such as what is due, answer only that you can't look there before they have "
     "looked at its tools in the settings under Connectors. Don't look for it anywhere else. Otherwise don't mention it."
 )
@@ -92,6 +93,10 @@ WAS_DONE = (
     "[Worked out by the app, because the person asks about it. What was looked up in this chat is this, {done}. Say it "
     "as it stands here.]"
 )
+CAN_BE_USED = (
+    "[Worked out by the app, because the person asks about it: {names} is on and works now, so the answer is that yes, "
+    "you can. If you said something else further above, that was before.]"
+)
 NO_SEARCH = (
     "The person doesn't want you to search for this answer. Then you can't know what happened lately or changes with "
     "time: results, winners, prices, news, who holds an office. If it is about that, say in one or two sentences that "
@@ -107,10 +112,13 @@ ENOUGH = (
 )
 NEWER = " Further below stands a newer list from {names}. Where they differ, only that one is right."
 OFF_SINCE = " That came from {names}, which is switched off now, so it may have changed since."
-ASKED, NO = "Shall I do this? {what}", "No, don't do that. [From the app: they pressed No on the card.]"
+ASKED, NO = (
+    "Shall I do this? {what}",
+    "No. [From the app: they only pressed the button No on the card, and wrote nothing.]",
+)
 AFTER_NO = "All right. You said no, so I left everything as it was."
 ASKED_TO_LOOK = "May I look this up? {what}"
-NO_LOOK = "No, don't look that up. [From the app: they pressed No on the card, so nothing was sent.]"
+NO_LOOK = "No. [From the app: they only pressed the button No on the card, and wrote nothing. So nothing was sent.]"
 AFTER_NO_LOOK = "All right. You said no, so I didn't look it up."
 RECENT = 36 * 60 * 60  # seconds that count in the chat "Today"
 MOST_SUGGESTIONS = 3  # in one reply
@@ -533,6 +541,10 @@ class Replies:
             parts.append(NO_SEARCH)
         if done := dealing.what_was_looked_up():
             parts.append(WAS_DONE.format(done=done))
+        if working := dealing.can_be_used():
+            parts.append(CAN_BE_USED.format(names=working))
+        if plan := dealing.on_the_plan():
+            parts.append(plan)
         if elsewhere := dealing.elsewhere():
             told = ELSEWHERE_TOLD if dealing.told_before() or dealing.with_files else ELSEWHERE
             parts.append(told.format(names=_quoted([name for _, _, name in elsewhere])))
@@ -654,7 +666,7 @@ class Replies:
             request = Request(
                 whole, (*fitted.turns, *turns), tools, writing, think, careful=bool(dealing.offer.by_name)
             )
-            text, calls, ended = "", [], None
+            text, thought, calls, ended = "", "", [], None
             looked, kept = 0, None  # what is left of it when it only repeats itself
             marks = Marks()
             try:
@@ -666,13 +678,18 @@ class Replies:
                                     text += words
                                     writer.add("text", words)
                             case Thought(words):
+                                thought += words
                                 writer.add("thought", words)
                             case ToolCall():
                                 calls.append(piece)
                             case Ended():
                                 ended = piece
-                        if len(text) > looked + 150 and not circles.wants_it(dealing.said):
-                            looked, kept = len(text), circles.without(text)
+                        if len(text) + len(thought) > looked + 150:
+                            looked = len(text) + len(thought)
+                            if not text:
+                                kept = None if circles.without(thought) is None else ""
+                            elif not circles.wants_it(dealing.said):
+                                kept = circles.without(text)
                             if kept is not None:
                                 break  # it would never stop by itself
             except ModelProblem as error:
@@ -696,6 +713,8 @@ class Replies:
                     self.chats.drop_part(message, written)
                 if not nudge:
                     nudge, nudged = (Turn("assistant", kept or "…"), Turn("person", IN_CIRCLES)), len(extra)
+                    think = think and bool(text)  # what went round in its thoughts would do so again
+                    self.chats.new_part(chat, message, "note", data={"what": "began_again"})
                     continue
                 text, ended = kept, Ended("done")
                 writer.add("text", text)

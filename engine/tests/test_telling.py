@@ -158,7 +158,7 @@ def test_how_many_are_done_isnt_answered_with_how_many_are_left() -> None:
 
 def test_an_empty_day_was_not_emptied_by_anybody() -> None:
     empty = wording.Material("What is due tomorrow?", NOW, [], [], True, 1)
-    assert ready.plainly(empty) == "Nothing is due today. Nothing comes tomorrow."
+    assert ready.plainly(empty) == "Nothing comes tomorrow."
 
 
 def test_next_month_is_neither_today_nor_tomorrow() -> None:
@@ -229,6 +229,22 @@ def test_a_weekend_is_two_days_with_names() -> None:
     assert ready.asked_days("What must be done before the weekend?", NOW.date()) == []
 
 
+def test_two_dates_are_two_days_and_can_be_counted() -> None:
+    entries = [
+        facts.Entry(name, "x", date(2026, 12, day)) for name, day in (("A", 28), ("B", 28), ("C", 29), ("D", 31))
+    ]
+    wish = "Tell me what is due on the 28th and the 31st, and how many tasks that makes"
+    about = wording.Material(wish, NOW, facts.groups(entries, NOW.date(), 10), [], True, 10)
+    said = ready.plainly(about)
+    assert "2 on Monday, December 28: **A** and **B**." in said and "1 on Thursday, December 31: **D**." in said
+    assert "Together: 3." in said and "**C**" not in said
+
+
+def test_what_is_long_over_is_not_told_as_an_answer() -> None:
+    for wish in ("What was due last week?", "ماذا كان علي الأسبوع الماضي؟", "What was due yesterday?"):
+        assert telling.may_miss(wish, "**", NOW.date()) and not telling.is_told(wish, NOW.date()), wish
+
+
 def test_a_count_of_one_day_stays() -> None:
     for text in ("You have two tasks today.", "Two more things are due today: [2] and [3].", "One thing is overdue."):
         assert telling.known(text, mixed("How many tasks do I have today?")) == (text, False)
@@ -237,11 +253,9 @@ def test_a_count_of_one_day_stays() -> None:
 def test_the_app_says_it_plainly() -> None:
     assert (
         ready.plainly(mixed("Is tomorrow quiet?", 1))
-        == (
-            "Still open today: **Dentist** and **Water the plants**. Overdue: **Pay the bill**. "
-            "Tomorrow: **Pick up 12 chairs** and **Return 3 books**. "
-        ).strip()
+        == "Tomorrow: **Pick up 12 chairs** and **Return 3 books**. Overdue: **Pay the bill**."
     )
+    assert ready.plainly(mixed("What is on today and tomorrow?", 1)).startswith("Today: **Dentist** and ")
     assert ready.plainly(mixed("بماذا أبدأ؟")).startswith("اليوم: **Dentist**")
 
 
@@ -273,9 +287,7 @@ def test_an_own_wish_is_answered_with_what_is_known(live: Live) -> None:
         here.models.orders = "Good morning, Alex. The weather is cold and grey. Tomorrow is quiet."
         await add(here, morning(found, wish="Greet me, say what the weather is like. Is tomorrow quiet?"))
         page = await today(here)
-        assert part(page, "text")["text"] == (
-            "Still open today: **Water the tomatoes**. Tomorrow: **Return the library books**."
-        )
+        assert part(page, "text")["text"] == "Tomorrow: **Return the library books**."
         assert part(page, "facts")["data"]["why"] == "live" and part(page, "facts")["data"]["ahead"] == 1
 
     live(check)
@@ -387,8 +399,8 @@ def test_days_that_a_wish_names() -> None:
         "What is on at Christmas?": [christmas], "What is due before New Year?": [],
         # Where several days begin or end, and what the app tells anyway.
         "What is due until Friday?": [], "What is due by the 30th?": [], "From Monday to Friday?": [],
-        "What is due between Monday and Friday?": [], "What comes in two weeks?": [], "What is on tomorrow?": [],
-        "What comes this week?": [], "ماذا لدي حتى يوم الجمعة؟": [],
+        "What is due between Monday and Friday?": [], "What comes in two weeks?": [], "What is due today?": [],
+        "What is on tomorrow?": [NOW.date() + timedelta(1)], "What comes this week?": [], "ماذا لدي حتى يوم الجمعة؟": [],
     }.items():  # fmt: skip
         assert ready.asked_days(wish, NOW.date()) == [(day, day) for day in days], wish
     january = (date(2027, 1, 1), date(2027, 1, 31))
