@@ -32,6 +32,8 @@ If it says that FUSE is missing, start it like this:
 APPIMAGE_EXTRACT_AND_RUN=1 ./L-Ai_*.AppImage
 ```
 
+It then unpacks itself into `/tmp`, which takes about 370 MB there until you restart the computer.
+
 Keep the file in a folder where it can stay, such as `~/Applications`. If you move it later, switch **Start with the computer** off and on again.
 
 ## Linux, .deb
