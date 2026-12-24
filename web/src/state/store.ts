@@ -127,6 +127,8 @@ const numberOf = (now: string) => Number(now.slice(now.indexOf("-") + 1));
 export async function start(): Promise<void> {
   try {
     const { now, ...state } = await ask<State>("GET", "/state", undefined, { patience: 4 * PATIENCE });
+    // Another version since then, perhaps on the other computer. This page can't read what that one says.
+    if (known.loaded && state.version !== known.version) return location.reload();
     last = now;
     recent = [];
     set({ ...state, loaded: true, connected: true, talks: {} });

@@ -17,6 +17,10 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - The web is searched with Parallel first, and with Exa when that doesn't answer. L-Ai reads pages itself.
 - A model gets only the tools that fit what you wrote.
 
+### Fixed
+
+- An empty window on one device after L-Ai was updated on the other. If you see it while you update from 0.2.0, quit L-Ai there and start it again.
+
 ## [0.2.0] - 2026-12-24
 
 The first public version.

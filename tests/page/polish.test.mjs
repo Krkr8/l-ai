@@ -342,6 +342,35 @@ describe("polish", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("begins anew when the computer has another version since then, and keeps what was typed", async (t) => {
+    const { page, engine } = await world(t, { model: "echo" });
+    // A page can't read what another version says, so nothing of it may be shown.
+    let version = "";
+    await page.route("**/api/state", async (route) => {
+      const answer = await route.fetch();
+      await route.fulfill({
+        response: answer,
+        json: { ...(await answer.json()), ...(version && { version }) },
+      });
+    });
+    let loads = 0;
+    page.on("load", () => loads++);
+    await box(page).fill("Half a thought");
+    // Started again with the same version: the page goes on as it is.
+    await engine.end();
+    await engine.start();
+    await page.waitForTimeout(3000);
+    assert.equal(loads, 0);
+    version = "99.0.0";
+    await engine.end();
+    await engine.start();
+    await until(() => loads, "the page to begin anew");
+    await box(page).waitFor();
+    assert.equal(await box(page).inputValue(), "Half a thought");
+    await page.waitForTimeout(1500);
+    assert.equal(loads, 1);
+  });
+
   it("puts a file with a long name at the edge, like the words", async (t) => {
     const w = await world(t, { model: "echo" });
     const { page } = w;
