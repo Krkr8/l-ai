@@ -192,7 +192,7 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
         "focusin",
         (event) => event.target.matches("textarea") && window.keyboard(true),
       );
-      document.addEventListener("focusout", () => window.keyboard(false));
+      document.addEventListener("focusout", () => setTimeout(() => window.keyboard(false), 450)); // as late as there
       const focus = HTMLElement.prototype.focus;
       HTMLElement.prototype.focus = function (how) {
         window.how = how;
@@ -247,7 +247,12 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
     film = page.evaluate(() => window.film());
     await page.locator(".conversation").evaluate((one) => window.drag(one, 60));
     assert.equal(await has(), false);
-    between(await film, height - 336, height);
+    film = await film;
+    between(film, height - 336, height);
+    assert.ok(
+      film[Math.floor(film.length / 3)][0] > height - 100,
+      "it doesn't wait for the iPhone to say so",
+    );
     assert.equal(await box.inputValue(), "Half a thought");
     assert.deepEqual(w.problems, []);
   });

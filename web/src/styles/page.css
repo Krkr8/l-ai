@@ -26,6 +26,7 @@
 [data-moving] :is(.app, .talk, .bottom) {
   transition-property: height, padding;
   transition-duration: 400ms;
+  transition-delay: -25ms; /* what it takes until the page is drawn */
   transition-timing-function: linear(
     0,
     0.081,

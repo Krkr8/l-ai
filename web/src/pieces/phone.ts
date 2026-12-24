@@ -4,6 +4,8 @@ const touch = matchMedia("(hover: none) and (pointer: coarse)");
 const WORDS = "textarea, input:not([type]), input:is([type=text], [type=search], [type=url], [type=email])";
 /** How long the keyboard of an iPhone takes to come and go. `[data-moving]` in page.css has the same movement. */
 const MOVING = 430;
+const GOES = 40; // milliseconds from the end of writing until the keyboard moves
+const WRITTEN_IN = "input, textarea, [contenteditable]";
 
 /**
  * Keeps the page as high as what can be seen of it. An iPhone lays its keyboard over the page and pushes the page up
@@ -16,10 +18,11 @@ export function fitAboveKeyboard() {
   const { style, dataset } = page;
   let still: ReturnType<typeof setTimeout> | undefined;
   let scrolling = false;
-  const fit = () => {
+  let leaves: ReturnType<typeof setTimeout> | undefined; // set while the keyboard goes
+  const makeRoom = () => {
     if (seen.scale > 1.01) return; // somebody looks at something more closely
     // Not `innerHeight`: while the keyboard opens, an iPhone gives the part that is seen there too.
-    const covered = page.clientHeight - seen.height;
+    const covered = leaves ? 0 : page.clientHeight - seen.height;
     const keyboard = covered > 100;
     if (keyboard !== "keyboard" in dataset) {
       // The iPhone says at once how much will be left, and then the keyboard takes its time.
@@ -42,9 +45,24 @@ export function fitAboveKeyboard() {
     }
     if (scrollY || scrollX) scrollTo(0, 0);
   };
-  seen.addEventListener("resize", fit);
-  seen.addEventListener("scroll", fit);
+  const told = () => {
+    clearTimeout(leaves);
+    leaves = undefined;
+    makeRoom();
+  };
+  seen.addEventListener("resize", told);
+  seen.addEventListener("scroll", makeRoom);
   document.addEventListener("mousedown", writeInPlace);
+  // The iPhone says half a second too late that the keyboard goes. It goes when no field has the cursor any more.
+  document.addEventListener("focusout", () => {
+    if (!("keyboard" in dataset)) return;
+    setTimeout(() => {
+      if (leaves || document.activeElement?.matches(WRITTEN_IN)) return;
+      leaves = setTimeout(told, 1200);
+      makeRoom();
+    }, GOES);
+  });
+  document.addEventListener("focusin", () => leaves && told());
   putAwayByScrolling(() => {
     scrolling = true;
   });
