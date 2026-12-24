@@ -105,7 +105,7 @@ final class PhoneTests: XCTestCase {
     // It is grey until the name and the icon are there.
     expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: add)
     waitForExpectations(timeout: 30)
-    sleep(1)
+    sleep(6)  // until then it is only a letter
     picture("2 adding")
     add.tap()
 
