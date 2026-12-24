@@ -118,7 +118,7 @@ type Step =
   | { at: "done"; added: Looked["counts"] }
   | { at: "trouble"; text: string; detail: string };
 
-const COUNTS = ["chats", "messages", "projects", "connectors", "scheduled", "files"] as const;
+const COUNTS = ["chats", "messages", "projects", "connectors", "scheduled", "reminders", "files"] as const;
 
 function Restore({ file, close }: { file: File; close: () => void }) {
   const [step, setStep] = useState<Step>({ at: "looking" });

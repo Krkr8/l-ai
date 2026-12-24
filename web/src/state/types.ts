@@ -309,7 +309,10 @@ export type Looked = {
   token: string;
   made_at: number;
   made_by: string;
-  counts: Record<"chats" | "messages" | "projects" | "connectors" | "scheduled" | "files", number>;
+  counts: Record<
+    "chats" | "messages" | "projects" | "connectors" | "scheduled" | "reminders" | "files",
+    number
+  >;
   /** none: no main file in it. same: as here. take: the one here is empty. ask: both have something. */
   main: "none" | "same" | "take" | "ask";
 };

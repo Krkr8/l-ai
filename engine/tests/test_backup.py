@@ -8,6 +8,7 @@ import sqlite3
 import time
 import zipfile
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,26 @@ def zipped(entries: dict[str, Any]) -> bytes:
 HEAD = {"format": "l-ai-backup", "version": 1}
 
 
+def test_reminders_of_an_old_backup(live: Live) -> None:
+    async def check(here: World) -> None:
+        reminders = [
+            {"text": "Long over", "at": "2020-01-06T08:00"},
+            {"text": "Every week", "at": "2020-01-06T08:00", "again": "week", "chat": "gone"},
+        ]
+        status, said = await restore(here, zipped({"backup.json": HEAD, "reminders.json": reminders}))
+        assert status == 200 and said["added"]["reminders"] == 1
+        (one,) = here.engine.reminders.all()
+        at = datetime.fromisoformat(one["at"])
+        assert (one["text"], one["chat"], at.weekday(), f"{at:%H:%M}") == ("Every week", None, 0, "08:00")
+        assert timedelta(0) < at - datetime.now() <= timedelta(7)
+        for wrong in ({"at": "2026-02-30T08:00"}, {"at": "tomorrow"}, {"again": "year"}, {"text": " "}):
+            bad = [{"text": "Fine", "at": "2099-01-01T08:00", **wrong}]
+            status, said = await restore(here, zipped({"backup.json": HEAD, "reminders.json": bad}))
+            assert status == 400 and "reminders.json[0]" in said["facts"]["detail"], wrong
+
+    live(check)
+
+
 def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> None:
     (tmp_path / "first").mkdir()
     (tmp_path / "second").mkdir()
@@ -89,11 +110,19 @@ def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> Non
                          "lookups": [{"connector": notes["id"], "name": "notes"}]}  # fmt: skip
             assert (await here.http.post("/api/scheduled", json=scheduled)).status_code == 201
 
+            for text, day, clock, often in (
+                ("Call the florist", "2099-03-01", "09:00", ""),
+                ("Water", "", "07:15", "day"),
+            ):
+                here.engine.reminders.add(text, day, clock, None, often, page.chat)
+            over = "INSERT INTO reminders (text, at, again, told, created_at) VALUES ('Over', ?, '', ?, 1)"
+            here.engine.store.run(over, "2026-01-01 08:00:00", "2026-01-01 08:00:01")
+
             made = (await here.http.post("/api/backup")).raise_for_status().json()
             path = Path(made["path"])
             assert path.parent == tmp_path / "documents" / "L-Ai backups" and path.name.startswith("L-Ai backup ")
             assert made["counts"] == {"chats": 2, "messages": 7, "projects": 1, "connectors": 1, "files": 2,
-                                      "scheduled": 1}  # fmt: skip
+                                      "scheduled": 1, "reminders": 2}  # fmt: skip
             before = {one: here.engine.chats.path(one) for one in (page.chat, other.chat)}
             content = await asyncio.to_thread(path.read_bytes)
             for secret in (b"secret", b"sk-", b"token"):
@@ -104,7 +133,7 @@ def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> Non
             assert status == 200, said
             assert said["looked"]["main"] == "take" and said["looked"]["counts"]["messages"] == 7
             assert said["added"] == {"chats": 2, "messages": 7, "projects": 1, "connectors": 1, "scheduled": 1,
-                                     "files": 2}  # fmt: skip
+                                     "reminders": 2, "files": 2}  # fmt: skip
             assert Path(said["before"]["path"]).name.startswith("L-Ai before restoring ")
             for chat, messages in before.items():
                 after = there.engine.chats.path(chat)
@@ -131,6 +160,10 @@ def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> Non
             assert there.engine.settings["name"] == "Lina" and there.engine.settings["style"] == "petrol"
             assert there.engine.settings["main_to_clouds"] is False, "a computer matter, never from a backup"
             assert [one["name"] for one in there.engine.scheduled.all()] == ["Morning"]
+
+            assert [(one["text"], one["again"], one["chat"]) for one in there.engine.reminders.all()] == [
+                ("Water", "day", page.chat), ("Call the florist", "", page.chat),
+            ]  # fmt: skip
 
             # Restoring twice adds nothing, and changes nothing.
             again = counts(there)

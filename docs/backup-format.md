@@ -8,10 +8,11 @@ deleted, so the same backup can be restored twice, and a backup can be restored 
 
 ## What is never in a backup
 
-Keys for models, sign-ins and tokens for connectors, and the password for other devices are never part of a backup.
+Keys for models, sign-ins and tokens for connectors, the link of a calendar, the password for other devices and the devices that
+are connected are never part of a backup.
 After restoring, enter keys again and sign in to connectors again. A backup also leaves out what belongs to one
-computer only: the folders L-Ai uses, the shortcut, whether L-Ai starts with the computer, whether the main file may
-go to cloud models, and the models themselves.
+computer only: the folders L-Ai uses, the shortcut, whether L-Ai starts with the computer, which of its own tools are switched on, whether the main file
+may go to cloud models, and the models themselves.
 
 ## The files inside
 
@@ -24,6 +25,7 @@ go to cloud models, and the models themselves.
 | `projects.json`         | no     | A list of projects                                                                       |
 | `connectors.json`       | no     | A list of connectors, without their sign-ins                                             |
 | `scheduled.json`        | no     | A list of scheduled messages                                                             |
+| `reminders.json`        | no     | A list of reminders that lie ahead                                                       |
 | `files.json`            | no     | A list of the files that were added to messages                                          |
 | `files/<sha256>`        | no     | The content of each file, named by the SHA-256 of its content, in lowercase hexadecimal  |
 
@@ -245,6 +247,21 @@ A list of scheduled messages. At most 30 can be in L-Ai; more are left out.
 | `created` | no     | A time                                                                                                                               |
 
 Nothing from before the moment of restoring is sent.
+
+## reminders.json
+
+A list of the reminders that lie ahead. At most 200 can be in L-Ai; more are left out.
+
+| Key       | Needed | Value                                                                                        |
+| --------- | ------ | -------------------------------------------------------------------------------------------- |
+| `text`    | yes    | What to be reminded of, 1 to 300 letters                                                     |
+| `at`      | yes    | When, such as `"2026-03-29T07:30"`, on the clock of the computer                             |
+| `again`   | no     | `""` (default) for once, or `"day"`, `"weekday"` (Monday to Friday) or `"week"`              |
+| `chat`    | no     | The id of the chat it was set in, or `null`                                                  |
+| `created` | no     | A time                                                                                       |
+
+One that is over by now is left out; one that comes again and again goes on from now. The same reminder isn't added
+twice. L-Ai reads this list since 0.3.0; older versions ignore it.
 
 ## files.json and files/
 

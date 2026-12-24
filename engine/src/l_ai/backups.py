@@ -22,6 +22,8 @@ from .files import Files
 from .hub import Hub
 from .mainfile import CantSave, MainFile
 from .models import ToolCall, Turn
+from .own.reminders import MOST as MOST_REMINDERS
+from .own.reminders import following, written
 from .settings import Settings
 from .sources import Sources
 from .store import Store, new_id
@@ -258,7 +260,9 @@ class Restoring:
         self.turns = Turns(self.store)
         self.plan = plan
         self.connectors: dict[str, str] = {id: id for id in IDS}  # id in the backup: id here
-        self.added = dict.fromkeys(("chats", "messages", "projects", "connectors", "scheduled", "files"), 0)
+        self.added = dict.fromkeys(
+            ("chats", "messages", "projects", "connectors", "scheduled", "reminders", "files"), 0
+        )
 
     def run(self) -> dict[str, int]:
         with self.store.together():
@@ -278,6 +282,8 @@ class Restoring:
                 self._chat(one)
             for one in self.plan.scheduled:
                 self._scheduled(one)
+            for one in self.plan.reminders:
+                self._reminder(one)
             for name, value in self.plan.settings.items():
                 wanted = value if name == "welcomed" else self.store.setting(name) is None
                 if wanted:  # what somebody chose here stays as it is
@@ -324,6 +330,29 @@ class Restoring:
             one["updated"],
         )  # fmt: skip
         self.added["projects"] += 1
+
+    def _reminder(self, one: dict[str, Any]) -> None:
+        now = datetime.now()
+        at = datetime.fromisoformat(one["at"])
+        if at <= now:
+            if not one["again"]:
+                return  # it is over
+            at = following(at, now, one["again"])
+        same = self.store.one(
+            "SELECT 1 FROM reminders WHERE text = ? AND again = ? AND told IS NULL AND (again != '' OR at = ?)",
+            one["text"], one["again"], written(at),
+        )  # fmt: skip
+        count = self.store.one("SELECT count(*) AS count FROM reminders")
+        if same or (count and count["count"] >= MOST_REMINDERS):
+            return
+        chat = one["chat"]
+        if chat and not self.store.one("SELECT 1 FROM chats WHERE id = ?", chat):
+            chat = None
+        self.store.run(
+            "INSERT INTO reminders (text, at, again, chat, created_at) VALUES (?, ?, ?, ?, ?)",
+            one["text"], written(at), one["again"], chat, one["created"],
+        )  # fmt: skip
+        self.added["reminders"] += 1
 
     def _file(self, one: dict[str, Any]) -> None:
         if self.store.one("SELECT 1 FROM files WHERE id = ?", one["id"]):

@@ -65,11 +65,11 @@ class Reminders:
         if self.store.one("SELECT count(*) AS count FROM reminders")["count"] >= MOST:  # type: ignore[index]
             raise NotThere("There are too many reminders already. The person can remove some.")
         at = self.when(day, clock, minutes, again)
-        same = self.store.one("SELECT id FROM reminders WHERE text = ? AND at = ? AND told IS NULL", text, _written(at))
+        same = self.store.one("SELECT id FROM reminders WHERE text = ? AND at = ? AND told IS NULL", text, written(at))
         if not same:
             self.store.run(
                 "INSERT INTO reminders (text, at, again, chat, created_at) VALUES (?, ?, ?, ?, ?)",
-                text, _written(at), again, chat, time.time(),
+                text, written(at), again, chat, time.time(),
             )  # fmt: skip
         self._changed.set()
         self.tell()
@@ -139,7 +139,7 @@ class Reminders:
             return
         if later:
             again = (self._here() + timedelta(minutes=LATER)).replace(microsecond=0)
-            self.store.run("UPDATE reminders SET at = ?, told = NULL WHERE id = ?", _written(again), id)
+            self.store.run("UPDATE reminders SET at = ?, told = NULL WHERE id = ?", written(again), id)
         else:
             self.store.run("DELETE FROM reminders WHERE id = ?", id)
         self._changed.set()
@@ -167,14 +167,15 @@ class Reminders:
     def look(self) -> None:
         """Says everything that is due, once. What came while the computer was off is said now."""
         now = self._here()
-        due = self.store.all("SELECT * FROM reminders WHERE told IS NULL AND at <= ? ORDER BY at", _written(now))
+        due = self.store.all("SELECT * FROM reminders WHERE told IS NULL AND at <= ? ORDER BY at", written(now))
         for row in due:
             at = datetime.strptime(row["at"], WRITTEN)
-            self.store.run("UPDATE reminders SET told = ? WHERE id = ?", _written(now), row["id"])
+            self.store.run("UPDATE reminders SET told = ? WHERE id = ?", written(now), row["id"])
             if row["again"]:
                 self.store.run(
                     "INSERT INTO reminders (text, at, again, chat, created_at) VALUES (?, ?, ?, ?, ?)",
-                    row["text"], _written(_next(at, now, row["again"])), row["again"], row["chat"], row["created_at"],
+                    row["text"], written(following(at, now, row["again"])), row["again"], row["chat"],
+                    row["created_at"],
                 )  # fmt: skip
             late = now - at > timedelta(minutes=5)
             title = self.say("reminder.late", when=f"{at:%H:%M}") if late else self.say("reminder.now")
@@ -188,11 +189,11 @@ class Reminders:
             self.tell()
 
 
-def _written(at: datetime) -> str:
+def written(at: datetime) -> str:
     return at.strftime(WRITTEN)
 
 
-def _next(at: datetime, now: datetime, again: str) -> datetime:
+def following(at: datetime, now: datetime, again: str) -> datetime:
     step = timedelta(7 if again == "week" else 1)
     while at <= now or (again == "weekday" and at.weekday() > 4):
         at += step

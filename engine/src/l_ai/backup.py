@@ -16,6 +16,7 @@ import zipfile
 import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
 
@@ -202,6 +203,7 @@ class Plan:
     projects: list[dict[str, Any]]
     connectors: list[dict[str, Any]]
     scheduled: list[dict[str, Any]]
+    reminders: list[dict[str, Any]]
     files: list[dict[str, Any]]
     chats: list[dict[str, Any]]
     contents: dict[str, int] = field(default_factory=dict)  # SHA-256 of each file in it, and its size
@@ -213,6 +215,7 @@ class Plan:
             "projects": len(self.projects),
             "connectors": len(self.connectors),
             "scheduled": len(self.scheduled),
+            "reminders": len(self.reminders),
             "files": len(self.files),
         }
 
@@ -290,6 +293,10 @@ def _read(box: zipfile.ZipFile, keep: Callable[[str, Any], None] | None) -> Plan
         _scheduled(one, f"scheduled.json[{n}]")
         for n, one in enumerate(_list(load("scheduled.json", BIG), "scheduled.json"))
     ]
+    reminders = [
+        _reminder(one, f"reminders.json[{n}]")
+        for n, one in enumerate(_list(load("reminders.json", BIG), "reminders.json"))
+    ]
     files = [_file(one, f"files.json[{n}]") for n, one in enumerate(_list(load("files.json", BIG), "files.json"))]
     names = sorted(name for name in entries if name.startswith("chats/") and name.endswith(".json"))
     if len(names) > MOST_CHATS:
@@ -325,7 +332,7 @@ def _read(box: zipfile.ZipFile, keep: Callable[[str, Any], None] | None) -> Plan
         for hash, size in contents.items():
             with box.open(entries[f"files/{hash}"]) as file:
                 keep(hash, _Checked(file, hash, size))
-    return Plan(made_at, made_by, settings, main, projects, connectors, scheduled, files, chats, contents)
+    return Plan(made_at, made_by, settings, main, projects, connectors, scheduled, reminders, files, chats, contents)
 
 
 class _Checked:
@@ -440,6 +447,24 @@ def _scheduled(value: Any, where: str) -> dict[str, Any]:
         "days": sorted(set(days)), "time": clock, "wish": found.text("wish", LONGEST), "lookups": lookups,
         "ahead": ahead, "useful": useful, "model": _model(found), "enabled": found.flag("enabled", True),
         "example": found.text("example", 40, None) or None, "created": found.number("created", time.time()),
+    }  # fmt: skip
+
+
+def _reminder(value: Any, where: str) -> dict[str, Any]:
+    from .own.reminders import AGAIN, LONGEST
+
+    found = Fields(value, where)
+    at = found.words("at", 16)
+    try:
+        if not MINUTE.fullmatch(at):
+            raise ValueError
+        datetime.fromisoformat(at)
+    except ValueError as error:
+        raise Damaged(found.at("at"), "must be a time like 2026-03-29T07:30") from error
+    return {
+        "where": where, "text": " ".join(found.words("text", LONGEST).split()), "at": at,
+        "again": found.choice("again", ("", *AGAIN), ""), "chat": found.id("chat", need=False),
+        "created": found.number("created", time.time()),
     }  # fmt: skip
 
 
@@ -675,6 +700,13 @@ def _write(
         "lookups": json.loads(row["lookups"]), "ahead": row["ahead"], "useful": row["useful"], "model": row["model"],
         "enabled": bool(row["enabled"]), "example": row["example"], "created": row["created_at"],
     } for row in rows]))  # fmt: skip
+    # Those that lie ahead. What was said already is over.
+    rows = db.execute("SELECT * FROM reminders WHERE told IS NULL ORDER BY at, id").fetchall()
+    reminders = len(rows)
+    box.writestr("reminders.json", _json([{
+        "text": row["text"], "at": row["at"][:16].replace(" ", "T"), "again": row["again"], "chat": row["chat"],
+        "created": row["created_at"],
+    } for row in rows]))  # fmt: skip
 
     # The files that are still there. A part whose file is gone is left out.
     kept: dict[str, dict[str, Any]] = {}
@@ -710,7 +742,7 @@ def _write(
                 written.add(hash)
     return {
         "chats": chats, "messages": messages, "projects": len(projects), "connectors": connectors, "files": len(listed),
-        "scheduled": db.execute("SELECT count(*) FROM scheduled").fetchone()[0],
+        "scheduled": db.execute("SELECT count(*) FROM scheduled").fetchone()[0], "reminders": reminders,
     }  # fmt: skip
 
 

@@ -950,6 +950,7 @@ export const en = {
   "backup.count_projects": "Projects",
   "backup.count_connectors": "Connectors",
   "backup.count_scheduled": "Scheduled messages",
+  "backup.count_reminders": "Reminders",
   "backup.count_files": "Files",
   "backup.main": "Main file",
   "backup.main_keep": "Keep the main file you have",

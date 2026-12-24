@@ -978,6 +978,7 @@ export const ar: Words = {
   "backup.count_projects": "المشاريع",
   "backup.count_connectors": "الموصلات",
   "backup.count_scheduled": "الرسائل المجدولة",
+  "backup.count_reminders": "التذكيرات",
   "backup.count_files": "الملفات",
   "backup.main": "الملف الرئيسي",
   "backup.main_keep": "الإبقاء على ملفك الرئيسي الحالي",
