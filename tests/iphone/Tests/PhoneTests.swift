@@ -54,6 +54,14 @@ final class PhoneTests: XCTestCase {
     wait(next, 1, what, in: app)
   }
 
+  /// A new iPhone explains its keyboard before the first word.
+  func write(_ words: String, into box: XCUIElement, of app: XCUIApplication) {
+    box.tap()
+    let tip = app.buttons["Continue"].firstMatch
+    if tip.waitForExistence(timeout: 3) { tip.tap(); sleep(1) }
+    box.typeText(words)
+  }
+
   func testHomeScreen() throws {
     safari.launch()
     safari.open(try address())
@@ -94,10 +102,15 @@ final class PhoneTests: XCTestCase {
     wait(adding, 10, "Add to Home Screen", in: safari)
     let add = safari.buttons["Add"].firstMatch
     tap(adding, until: add, "Add", in: safari)
+    // It is grey until the name and the icon are there.
+    expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: add)
+    waitForExpectations(timeout: 30)
+    sleep(1)
     picture("2 adding")
     add.tap()
 
     let icon = home.icons["L-Ai"].firstMatch
+    if !icon.waitForExistence(timeout: 10) && add.exists && add.isHittable { add.tap() }
     wait(icon, 20, "the icon", in: home)
     sleep(2)
     picture("3 home")
@@ -107,8 +120,7 @@ final class PhoneTests: XCTestCase {
     sleep(1)
     picture("4 open")
 
-    box.tap()
-    box.typeText("Hello from the Home Screen")
+    write("Hello from the Home Screen", into: box, of: web)
     sleep(1)
     picture("5 keyboard")
     web.buttons["Send"].firstMatch.tap()
@@ -150,8 +162,7 @@ final class PhoneTests: XCTestCase {
     sleep(1)
     picture("s1 open")
     closeTip()
-    box.tap()
-    box.typeText("Hello from Safari")
+    write("Hello from Safari", into: box, of: safari)
     sleep(1)
     picture("s2 keyboard")
     page.buttons["Send"].firstMatch.tap()

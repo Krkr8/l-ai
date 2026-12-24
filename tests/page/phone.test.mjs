@@ -32,7 +32,7 @@ describe("on a phone, over L-Ai's own way", { skip: withoutPhone }, () => {
     const [relay, site] = await Promise.all([ownRelay(t), phoneSite(t)]);
     const pc = await world(t, { model: "echo", chats: [2, 2], env: { L_AI_LINK: link } });
     await at(pc, "POST", "/link", { do: "relay", relay });
-    const { code } = await at(pc, "POST", "/link", { do: "code" });
+    const earlier = (await at(pc, "POST", "/link", { do: "code" })).code;
     const context = await pc.browser.newContext(PHONE);
     const phone = await context.newPage();
     const wrong = [];
@@ -51,7 +51,10 @@ describe("on a phone, over L-Ai's own way", { skip: withoutPhone }, () => {
     await phone.getByText("This isn't a code of L-Ai.").waitFor();
     await picture("paste");
 
-    await phone.goto("about:blank");
+    // A code that nobody used, and then a new one in the same tab: only the new one counts.
+    await phone.goto(`${site}#${earlier}`);
+    await phone.getByRole("heading", { name: "Put L-Ai on your Home Screen" }).waitFor();
+    const { code } = await at(pc, "POST", "/link", { do: "code" });
     await phone.goto(`${site}#${code}`);
     await phone.getByRole("heading", { name: "Put L-Ai on your Home Screen" }).waitFor();
     await picture("keep");

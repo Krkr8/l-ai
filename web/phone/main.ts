@@ -303,6 +303,11 @@ function begin() {
   askForCode(text && !text.startsWith("/") ? words.not_a_code : undefined);
 }
 
+// A new code, opened where L-Ai is open already, only changes the end of the address. L-Ai's own places look different.
+addEventListener("hashchange", () => {
+  if (readCode(location.hash.slice(1))) location.reload();
+});
+
 // Nobody may show this inside of another page.
 if (top !== self) main.replaceChildren();
 else if (!("DecompressionStream" in window) || !("withResolvers" in Promise))
