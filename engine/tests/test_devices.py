@@ -23,11 +23,13 @@ from l_ai.server import listen
 EXAMPLES = Path(__file__).parents[2] / "link" / "target" / "debug" / "examples"
 RELAY = EXAMPLES / ("relay.exe" if sys.platform == "win32" else "relay")
 FAR = Far("ab" * 32, "https://relay.example.org/", True)
+SAME = "AQGrq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urqzAxMjM0NTY3ODlhYmNkZWZodHRwczovL3JlbGF5LmV4YW1wbGUub3JnLw"
 
 
 def test_a_code_holds_what_the_other_computer_needs() -> None:
     code = write_code(FAR, b"0123456789abcdef")
     assert read_code(code) == (FAR, b"0123456789abcdef".hex())
+    assert code == SAME, "the page on the phone reads the same one: code.test.ts"
     assert read_code(f" https://example.org/l-ai/#{code}\n") == (FAR, b"0123456789abcdef".hex())
     assert read_code(write_code(Far("cd" * 32, "", False), bytes(16))) == (Far("cd" * 32, "", False), "00" * 16)
     for other in ("", "hello", code[:40], "https://kim-pc.tail0000.ts.net", "x" * 100, code[:-3] + "é"):

@@ -40,6 +40,7 @@ import { attempt, drawer, finding, founding, renaming, say } from "../state/page
 import { go, route } from "../state/route";
 import { get, type Known, load, useKnown } from "../state/store";
 import type { Chat, Project } from "../state/types";
+import { addressOf } from "../state/way";
 import { t } from "../words";
 
 export const titleOf = (chat: Chat | undefined) => chat?.title || t("chat.untitled");
@@ -583,8 +584,11 @@ function Move({ chat }: { chat: Chat }) {
 /** Here into the downloads of this computer, elsewhere the way the browser keeps files. */
 async function saveChat(chat: string) {
   if (!get().here) {
-    const link = Object.assign(document.createElement("a"), { href: actions.chatFile(chat), download: "" });
-    link.click();
+    const href = await attempt(addressOf(actions.chatFile(chat)));
+    const name = get().chats.find((one) => one.id === chat)?.title;
+    // Over L-Ai's own way it is a copy without a name.
+    const download = href?.startsWith("blob:") ? `${name || "L-Ai"}.md` : "";
+    if (href) Object.assign(document.createElement("a"), { href, download }).click();
     return;
   }
   const saved = await attempt(actions.saveChat(chat));

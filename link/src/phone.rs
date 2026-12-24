@@ -5,6 +5,7 @@ use crate::{Answer, Question, Wrong, endpoint, hear};
 use iroh::endpoint::RecvStream;
 use iroh::{EndpointId, RelayUrl, SecretKey};
 use js_sys::Uint8Array;
+use tokio::sync::{Mutex, Notify};
 use wasm_bindgen::prelude::*;
 
 const PART: usize = 64 * 1024;
@@ -40,22 +41,28 @@ impl Link {
     /// [question] and what comes back first are the same lines as everywhere.
     pub async fn ask(&self, question: &str, content: Option<Vec<u8>>) -> Result<Heard, JsError> {
         let question: Question = serde_json::from_str(question).map_err(wrong)?;
-        let (mut there, mut back) =
-            self.far.ask(self.to, self.relay.clone(), &question).await.map_err(wrong)?;
+        self.answer(&question, content).await.map_err(|problem| {
+            if self.far.refused(self.to) { JsError::new("not let in") } else { wrong(problem) }
+        })
+    }
+
+    async fn answer(&self, question: &Question, content: Option<Vec<u8>>) -> Result<Heard, Wrong> {
+        let (mut there, mut back) = self.far.ask(self.to, self.relay.clone(), question).await?;
         if let Some(content) = content {
-            there.write_all(&content).await.map_err(wrong)?;
+            there.write_all(&content).await?;
         }
-        there.finish().map_err(wrong)?;
-        let answer: Answer = hear(&mut back).await.map_err(wrong)?;
-        let line = serde_json::to_string(&answer).map_err(wrong)?;
-        Ok(Heard { line, back: Some(back) })
+        there.finish()?;
+        let answer: Answer = hear(&mut back).await?;
+        let line = serde_json::to_string(&answer)?;
+        Ok(Heard { line, back: Mutex::new(Some(back)), stopped: Notify::new() })
     }
 }
 
 #[wasm_bindgen]
 pub struct Heard {
     line: String,
-    back: Option<RecvStream>,
+    back: Mutex<Option<RecvStream>>,
+    stopped: Notify,
 }
 
 #[wasm_bindgen]
@@ -66,18 +73,24 @@ impl Heard {
     }
 
     /// The next part of the content, and nothing at its end.
-    pub async fn next(&mut self) -> Result<Option<Uint8Array>, JsError> {
-        let Some(back) = self.back.as_mut() else { return Ok(None) };
-        match back.read_chunk(PART).await.map_err(wrong)? {
-            Some(part) => Ok(Some(Uint8Array::from(&part[..]))),
-            None => {
-                self.back = None;
-                Ok(None)
-            }
+    pub async fn next(&self) -> Result<Option<Uint8Array>, JsError> {
+        let mut back = self.back.lock().await;
+        let Some(from) = back.as_mut() else { return Ok(None) };
+        let part = tokio::select! {
+            part = from.read_chunk(PART) => part.map_err(wrong)?,
+            () = self.stopped.notified() => None,
+        };
+        if part.is_none() {
+            *back = None; // the other side hears that nobody listens any more
         }
+        Ok(part.map(|part| Uint8Array::from(&part[..])))
     }
 
-    pub fn stop(&mut self) {
-        self.back = None;
+    /// Also while the next part is awaited.
+    pub fn stop(&self) {
+        self.stopped.notify_one();
+        if let Ok(mut back) = self.back.try_lock() {
+            *back = None;
+        }
     }
 }

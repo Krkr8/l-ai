@@ -26,7 +26,7 @@ if (/Linux.*AppleWebKit(?!.*Chrome)/.test(navigator.userAgent))
 document.addEventListener("visibilitychange", wake);
 addEventListener("online", wake);
 fitAboveKeyboard();
-awayPage();
+if (!window.farAway) awayPage(); // what loaded it over the other way has its own
 
 const [, first, second] = location.hash.split("/");
 /** Every text is asked for anew in another language, so the page begins anew. What it knows stays. */

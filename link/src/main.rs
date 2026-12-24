@@ -9,7 +9,7 @@ use hyper_util::rt::TokioIo;
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use iroh::{Endpoint, EndpointId, RelayUrl, SecretKey};
 use l_ai_link::far::{Far, is_straight};
-use l_ai_link::{Answer, Question, Wrong, endpoint, hear, say};
+use l_ai_link::{Answer, NOT_LET_IN, Question, Wrong, endpoint, hear, say};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -99,7 +99,7 @@ async fn main() -> Result<(), Wrong> {
         let door = here.door.lock().unwrap();
         for connection in here.inside.lock().unwrap().values() {
             if !door.lets(&connection.remote_id()) {
-                connection.close(1u32.into(), b"removed");
+                connection.close(NOT_LET_IN.into(), b"removed");
             }
         }
     }
@@ -133,7 +133,7 @@ async fn let_devices_in(endpoint: Endpoint, here: Arc<Here>) {
             };
             let id = connection.remote_id();
             if !here.door.lock().unwrap().lets(&id) {
-                return connection.close(1u32.into(), b"not let in");
+                return connection.close(NOT_LET_IN.into(), b"not let in");
             }
             here.inside.lock().unwrap().insert(number, connection.clone());
             let watching = tokio::spawn(watch(connection.clone()));

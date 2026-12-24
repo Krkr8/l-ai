@@ -3,6 +3,7 @@ import { Dialog } from "radix-ui";
 import { type Attached, drop, useAttached } from "../state/attached";
 import { useChosen } from "../state/models";
 import type { FileBrief } from "../state/types";
+import { useAddress } from "../state/way";
 import { problem, size, t } from "../words";
 
 /** What is worth knowing about a file, in a few words. */
@@ -29,7 +30,7 @@ function Chip({ one, remove }: { one: Attached; remove: () => void }) {
   return (
     <li className="chip" data-busy={(!file && !one.problem) || undefined} data-problem={one.problem}>
       {file?.kind === "image" ? (
-        <img src={`/api/files/${file.id}`} alt="" />
+        <Small id={file.id} />
       ) : one.problem ? (
         <CircleAlert size={18} />
       ) : (
@@ -50,6 +51,8 @@ function Chip({ one, remove }: { one: Attached; remove: () => void }) {
     </li>
   );
 }
+
+const Small = ({ id }: { id: string }) => <img src={useAddress(`/api/files/${id}`)} alt="" />;
 
 /** Says before sending that the chosen model won't see a picture. */
 export function Blind({
@@ -100,7 +103,7 @@ const TALL = 220; // pixels
 function Picture({ file }: { file: FileBrief }) {
   const { width = 4, height = 3 } = file;
   const scale = Math.min(1, TALL / height, 320 / width);
-  const address = `/api/files/${file.id}`;
+  const address = useAddress(`/api/files/${file.id}`);
   return (
     <Dialog.Root>
       <Dialog.Trigger className="picture" aria-label={t("attach.open", { name: file.name })}>

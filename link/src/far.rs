@@ -1,7 +1,7 @@
 //! Asking the other computer.
 
-use crate::{Answer, NAME, Question, Wrong, hear, say};
-use iroh::endpoint::{Connection, RecvStream, SendStream};
+use crate::{Answer, NAME, NOT_LET_IN, Question, Wrong, hear, say};
+use iroh::endpoint::{Connection, ConnectionError, RecvStream, SendStream};
 use iroh::{Endpoint, EndpointAddr, EndpointId, RelayUrl};
 use n0_future::time::{Duration, Instant, timeout};
 use std::collections::HashMap;
@@ -76,6 +76,13 @@ impl Far {
         let (mut there, back) = connection.open_bi().await?;
         say(&mut there, question).await?;
         Ok((there, back))
+    }
+
+    /// Whether the other computer closed the way because it doesn't know this device.
+    pub fn refused(&self, id: EndpointId) -> bool {
+        let ways = self.ways.lock().unwrap();
+        let why = ways.get(&id).and_then(|way| way.connection.close_reason());
+        matches!(why, Some(ConnectionError::ApplicationClosed(why)) if why.error_code == NOT_LET_IN.into())
     }
 
     /// Whether it goes straight to the other computer, and not over a relay. Nothing when there is no connection.

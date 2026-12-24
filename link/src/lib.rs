@@ -8,13 +8,18 @@ pub mod far;
 #[cfg(target_family = "wasm")]
 mod phone;
 
-use iroh::endpoint::{Builder, RecvStream, SendStream, presets};
+use iroh::endpoint::{Builder, QuicTransportConfig, RecvStream, SendStream, VarInt, presets};
 use iroh::{Endpoint, RelayMode, RelayUrl, SecretKey};
 use serde::{Deserialize, Serialize};
 
 pub const NAME: &[u8] = b"l-ai/1";
 /// Nothing that the page asks has more to say about itself.
 const LONGEST: usize = 64 * 1024;
+
+/// How long the other side may be silent, in milliseconds. Every five seconds each says that it is still there.
+const SILENT: u32 = 12_000;
+/// Why a connection was closed: this device isn't on the list, or not any more.
+pub const NOT_LET_IN: u32 = 1;
 
 pub type Wrong = Box<dyn std::error::Error + Send + Sync>;
 
@@ -61,5 +66,6 @@ pub fn endpoint(key: SecretKey, relay: Option<RelayUrl>) -> Builder {
         Some(relay) => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::custom([relay])),
         None => Endpoint::builder(presets::N0),
     };
-    builder.secret_key(key).alpns(vec![NAME.to_vec()])
+    let quic = QuicTransportConfig::builder().max_idle_timeout(Some(VarInt::from_u32(SILENT).into())).build();
+    builder.secret_key(key).alpns(vec![NAME.to_vec()]).transport_config(quic)
 }

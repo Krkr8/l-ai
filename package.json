@@ -14,11 +14,12 @@
   ],
   "scripts": {
     "build": "npm run build -w web",
+    "build:phone": "node scripts/build-phone.mjs",
     "start": "npm run build && uv run --project engine python -m l_ai --open",
     "desktop": "npm run build && node scripts/bundle-engine.mjs && tauri dev",
     "package": "npm run build && node scripts/bundle-engine.mjs && tauri build",
     "check": "node scripts/check.mjs",
-    "format": "biome check --write . && uv run --project engine ruff format engine && uv run --project engine ruff check --fix engine && cargo fmt --manifest-path desktop/Cargo.toml",
+    "format": "biome check --write . && uv run --project engine ruff format engine && uv run --project engine ruff check --fix engine && cargo fmt --manifest-path desktop/Cargo.toml && cargo fmt --manifest-path link/Cargo.toml",
     "screenshots": "node scripts/screenshots.mjs",
     "test:packaged": "node tests/desktop/packaged.mjs",
     "test:page": "node --test --test-timeout=45000 \"tests/page/*.test.mjs\""

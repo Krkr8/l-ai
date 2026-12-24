@@ -108,7 +108,10 @@ export class Engine {
       else if (said.do) this.wished.push(said);
       else this.waiting.shift()?.(said);
     });
-    const said = await new Promise((done) => this.waiting.push(done));
+    const said = await new Promise((done) => {
+      this.waiting.push(done);
+      this.process.once("exit", (code) => done({ ended: code }));
+    });
     if (!said.ready) throw new Error(JSON.stringify(said));
     this.address = new URL(said.ready).origin;
     return said.ready;

@@ -8,11 +8,12 @@ from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
-from starlette.types import ASGIApp
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import __version__
 from .guard import Door, Guard, Keys, Link
@@ -22,6 +23,13 @@ from .window import Elsewhere, Window
 DEFAULT_PORT = 8750
 YEAR = 365 * 24 * 60 * 60
 ENTER = '<!doctype html><meta name="color-scheme" content="light dark"><script src="/enter.js"></script>'
+
+
+class Smaller(GZipMiddleware):
+    """What goes over L-Ai's own way is packed, because a relay can be slow."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await (super().__call__ if "device" in scope else self.app)(scope, receive, send)
 
 
 def listen(port: int) -> socket.socket:
@@ -100,6 +108,7 @@ def build(
                 door=door,
                 link=link,
             ),
+            Middleware(Smaller, compresslevel=6),
             *([Middleware(Elsewhere, window=window)] if window else []),
         ],
     )

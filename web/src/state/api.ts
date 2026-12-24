@@ -1,4 +1,5 @@
 import type { ReplyProblem } from "./types";
+import { go } from "./way";
 
 /** Talks to the engine. Every request that fails becomes a [Problem] with a code the page has words for. */
 export class Problem extends Error {
@@ -35,7 +36,7 @@ async function answerTo(method: string, path: string, body: unknown, how: How = 
         : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } };
   let answer: Response;
   try {
-    answer = await fetch(`/api${path}`, {
+    answer = await go(`/api${path}`, {
       method,
       keepalive: how.last ?? false,
       ...(how.patience ? { signal: AbortSignal.timeout(how.patience) } : {}),

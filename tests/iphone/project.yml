@@ -1,0 +1,31 @@
+# Made into an Xcode project by XcodeGen. The app in it does nothing: tests need one to belong to.
+name: Phone
+options:
+  bundleIdPrefix: io.github.krkr8.l-ai.tests
+  deploymentTarget:
+    iOS: "17.4"
+settings:
+  CODE_SIGNING_ALLOWED: "NO"
+  SWIFT_VERSION: "5.0"
+  GENERATE_INFOPLIST_FILE: "YES"
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [Host]
+  Tests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Host
+schemes:
+  Tests:
+    build:
+      targets:
+        Host: all
+        Tests: [test]
+    test:
+      targets: [Tests]
+      environmentVariables:
+        L_AI_AT: $(L_AI_AT)

@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from "react";
 import { ask, Problem } from "./api";
 import type { Chat, Download, Event, Message, Opened, Project, State } from "./types";
+import { type Listening, listenTo } from "./way";
 
 type Talk = { messages: Message[]; since: number };
 
@@ -91,7 +92,7 @@ const loading = new Map<string, Promise<void>>();
 let recent: { number: number; event: Event }[] = [];
 const RECENT = 4000;
 let used: string[] = [];
-let stream: EventSource | undefined;
+let stream: Listening | undefined;
 let last = "";
 
 export function get(): Known {
@@ -145,7 +146,7 @@ let waiting: ReturnType<typeof setTimeout> | undefined;
 
 function listen(patience = PATIENCE) {
   stream?.close();
-  stream = new EventSource(`/api/events?after=${encodeURIComponent(last)}`);
+  stream = listenTo(`/api/events?after=${encodeURIComponent(last)}`);
   // A sleeping computer doesn't refuse, it only never answers. That holds for what the browser tries by itself too.
   const wait = () => {
     clearTimeout(waiting);

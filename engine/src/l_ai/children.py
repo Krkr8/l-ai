@@ -10,10 +10,12 @@ def dependent() -> dict[str, Any]:
     """The program ends with the engine, also when the engine is killed."""
     if sys.platform == "win32":
         return {"creationflags": subprocess.CREATE_NO_WINDOW}
-    else:
+    elif sys.platform == "linux":
         from .linux import end_with_parent
 
         return {"preexec_fn": end_with_parent}
+    else:  # only for the tests on a Mac
+        return {}
 
 
 def environment() -> dict[str, str]:

@@ -1,0 +1,141 @@
+/* Only for what is shown before L-Ai itself. Its page brings its own styles, and this part goes then. */
+#phone {
+  --bg: light-dark(#ffffff, #111214);
+  --text: light-dark(#17181b, #eceef1);
+  --soft: light-dark(#5d626b, #9a9fa8);
+  --tone: light-dark(#3c4048, #c6cad1);
+  --on: light-dark(#ffffff, #17181b);
+  --line: light-dark(#e2e4e8, #2c2e33);
+  --card: light-dark(#ffffff, #191b1e);
+  color-scheme: light dark;
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
+  gap: 12px;
+  padding: calc(env(safe-area-inset-top) + 24px) 28px calc(env(safe-area-inset-bottom) + 24px);
+  font:
+    400 16px / 1.55 Estedad,
+    system-ui,
+    "Segoe UI",
+    "Noto Sans",
+    sans-serif;
+  text-align: center;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-text-size-adjust: 100%;
+
+  .mark svg {
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 9;
+    stroke-linecap: round;
+  }
+  .foot {
+    stroke: var(--tone);
+    animation: breathe 2.4s ease-in-out infinite;
+  }
+  h1 {
+    margin: 14px 0 0;
+    max-width: 24rem;
+    font-size: 25px;
+    font-weight: 400;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  p {
+    margin: 0;
+    max-width: 27rem;
+    min-height: 1.55em;
+    text-wrap: pretty;
+  }
+  .soft {
+    color: var(--soft);
+    font-size: 14px;
+  }
+  .trouble:empty {
+    display: none;
+  }
+  .trouble {
+    color: light-dark(#a32020, #ffa39a);
+  }
+  ol {
+    display: grid;
+    gap: 8px;
+    margin: 10px 0;
+    padding-inline-start: 1.4em;
+    max-width: 24rem;
+    text-align: start;
+  }
+  .buttons {
+    margin-block: 10px;
+  }
+  form {
+    display: grid;
+    gap: 8px;
+    width: min(24rem, 100%);
+    margin-block: 14px 0;
+    text-align: start;
+  }
+  label {
+    font-size: 14px;
+    color: var(--soft);
+  }
+  input,
+  button {
+    box-sizing: border-box;
+    min-height: 48px;
+    padding: 0 18px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card);
+    color: inherit;
+    font: inherit;
+  }
+  input {
+    width: 100%;
+  }
+  button {
+    min-width: 11rem;
+    font-weight: 500;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .first {
+    background: var(--tone);
+    border-color: var(--tone);
+    color: var(--on);
+  }
+  form .first {
+    margin-block-start: 6px;
+  }
+  .quiet {
+    border-color: transparent;
+    background: none;
+    color: var(--soft);
+  }
+  :is(input, button):focus-visible {
+    outline: 2px solid var(--tone);
+    outline-offset: 2px;
+  }
+}
+html[lang="ar"] #phone h1 {
+  letter-spacing: 0;
+}
+body {
+  margin: 0;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #phone .foot {
+    animation: none;
+  }
+}

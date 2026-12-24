@@ -23,13 +23,23 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt && rustup default 1.100.1
+          cache: npm
+      - run: |
+          rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
+          rustup default 1.100.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: link
+          workspaces: |
+            link
+            link -> target/wasm
       - run: cargo build --locked --bins --examples --manifest-path link/Cargo.toml
       - run: node scripts/check.mjs link
-      - run: tar -cf link.tar link/target/debug/l-ai-link link/target/debug/examples/relay
+      - name: Build the page for phones
+        run: |
+          npm ci
+          python3 scripts/fetch-bindgen.py bindgen
+          WASM_BINDGEN="$PWD/bindgen/wasm-bindgen" node scripts/build-phone.mjs
+      - run: tar -cf link.tar link/target/debug/l-ai-link link/target/debug/examples/relay dist-phone
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: link
@@ -97,13 +107,14 @@ jobs:
       - run: npm run build
       - run: uv sync --project engine --locked
       - run: npx playwright install --only-shell chromium
-      - run: node --test --test-timeout=45000 --test-shard=${{ matrix.part }}/3 "tests/page/*.test.mjs"
+      - run: L_AI_PHONE_TESTS=1 node --test --test-timeout=45000 --test-shard=${{ matrix.part }}/3 "tests/page/*.test.mjs"
       - name: Every screen in Arabic
         if: matrix.part == 1
         run: L_AI_LANGUAGE=ar node --test --test-timeout=110000 --test-name-pattern=graphite tests/page/look*.test.mjs
 
   phone:
-    # The same page in the browser of an iPhone, at its size, through a pretend Tailscale.
+    needs: link
+    # The same page in the browser of an iPhone, at its size: through a pretend Tailscale, and over L-Ai's own way.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -115,11 +126,15 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: 0.14.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: link
+      - run: tar -xf link.tar && rm link.tar
       - run: npm ci
       - run: npm run build
       - run: uv sync --project engine --locked
       - run: npx playwright install --with-deps webkit
-      - run: L_AI_BROWSER=webkit node --test --test-timeout=110000 tests/page/devices.test.mjs
+      - run: L_AI_PHONE_TESTS=1 L_AI_BROWSER=webkit node --test --test-timeout=110000 tests/page/devices.test.mjs tests/page/phone.test.mjs
 
   desktop:
     runs-on: ubuntu-24.04
