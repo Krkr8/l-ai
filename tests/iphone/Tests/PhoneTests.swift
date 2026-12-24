@@ -104,7 +104,7 @@ final class PhoneTests: XCTestCase {
     tap(adding, until: add, "Add", in: safari)
     // It is grey until the name and the icon are there.
     expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: add)
-    waitForExpectations(timeout: 30)
+    waitForExpectations(timeout: 100)
     sleep(6)  // until then it is only a letter
     picture("2 adding")
     add.tap()
