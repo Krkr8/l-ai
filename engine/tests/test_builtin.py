@@ -43,19 +43,34 @@ async def play(here: World, text: str, *scenes: dict[str, Any]) -> Any:
 def test_the_model_sees_what_the_computer_has(live: Live) -> None:
     async def check(here: World) -> None:
         look = {"call": ["look_at_computer", {}]}
-        page = await play(here, "What models can my PC run?", look, {"say": "A few."})
-        assert page.text() == "A few."
+        page = await play(here, "What are the specs of my PC?", look, {"say": "It has these."})
+        assert page.text() == "It has these."
         (card,) = cards(page)
         assert (card["state"], card["tool"], card["connector"]) == ("done", "look_at_computer", COMPUTER)
         told = sent(here)
-        for word in ("Processor: ", "Memory: ", "Qwen3.5 4B", "Which other models can run here"):
+        for word in ("Processor: ", "Memory: "):
             assert word in told, word
+        for word in ("Qwen3.5", "GGUF", "which AI models"):
+            assert word not in told, f"nobody asked for models, but it was told: {word}"
+        assert "models_for_computer" not in offered(here)
         assert Path.home().name not in told.split("<result", 1)[1], "no names of the person"
         await here.http.patch(f"/api/connectors/{COMPUTER}", json={"on": False})
         await here.send(page, "And my PC now?")
         await page.finished()
         assert "look_at_computer" not in offered(here)
         assert "see what their computer has (they can switch that on" in sent(here)
+
+    live(check)
+
+
+def test_which_models_run_is_told_only_when_asked(live: Live) -> None:
+    async def check(here: World) -> None:
+        page = await play(here, "What models can my PC run?", {"call": ["models_for_computer", {}]}, {"say": "A few."})
+        (card,) = cards(page)
+        assert (card["state"], card["tool"], card["connector"]) == ("done", "models_for_computer", COMPUTER)
+        told = sent(here)
+        for word in ("Memory: ", "Qwen3.5 4B", "Which other models can run here"):
+            assert word in told, word
 
     live(check)
 
@@ -301,6 +316,17 @@ def test_small_talk_brings_no_look_at_the_computer(live: Live) -> None:
             await here.send(page, text)
             await page.finished()
             assert ("look_at_computer" in offered(here)) is there, text
+
+        for text, there in (
+            ("What are the pc specs", False), ("How much RAM does this laptop have?", False),
+            ("Can my PC run a bigger model?", True), ("Welche Modelle laufen auf meinem Rechner?", True),
+            ("ما النماذج التي تعمل على حاسوبي؟", True), ("Which llm fits my gpu?", True),
+        ):  # fmt: skip
+            page = await here.chat("echo")
+            await here.send(page, text)
+            await page.finished()
+            assert "look_at_computer" in offered(here), text
+            assert ("models_for_computer" in offered(here)) is there, text
 
     live(check)
 

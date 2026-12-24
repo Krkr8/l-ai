@@ -55,6 +55,7 @@ const TOOLS: Record<string, Word> = {
   work_out: "own.work_out",
   count_days: "own.count_days",
   look_at_computer: "own.look_at_computer",
+  models_for_computer: "own.models_for_computer",
   look_at_screen: "own.look_at_screen",
   open_app: "own.open_app",
   control_media: "own.control_media",

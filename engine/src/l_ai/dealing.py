@@ -21,6 +21,7 @@ from .builtin import (
     COMPUTER,
     FILES,
     IDS,
+    MODELS_TOOL,
     ONLY_HERE,
     PROGRAMS,
     REMINDERS,
@@ -844,6 +845,8 @@ class Dealing:
             # What somebody asks about a file stands in the file. Each of these would bring a card for nothing.
             usable = [one for one in usable if one.changes or not one.only_asked]
         usable = [one for one in usable if self.fits(one.connector)]
+        if not topics.about_models(self.origins.person):  # or a small model tells about them to everybody
+            usable = [one for one in usable if one.name != MODELS_TOOL or one.connector != COMPUTER]
         self.offer = toolbox.offer(usable, room, self.said, self.sticky)
 
     def fits(self, connector: str) -> bool:

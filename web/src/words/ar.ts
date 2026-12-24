@@ -369,6 +369,7 @@ export const ar: Words = {
   "own.search_files": "بحث في الملفات",
   "own.read_file": "قراءة ملف",
   "own.look_at_computer": "معرفة ما فيه",
+  "own.models_for_computer": "معرفة النماذج التي تعمل عليه",
   "own.save_file": "حفظ كملف",
   "own.set_reminder": "ضبط تذكير",
   "own.list_reminders": "عرض التذكيرات",

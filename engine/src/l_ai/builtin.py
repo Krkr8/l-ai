@@ -39,6 +39,7 @@ CALENDAR, SAVE, SCREEN, APPS, PROGRAMS = (
 )  # fmt: skip
 IDS = (WEB, FILES, SAVE, REMINDERS, CALENDAR, CHATS, WEATHER, SUMS, COMPUTER, SCREEN, APPS, PROGRAMS)
 ONLY_HERE = tuple(id for id in IDS if id not in (WEB, WEATHER))  # nothing leaves the computer when these are used
+MODELS_TOOL = "models_for_computer"  # comes along only when the person speaks of models
 PRIVATE = (FILES, CHATS, CALENDAR, SCREEN)  # for models on this computer only, until the person says otherwise
 WAITING = (FILES, CALENDAR, PROGRAMS)  # those need something first: a folder, a link, a download
 PARALLEL = "https://search.parallel.ai/mcp"  # searches that are free and want no account. The first one is asked first
@@ -203,8 +204,13 @@ TOOLS: dict[str, tuple[OwnTool, ...]] = {
     COMPUTER: (
         OwnTool(
             "look_at_computer", "Look at this computer",
-            "Tells what the person's computer has: its system, processor, memory, graphics card, free space, and which "
-            "AI models can run on it. Use it whenever they speak of their PC, its specs or what it can run.",
+            "Tells what the person's computer has: its system, processor, memory, graphics card and free space. Use it "
+            "whenever they speak of their PC or its specs.",
+            _inputs(),
+        ),
+        OwnTool(
+            MODELS_TOOL, "See which models run here",
+            "Tells which AI models can run on the person's computer, and how fast. Only for questions about models.",
             _inputs(),
         ),
     ),
@@ -371,7 +377,15 @@ class BuiltIn:
                     return Outcome("done", await self.programs.run(str(values["code"])))
                 case "list_files" | "search_files" | "read_file":
                     return Outcome("done", await self._from_the_folder(tool, values))
-                case "look_at_computer" | "save_file" | "open_app" | "control_media" | "work_out" | "count_days":
+                case (
+                    "look_at_computer"
+                    | "models_for_computer"
+                    | "save_file"
+                    | "open_app"
+                    | "control_media"
+                    | "work_out"
+                    | "count_days"
+                ):
                     # These take a moment, so the engine goes on meanwhile. The database stays with the engine.
                     work = self._work(tool, values)
                     return Outcome("done", await asyncio.to_thread(work))
@@ -398,6 +412,8 @@ class BuiltIn:
         match tool:
             case "look_at_computer":
                 return partial(_computer, self.models_folder())
+            case "models_for_computer":
+                return partial(_models, self.models_folder())
             case "save_file":
                 return partial(saving.save, self.saves_in(), str(values["name"]), str(values["text"]))
             case "open_app":
@@ -500,8 +516,12 @@ def _computer(models: Path) -> str:
         lines.append(f"Graphics card: {card.name}, {own}")
     if not found.cards:
         lines.append("Graphics card: none was found")
-    lines += [f"Free space on the disk with the models: {_gb(free)}", "", *_what_runs(found, free)]
+    lines.append(f"Free space on the disk: {_gb(free)}")
     return "\n".join(lines)
+
+
+def _models(models: Path) -> str:
+    return "\n".join(_what_runs(computer.look(), computer.free_space(models)))
 
 
 def _what_runs(found: computer.Computer, free: int) -> list[str]:
@@ -523,10 +543,13 @@ def _what_runs(found: computer.Computer, free: int) -> list[str]:
         "and one with 30 billion about 18 GB. Your own knowledge of models is old: search the web for newer ones."
     )
     return [
+        f"Memory: {_gb(found.memory)}. Of the graphics card: {_gb(best.memory) if best else 'none of its own'}. "
+        f"Free space on the disk: {_gb(free)}",
         "Models that this app can fetch by itself, under Settings, Models:",
         *(f"- {one['name']} ({_gb(one['size'])}): {how[one['fits']]}"
           f"{', suggested for this computer' if one['id'] == offers['suggested'] else ''}" for one in offers["offers"]),
         *rule,
+        "This list doesn't say which model you are.",
     ]  # fmt: skip
 
 

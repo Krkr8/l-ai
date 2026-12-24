@@ -80,6 +80,7 @@ ABOUT: dict[str, re.Pattern[str]] = {
         r"برنامج|كود|بايثون|احسب|حساب|عد |رتب|جدول|بيانات|قايمه|احصا"
     ),
 }  # fmt: skip
+MODELS = re.compile(r"\b(?:llms?|(?:sprach)?modell?\w*|(?:an?|which|what) ais?)\b|نموذج|نماذج")
 A_SUM = re.compile(
     r"\d\s*(?:[-+*/×÷^%·:]|x|plus|minus|times|mal|durch|geteilt|في|زائد|ناقص|على)\s*[\d(√-]|"
     r"\d[\d.,]*\s*(?:%|percent|prozent|بالمئة|بالمائة|في المئة)|[$€£¥]\s?\d.*\d",
@@ -122,6 +123,10 @@ def about(id: str, said: list[str]) -> bool:
         )  # fmt: skip
     pattern = ABOUT.get(id)
     return pattern is None or any(pattern.search(plain(one)) for one in said[-3:])
+
+
+def about_models(said: list[str]) -> bool:
+    return any(MODELS.search(plain(one)) for one in said[-3:])
 
 
 def asks_what_it_can(text: str) -> bool:

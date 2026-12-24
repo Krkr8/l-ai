@@ -366,6 +366,7 @@ export const en = {
   "own.search_files": "Search the files",
   "own.read_file": "Read a file",
   "own.look_at_computer": "See what it has",
+  "own.models_for_computer": "See which models run on it",
   "own.save_file": "Save as a file",
   "own.set_reminder": "Set a reminder",
   "own.list_reminders": "Look at the reminders",
