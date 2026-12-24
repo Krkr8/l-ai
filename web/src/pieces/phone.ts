@@ -1,5 +1,10 @@
 /** What a web app on a phone needs and a window on a desktop has by itself. */
 
+const touch = matchMedia("(hover: none) and (pointer: coarse)");
+const WORDS = "textarea, input:not([type]), input:is([type=text], [type=search], [type=url], [type=email])";
+/** How long the keyboard of an iPhone takes to come and go. `[data-moving]` in page.css has the same movement. */
+const MOVING = 430;
+
 /**
  * Keeps the page as high as what can be seen of it. An iPhone lays its keyboard over the page and pushes the page up
  * behind it, so the message box would stand anywhere but above the keyboard.
@@ -9,11 +14,23 @@ export function fitAboveKeyboard() {
   if (!seen) return;
   const page = document.documentElement;
   const { style, dataset } = page;
+  let still: ReturnType<typeof setTimeout> | undefined;
+  let scrolling = false;
   const fit = () => {
     if (seen.scale > 1.01) return; // somebody looks at something more closely
     // Not `innerHeight`: while the keyboard opens, an iPhone gives the part that is seen there too.
     const covered = page.clientHeight - seen.height;
     const keyboard = covered > 100;
+    if (keyboard !== "keyboard" in dataset) {
+      // The iPhone says at once how much will be left, and then the keyboard takes its time.
+      dataset.moving = scrolling && !keyboard ? "scrolling" : "together";
+      scrolling = false;
+      clearTimeout(still);
+      still = setTimeout(() => {
+        delete dataset.moving;
+        if ("keyboard" in dataset) document.activeElement?.scrollIntoView({ block: "nearest" });
+      }, MOVING);
+    }
     if (keyboard) {
       style.setProperty("--seen", `${seen.height}px`);
       style.setProperty("--covered", `${covered}px`);
@@ -27,6 +44,44 @@ export function fitAboveKeyboard() {
   };
   seen.addEventListener("resize", fit);
   seen.addEventListener("scroll", fit);
+  document.addEventListener("mousedown", writeInPlace);
+  putAwayByScrolling(() => {
+    scrolling = true;
+  });
+}
+
+/** An iPhone pushes the whole page up to show a field that is touched. The page makes room by itself. */
+function writeInPlace(event: MouseEvent) {
+  const field = event.target instanceof Element ? event.target.closest<HTMLElement>(WORDS) : null;
+  if (!touch.matches || !field || field === document.activeElement) return;
+  event.preventDefault();
+  field.focus({ preventScroll: true });
+}
+
+/** A finger that scrolls wants to read, so the keyboard goes. What was written stays. */
+function putAwayByScrolling(before: () => void) {
+  let from: number | undefined;
+  const at = (event: TouchEvent) => event.touches[0]?.clientY ?? 0;
+  document.addEventListener(
+    "touchstart",
+    (event) => {
+      const field = document.activeElement;
+      const writes = "keyboard" in document.documentElement.dataset && field?.matches(WORDS);
+      const inside = event.target instanceof Node && field?.parentElement?.contains(event.target);
+      from = writes && !inside && event.touches.length === 1 ? at(event) : undefined;
+    },
+    { passive: true },
+  );
+  document.addEventListener(
+    "touchmove",
+    (event) => {
+      if (from === undefined || Math.abs(at(event) - from) < 10) return;
+      from = undefined;
+      before();
+      (document.activeElement as HTMLElement | null)?.blur();
+    },
+    { passive: true },
+  );
 }
 
 const KEPT = ["--bg", "--text", "--soft", "--tone", "--on", "--line", "--card"];

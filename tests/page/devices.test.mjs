@@ -136,6 +136,7 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
       const box = await what.boundingBox();
       return box.y + box.height;
     };
+    await page.waitForTimeout(500);
     const height = page.viewportSize().height - 336;
     const lowest = await bottom(page.locator(".bottom"));
     assert.ok(lowest <= height + 1, `the message box ends at ${lowest}, the keyboard begins at ${height}`);
@@ -169,6 +170,85 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await push(250, -180);
     await page.waitForTimeout(350);
     assert.ok((await side.boundingBox()).x < -200, "a big one closes it");
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("goes up and down with the keyboard, which goes when somebody scrolls", async (t) => {
+    const { w, page } = await phoned(t, { model: "echo", chats: [8, 4, 2] });
+    await button(page, "Show chats").click();
+    await page.locator("nav.side").getByRole("button", { name: "How tides work", exact: true }).click();
+    await page.getByText("The Moon pulls on the oceans").first().waitFor();
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      const whole = visualViewport.height;
+      let seen = whole;
+      Object.defineProperty(visualViewport, "height", { get: () => seen });
+      window.keyboard = (there) => {
+        seen = there ? whole - 336 : whole;
+        visualViewport.dispatchEvent(new Event("resize"));
+      };
+      // An iPhone brings it for a field that a finger chose, and takes it away with the cursor.
+      document.addEventListener(
+        "focusin",
+        (event) => event.target.matches("textarea") && window.keyboard(true),
+      );
+      document.addEventListener("focusout", () => window.keyboard(false));
+      const focus = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (how) {
+        window.how = how;
+        focus.call(this, how);
+      };
+      window.film = async () => {
+        const frames = [];
+        const from = performance.now();
+        const [bottom, talk] = [".bottom", ".conversation"].map((one) => document.querySelector(one));
+        while (performance.now() - from < 700) {
+          await new Promise(requestAnimationFrame);
+          await new Promise((done) => setTimeout(done)); // after it was drawn
+          const left = talk.scrollHeight - talk.clientHeight - talk.scrollTop;
+          frames.push([Math.round(bottom.getBoundingClientRect().bottom), Math.round(left)]);
+        }
+        return frames;
+      };
+      window.drag = async (what, way) => {
+        const at = (kind, y) =>
+          what.dispatchEvent(
+            Object.assign(new Event(kind, { bubbles: true }), { touches: [{ clientX: 200, clientY: y }] }),
+          );
+        at("touchstart", 300);
+        for (let step = 1; step <= 5; step++) at("touchmove", 300 + (way * step) / 5);
+        at("touchend", 300 + way);
+      };
+    });
+    const height = page.viewportSize().height;
+    const box = message(page);
+    const between = (frames, from, to) => {
+      const places = frames.map(([bottom]) => bottom);
+      const way = Math.sign(to - from);
+      assert.ok(Math.abs(places.at(-1) - to) <= 1, `it ends at ${places.at(-1)}, not at ${to}`);
+      assert.ok(new Set(places).size > 6, `it moves instead of jumping: ${places}`);
+      for (const [index, place] of places.entries())
+        assert.ok(!index || (place - places[index - 1]) * way >= -1, `only one way: ${places}`);
+      assert.ok(
+        frames.every(([, left]) => left <= 1),
+        "the end of the talk stays above the box",
+      );
+    };
+    let film = page.evaluate(() => window.film());
+    await box.tap();
+    between(await film, height, height - 336);
+    assert.deepEqual(await page.evaluate(() => window.how), { preventScroll: true }, "iOS pushes nothing");
+    await box.fill("Half a thought");
+    const has = () => box.evaluate((one) => one === document.activeElement);
+    await box.evaluate((one) => window.drag(one, -80));
+    assert.equal(await has(), true, "scrolling in the text itself");
+    await page.locator(".conversation").evaluate((one) => window.drag(one, 6));
+    assert.equal(await has(), true, "a finger that only shakes");
+    film = page.evaluate(() => window.film());
+    await page.locator(".conversation").evaluate((one) => window.drag(one, 60));
+    assert.equal(await has(), false);
+    between(await film, height - 336, height);
+    assert.equal(await box.inputValue(), "Half a thought");
     assert.deepEqual(w.problems, []);
   });
 

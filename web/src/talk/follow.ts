@@ -115,7 +115,18 @@ export function useFollow(scroller: RefObject<HTMLElement | null>, content: RefO
       if (!following.current && gap() < 4) following.current = true;
       setAway(!following.current && gap() > NEAR);
     };
+    let high = box.clientHeight;
     const watcher = new ResizeObserver(() => {
+      const less = high - box.clientHeight;
+      high = box.clientHeight;
+      const { moving } = document.documentElement.dataset;
+      if (less && moving) {
+        // The text goes up and down together with the message box below it, unless a finger moves it just now.
+        if (moving !== "scrolling")
+          box.scrollTop = following.current ? box.scrollHeight : box.scrollTop + less;
+        place.current = box.scrollTop;
+        return;
+      }
       if (box.scrollHeight < tall) place.current = Math.min(place.current, box.scrollTop);
       if (box.scrollHeight !== tall) changed = performance.now();
       tall = box.scrollHeight;

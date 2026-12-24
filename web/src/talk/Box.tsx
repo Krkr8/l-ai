@@ -203,7 +203,8 @@ export function Box({
       <div
         className="field"
         onClick={(event) => {
-          if (event.target instanceof HTMLElement && !event.target.closest("button")) area.current?.focus();
+          if (event.target instanceof HTMLElement && !event.target.closest("button"))
+            area.current?.focus({ preventScroll: true });
         }}
       >
         <Quoting place={place} />

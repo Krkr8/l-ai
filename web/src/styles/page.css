@@ -22,6 +22,34 @@
 [data-keyboard] {
   --under: 0px;
 }
+/* The page goes up and down together with the keyboard of an iPhone. The curve is measured there, from a film. */
+[data-moving] :is(.app, .talk, .bottom) {
+  transition-property: height, padding;
+  transition-duration: 400ms;
+  transition-timing-function: linear(
+    0,
+    0.081,
+    0.242,
+    0.412,
+    0.561,
+    0.681,
+    0.772,
+    0.84,
+    0.889,
+    0.924,
+    0.948,
+    0.965,
+    0.976,
+    0.984,
+    0.989,
+    0.993,
+    0.995,
+    0.997,
+    0.998,
+    0.999,
+    1
+  );
+}
 
 *,
 *::before,
