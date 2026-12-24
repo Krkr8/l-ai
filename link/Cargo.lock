@@ -1642,7 +1642,7 @@ dependencies = [
 
 [[package]]
 name = "l-ai-link"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bytes",
  "getrandom 0.4.4",

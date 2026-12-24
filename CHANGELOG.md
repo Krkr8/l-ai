@@ -4,6 +4,19 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
+### Changed
+
+- On the iPhone, the keyboard goes away when you scroll. What you wrote stays.
+
+### Fixed
+
+- On the iPhone, the page no longer drops down and slides back when the keyboard opens. The message box and the text above it now move together with the keyboard.
+- Asked about your computer, L-Ai no longer adds which AI models it can run. It tells that only when you ask about models.
+- An icon on the Home Screen of an iPhone tries the code it was made with only once.
+- When the other computer is away, L-Ai no longer writes an error about it into its log each time.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
@@ -63,6 +76,7 @@ The first build. It was never published.
 - Six styles, each in light and dark. The interface in English and Arabic.
 - Signed updates.
 
-[Unreleased]: https://github.com/Krkr8/l-ai/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Krkr8/l-ai/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/Krkr8/l-ai/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Krkr8/l-ai/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Krkr8/l-ai/releases/tag/v0.2.0

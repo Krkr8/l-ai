@@ -1,6 +1,6 @@
 [package]
 name = "l-ai"
-version = "0.3.0"
+version = "0.3.1"
 description = "A calm home for your AI chats, on your own computer."
 license = "MIT"
 repository = "https://github.com/Krkr8/l-ai"

@@ -1875,7 +1875,7 @@ dependencies = [
 
 [[package]]
 name = "l-ai"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "gdkwayland-sys",
  "gtk",
