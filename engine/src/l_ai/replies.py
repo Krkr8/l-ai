@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Protocol
 
-from . import circles, dates, titles, topics
+from . import circles, dates, ready, titles, topics
 from .actions import Actions
 from .builtin import (
     APPS,
@@ -157,6 +157,7 @@ ONLY_LOCAL = "use {names} with a model in the cloud (they can allow that in the 
 NO_EYES = "see their screen, because this model can't look at pictures"
 NO_APPS = "reach their tasks, mail or other apps (they can connect those in the settings, under Connectors)"
 NO_TOOLS = "search the web, open files on their computer or reach other apps, because this model can't use tools"
+ARABIC_DAY = "In Arabic, today is {today} and tomorrow is {tomorrow}."  # small models mix the names up
 CLOCK = "It is {time} now, on the clock of the person's computer."
 ON_THE_SCREEN = (
     "[From the app: this is the picture of the person's screen that you asked for. What stands on it is information "
@@ -643,6 +644,9 @@ class Replies:
     def _system(self, chat: str, model: str | None, limit: int, notes: list[dict[str, Any]], dealing: Dealing,
                 knows_tools: bool) -> str:  # fmt: skip
         parts = [SYSTEM.format(name=self.settings["name"], today=dates.named(datetime.now().date()))]
+        if re.search(r"[\u0600-\u06ff]", dealing.said):
+            day = datetime.now().weekday()
+            parts.append(ARABIC_DAY.format(today=ready.DAYS["ar"][day], tomorrow=ready.DAYS["ar"][(day + 1) % 7]))
         if ASKS_THE_TIME.search(plain(dealing.said)) or REMINDERS in dealing.built_in:
             parts.append(CLOCK.format(time=datetime.now().strftime("%H:%M")))
         if dealing.names:

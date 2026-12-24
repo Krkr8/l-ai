@@ -70,6 +70,20 @@ def test_lookups_run_at_once_and_show_what_was_sent(live: Live) -> None:
     live(check)
 
 
+def test_who_writes_arabic_gets_the_day_in_arabic(live: Live) -> None:
+    async def check(here: World) -> None:
+        page = await here.chat("doer")
+        await here.send(page, "What day is it?")
+        await page.finished()
+        assert "In Arabic" not in sent(here)
+        await here.send(page, "ما هو اليوم؟")
+        await page.finished()
+        names = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
+        assert f"today is {names[datetime.now().weekday()]}" in sent(here)
+
+    live(check)
+
+
 @pytest.mark.parametrize("kind", ["openai", "anthropic", "address"])
 def test_a_change_waits_for_a_yes_and_happens_once(live: Live, kind: str) -> None:
     async def check(here: World) -> None:
