@@ -6,15 +6,21 @@ L-Ai has no accounts, no server of its own, no tracking and no crash reports. Yo
 
 **To the model of a chat.** A model file, Ollama and LM Studio on this computer keep everything here. A model in a cloud, or on another computer, gets with every message: the chat so far or a summary of it, attached files, the instructions of the project, what connectors answered in this chat, today's date, and the name of the assistant. A line above the message box names where that goes. It doesn't get the main file, unless you allow it, and nothing from connectors that are set to **Only with local models**. At first this is on for **Files**, so what stands in your folder stays here.
 
-**To Exa.** When the assistant searches the web or reads a page, the words of the search or the address of the page go to [Exa](https://exa.ai), a search company. That happens when you ask for a search, or after your click on a card that shows exactly those words. If you want none of this, switch **Web** off under **Settings**, then **Connectors**.
+**To Parallel or Exa.** When the assistant searches the web, the words of the search go to [Parallel](https://parallel.ai), or to [Exa](https://exa.ai) when that doesn't answer. Both are search companies. That happens when you ask for a search, or after your click on a card that shows exactly those words. A page is asked for by your computer itself, so that website sees it like a visit; only when that fails, its address goes to one of the two. If you want none of this, switch **Web** off under **Settings**, then **Connectors**.
+
+**To Open-Meteo.** The name of a place, when you ask for the weather there.
+
+**To your calendar.** If you linked one, L-Ai asks its private address for what is on. The address is kept like a key.
 
 **To connectors.** When the assistant looks something up, the values of that lookup go to that app. You can see them in the chat, word for word. Changes are sent only after your click on **Do it**. When you add a connector, and at most once a minute while you use it, L-Ai asks it for its list of tools.
 
 **To GitHub.** Every six hours, a question for the newest version. You can switch it off under **Settings**, then **Version and updates**. Also the download of a new version when you click **Install and restart**, and the download of the program that runs model files before you use one for the first time, or when you choose CUDA.
 
-**To Hugging Face.** The download of a model, when you click **Download**.
+**To Hugging Face.** The download of a model, when you click **Download**. What hears your speech comes from there and from GitHub, when you click **Download** for that. Your speech itself is written down on your computer and kept nowhere.
 
-**To your other devices.** What they show, encrypted, through your own Tailscale network, if you turned that on. For the encrypted connection, Tailscale gets a certificate, and the name of your computer in Tailscale then stands in a public list.
+**To your other devices.** What they show, encrypted from one device to the other, if you added one. Two computers talk directly where they can. Otherwise, and always with a phone, a relay by the makers of [iroh](https://www.iroh.computer) passes it on. The relay can't read any of it; it sees the internet addresses of both, when they talk and how much. So that the devices find each other, the key of your computer and the relay it uses stand in a list of theirs while a device is added. With [a relay of your own](other-devices.md#a-relay-of-your-own), nobody else is asked for anything. The page for the phone comes from GitHub and has nothing of yours in it.
+
+**Through Tailscale**, if you use that instead. For the encrypted connection, Tailscale gets a certificate, and the name of your computer in Tailscale then stands in a public list.
 
 Each of these places sees your internet address, as with every website. What they do with what they get is written in their own terms.
 
@@ -31,8 +37,9 @@ Usage numbers and error reports aren't sent anywhere, because L-Ai doesn't make 
 
 ## How L-Ai is protected
 
-- It listens only on `127.0.0.1`, which other computers can't reach. Every request needs a secret of this installation, so other programs and web pages can't ask it either.
+- It listens only on `127.0.0.1`, which other computers can't reach. Every request needs a secret of this installation, so other programs and web pages can't ask it either. A device you added proves with a key of its own that it is the one.
 - The page can't load anything from the internet. A picture address or a hidden link in a reply can't send anything anywhere. Links open in your browser when you click them.
+- Before the assistant saves a file, opens or runs a program or looks at your screen, it needs one click each time. Small programs run in a closed box without the internet and without your files.
 - Every change through a connector needs one click, and exactly what the card shows is sent. This is enforced by code, not by asking the model.
 - New versions are installed only if they are signed with L-Ai's own key. Models from the list and the program that runs them are checked against a fixed checksum.
 - The folder you chose for **Files** can only be read. Links that lead out of it aren't followed, and hidden files are left out.

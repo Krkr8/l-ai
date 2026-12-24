@@ -39,6 +39,15 @@ jobs:
           npm ci
           python3 scripts/fetch-bindgen.py bindgen
           WASM_BINDGEN="$PWD/bindgen/wasm-bindgen" node scripts/build-phone.mjs
+      - name: L-Ai's page of this version, for the release
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          tar -czf "L-Ai_${version}_phone.tar.gz" -C dist-phone "$version"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phone
+          path: L-Ai_*_phone.tar.gz
+          retention-days: 7
       - run: tar -cf link.tar link/target/debug/l-ai-link link/target/debug/examples/relay dist-phone
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -22,7 +22,7 @@ For maintainers. Versions follow [Semantic Versioning](https://semver.org/).
 The workflow **Release** then runs every check, builds the installers, tries them on clean systems and makes a **draft** of the release. It takes about half an hour. A draft can only be seen by maintainers.
 
 5. Open the draft, read it, download the files and try them.
-6. Click **Publish release**. From then on, every installed L-Ai finds the new version within a day.
+6. Click **Publish release**. From then on, every installed L-Ai finds the new version within a day. The workflow **Phone page** puts the page for phones of this version on GitHub Pages, beside those of the versions before.
 
 If something is wrong, delete the draft and the tag, fix it, and start again. Never change the files of a published release; make a new version instead.
 
@@ -33,13 +33,17 @@ If something is wrong, delete the draft and the tag, fix it, and start again. Ne
 | `L-Ai_…_x64-setup.exe`  | Windows                                                              |
 | `L-Ai_…_amd64.AppImage` | Every Linux                                                          |
 | `L-Ai_…_amd64.deb`      | Ubuntu and Debian                                                    |
+| `L-Ai_…_phone.tar.gz`   | The page that a phone opens for this version                         |
 | `latest.json`           | What installed copies ask for: the newest version and its signatures |
 | `SHA256SUMS`            | Checksums, to check a download                                       |
+
+To try the phone with a version that isn't published, run the workflow **Phone page** by hand: it adds the page of the branch it runs on.
 
 `scripts/release.mjs` puts them together from the packages of the workflow **Package**. To try it without making a release, take the number of a finished run of that workflow:
 
 ```sh
 gh run download 1234567890 --dir packages
+gh run download 1234567891 --name phone --dir packages # of the workflow Check, for the same commit
 node scripts/release.mjs packages release
 ```
 

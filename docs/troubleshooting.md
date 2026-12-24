@@ -46,12 +46,19 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./L-Ai_*.AppImage
 
 ## Phone and other computers
 
-**The phone can't reach L-Ai.** Check these, in this order:
+**The phone or the other computer can't reach L-Ai.** Check these, in this order:
 
-1. The computer is on, awake and running L-Ai.
-2. Tailscale is connected on the phone. iPhones sometimes switch it off to save power.
-3. Both are signed in to the same Tailscale account.
-4. **Other devices** on the computer still says that L-Ai is open to your devices.
+1. The computer with your chats is on, awake and running L-Ai.
+2. Both have internet.
+3. The device is still in the list under **Other devices**. If not, add it again.
+
+**"This code doesn't work any more."** Each code works once, and for 15 minutes. Click **Add a device** again for a new one.
+
+**The phone says that this version isn't on the web yet.** You installed a version of L-Ai that isn't published. Install the newest release.
+
+**It is slow on the phone.** A relay passes everything on, and the free ones are slow with large pictures. [A relay of your own](other-devices.md#a-relay-of-your-own) or [Tailscale](other-devices.md#with-tailscale-instead) is quicker.
+
+**With Tailscale it can't be reached.** Tailscale has to be connected on both, with the same account. iPhones sometimes switch it off to save power. **Other devices**, then **Other ways**, on the computer should still say that L-Ai is open to your devices.
 
 **"This computer has a tag in Tailscale."** A computer with a tag belongs to nobody in Tailscale, so L-Ai can't tell who is asking. Remove the tag on Tailscale's page and sign in again.
 

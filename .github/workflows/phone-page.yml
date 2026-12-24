@@ -1,0 +1,62 @@
+# Puts the page for phones on GitHub Pages: the small one that connects, and L-Ai's page of every published version.
+# There is nothing of anybody on it. By hand it also adds the version of the branch, to try one before it is published.
+name: Phone page
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-page
+
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployed.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: |
+          rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown
+          rustup default 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: link -> target/wasm
+      - run: npm ci
+      - run: |
+          python3 scripts/fetch-bindgen.py bindgen
+          WASM_BINDGEN="$PWD/bindgen/wasm-bindgen" node scripts/build-phone.mjs
+      - name: Add the pages of the published versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir published
+          for tag in $(gh release list --exclude-drafts --limit 20 --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" --pattern "L-Ai_*_phone.tar.gz" --dir published || echo "$tag has none"
+          done
+          for one in published/*.tar.gz; do
+            [ -e "$one" ] || continue
+            version=$(basename "$one" _phone.tar.gz); version=${version#L-Ai_}
+            rm -rf "dist-phone/$version"
+            tar -xzf "$one" -C dist-phone "$version"
+          done
+          ls dist-phone
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist-phone
+      - id: deployed
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

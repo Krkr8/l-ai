@@ -1,16 +1,30 @@
 # Connectors
 
-A connector lets your assistant look things up and do things. Three [come with L-Ai](#what-comes-with-l-ai); others you [add yourself](#add-one).
+A connector lets your assistant look things up and do things. Some [come with L-Ai](#what-comes-with-l-ai); others you [add yourself](#add-one).
 
 ## What comes with L-Ai
 
-You find them in **Settings**, under **Connectors**. All three only look, and none can change anything.
+You find them in **Settings**, under **Connectors**, and can switch each of them off. A model gets only those that fit what you wrote.
 
-- **Web** searches the web and reads pages. It is on. When you ask for a search, it searches; otherwise it asks first. The words of a search and the address of a page go to [Exa](https://exa.ai), a search company on the internet. No account is needed. Addresses in your own network are never sent.
-- **Files** reads in one folder that you choose, with everything in it: texts, tables, code and PDFs. It is off until you click **Choose a folder**. Nothing outside that folder can be opened, and hidden files are left out. What it reads stays with models on your computer, unless you switch off **Only with local models**.
-- **Computer specs** tells your assistant which processor, memory and graphics card you have, and which models run on them. It is on, and is used when you ask about your computer. The name of your computer isn't in it.
+These only look, and are used without asking when you ask for something they know:
 
-If you add a web search of your own, L-Ai uses that one and not Exa's.
+- **Web** searches the web and reads pages. The words of a search go to [Parallel](https://parallel.ai), or to [Exa](https://exa.ai) when that doesn't answer. Both are search companies on the internet, and no account is needed. Pages are read from your computer, and through these two only when that fails. When you didn't ask for a search, it asks first. Addresses in your own network are never opened.
+- **Files** reads in one folder that you choose, with everything in it: texts, tables, code and PDFs. Nothing outside that folder can be opened, and hidden files are left out. What it reads stays with models on your computer, unless you switch off **Only with local models**.
+- **Calendar** sees what is on, through the private link that your calendar app gives you. It can't change anything.
+- **Earlier chats** finds what was said before, when you speak of it.
+- **Weather** knows it for now and for the next ten days. The name of the place goes to [Open-Meteo](https://open-meteo.com), a free weather service.
+- **Calculator** works out sums and dates exactly, which models are bad at.
+- **Computer specs** tells which processor, memory and graphics card you have, and which models run on them. The name of your computer isn't in it.
+
+These do something:
+
+- **Reminders** tells you at the right time, on the desktop and in the app. L-Ai has to be running for that; what came while it was off is told at the next start.
+- **Save files** writes a new file into a folder. You see all of it first and click **Save**. It never writes over another file.
+- **Apps and media** opens a program after your click, and plays, pauses or changes the volume.
+- **Screen** takes one picture of your screen after your click, for models that can see.
+- **Small programs** lets a model write a little Python for work on lists, tables and texts, and run it after your click. It runs closed off: without the internet, without your files, and for ten seconds at most. It needs a small download first.
+
+If you add a web search of your own, L-Ai uses that one instead.
 
 ## Your own
 

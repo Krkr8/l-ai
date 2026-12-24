@@ -1,6 +1,6 @@
 # Architecture
 
-L-Ai has three parts. The **engine** does everything. The **page** is the only interface. The **shell** is a small program that shows the page in a window.
+L-Ai has three parts, and a helper for other devices. The **engine** does everything. The **page** is the only interface. The **shell** is a small program that shows the page in a window.
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,7 @@ flowchart LR
         data[("Data folder<br/>SQLite, main.md, files")]
         llama["llama-server<br/>runs a model file"]
         programs["Ollama, LM Studio"]
+        way["l-ai-link<br/>Rust, iroh"]
         serve["Tailscale Serve"]
     end
     phone["Your phone or laptop<br/>the same page"]
@@ -26,6 +27,8 @@ flowchart LR
     engine -- "starts it" --> llama
     engine --> programs
     engine --> internet
+    engine -- "starts it" --> way
+    phone -- "encrypted, directly or over a relay" --> way --> engine
     phone --> serve --> engine
 ```
 
@@ -41,23 +44,23 @@ flowchart LR
 
 `engine/src/l_ai`, in Python with Starlette and SQLite. It also runs without the shell, and then the page is opened in a browser. `engine.py` puts the parts together. The important ones:
 
-| Modules                                  | What they do                                                                           |
-| ---------------------------------------- | -------------------------------------------------------------------------------------- |
-| `guard.py`                               | Lets in this installation and nobody else                                              |
-| `server.py`, `api*.py`, `hub.py`         | The API for the page, and the numbered events that keep all open pages up to date      |
-| `store.py`, `migrations/`                | The database, and how an older one becomes a newer one                                 |
-| `chats.py`, `replies.py`, `context.py`   | Chats as trees of messages, writing replies, fitting a chat into what a model can hold |
-| `models/`, `sources.py`                  | One interface for every kind of model: OpenAI's, Anthropic's and Ollama's protocol     |
-| `local.py`, `catalog.py`, `downloads.py` | Running model files with llama.cpp, the suggested models, downloads with checksums     |
-| `connectors.py`, `link.py`, `signing.py` | Connectors, the MCP protocol, signing in                                               |
-| `builtin.py`, `folder.py`                | What comes with L-Ai: the web, a folder to read in, the specs of the computer          |
-| `dealing.py`, `actions.py`               | What a reply does with tools: what happens at once, what waits for a click             |
-| `origins.py`, `leaks.py`                 | Where the words of a lookup come from, and how much could be hidden in them            |
-| `mainfile.py`, `projects.py`, `files.py` | The main file with its versions, projects, attached files                              |
-| `scheduled.py`, `facts.py`, `wording.py` | Messages that come by themselves                                                       |
-| `remote.py`, `window.py`                 | Letting the person's other devices in; being a window to another computer              |
-| `vault.py`                               | Keeps keys encrypted                                                                   |
-| `backup.py`, `backups.py`                | The [backup format](backup-format.md), making and restoring backups                    |
+| Modules                                  | What they do                                                                                              |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `guard.py`                               | Lets in this installation and nobody else                                                                 |
+| `server.py`, `api*.py`, `hub.py`         | The API for the page, and the numbered events that keep all open pages up to date                         |
+| `store.py`, `migrations/`                | The database, and how an older one becomes a newer one                                                    |
+| `chats.py`, `replies.py`, `context.py`   | Chats as trees of messages, writing replies, fitting a chat into what a model can hold                    |
+| `models/`, `sources.py`                  | One interface for every kind of model: OpenAI's, Anthropic's and Ollama's protocol                        |
+| `local.py`, `catalog.py`, `downloads.py` | Running model files with llama.cpp, the suggested models, downloads with checksums                        |
+| `connectors.py`, `link.py`, `signing.py` | Connectors, the MCP protocol, signing in                                                                  |
+| `builtin.py`, `own/`                     | What comes with L-Ai: the web, files, reminders, the calculator and the others, and hearing speech        |
+| `dealing.py`, `actions.py`               | What a reply does with tools: what happens at once, what waits for a click                                |
+| `origins.py`, `leaks.py`                 | Where the words of a lookup come from, and how much could be hidden in them                               |
+| `mainfile.py`, `projects.py`, `files.py` | The main file with its versions, projects, attached files                                                 |
+| `scheduled.py`, `facts.py`, `wording.py` | Messages that come by themselves                                                                          |
+| `devices.py`, `remote.py`, `window.py`   | The person's other devices, over L-Ai's own way and through Tailscale; being a window to another computer |
+| `vault.py`                               | Keeps keys encrypted                                                                                      |
+| `backup.py`, `backups.py`                | The [backup format](backup-format.md), making and restoring backups                                       |
 
 ### What happens with a message
 

@@ -39,6 +39,8 @@ function news() {
 mkdirSync(to, { recursive: true });
 if (readdirSync(to).length) throw new Error(`${to} isn't empty`);
 for (const name of Object.values(names)) cpSync(find(name), join(to, name));
+const phone = `L-Ai_${version}_phone.tar.gz`; // for the workflow "Phone page"
+cpSync(find(phone), join(to, phone));
 
 const platform = (name) => {
   const signature = `${find(name)}.sig`;

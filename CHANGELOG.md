@@ -4,6 +4,17 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- L-Ai's own way to your other devices, without another program: **Add a device** shows a code for the iPhone or another computer. Everything is encrypted from one device to the other. Tailscale stays as another way.
+- More tools that come with L-Ai: exact sums, reminders, the weather, your calendar, your earlier chats, saving a file, opening programs, music and sound, small Python programs, and a look at your screen. What saves, opens, runs or looks at the screen asks you each time.
+- Speak instead of typing. Your words are written down on your computer, after a download of 275 MB.
+
+### Changed
+
+- The web is searched with Parallel first, and with Exa when that doesn't answer. L-Ai reads pages itself.
+- A model gets only the tools that fit what you wrote.
+
 ## [0.2.0] - 2026-12-24
 
 The first public version.
