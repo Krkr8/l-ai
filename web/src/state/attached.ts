@@ -3,6 +3,7 @@ import * as actions from "./actions";
 import { Problem, randomKey } from "./api";
 import { shared } from "./little";
 import type { FileBrief } from "./types";
+import { known } from "./way";
 
 export type Attached = {
   key: string;
@@ -45,7 +46,9 @@ export function attach(place: string, files: File[]): void {
     const read = async () => {
       try {
         const ready = await fitting(file);
-        done({ file: await actions.addUpload(ready.name, ready.content) });
+        const kept = await actions.addUpload(ready.name, ready.content);
+        if (kept.kind === "image") known(`/api/files/${kept.id}`, ready.content);
+        done({ file: kept });
       } catch (error) {
         done({ problem: error instanceof Problem ? error.code : "unknown" });
       }
@@ -66,6 +69,7 @@ export const settled = (place: string) => Promise.all(at(place).map((one) => rea
 
 const LONGEST_SIDE = 1600; // pixels: models look at no more than that
 const SMALL = 3_000_000; // bytes
+const SMALL_FAR = 150_000; // the free relays let 46 kB through in a second
 
 /**
  * Photos are made smaller, and become a kind that every model knows. Where and when a photo was taken stands in the
@@ -83,7 +87,8 @@ async function fitting(file: File): Promise<{ name: string; content: Blob }> {
   }
   const scale = Math.min(1, LONGEST_SIDE / Math.max(bitmap.width, bitmap.height));
   const png = file.type === "image/png";
-  if (png && scale === 1 && file.size < SMALL) {
+  const small = window.farAway ? SMALL_FAR : SMALL;
+  if (png && scale === 1 && file.size < small) {
     bitmap.close();
     return { name: file.name, content: file };
   }
@@ -93,15 +98,17 @@ async function fitting(file: File): Promise<{ name: string; content: Blob }> {
   const brush = canvas.getContext("2d");
   if (!brush) throw new Problem("picture_broken");
   brush.imageSmoothingQuality = "high";
-  if (!png) {
-    brush.fillStyle = "#fff"; // JPEG has no clear parts
-    brush.fillRect(0, 0, canvas.width, canvas.height);
-  }
   brush.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  const draw = (type: string) => new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.9));
-  let content = await draw(png ? "image/png" : "image/jpeg");
-  if (content && content.size > SMALL) content = await draw("image/jpeg");
+  const draw = (type: string) =>
+    new Promise<Blob | null>((done) => canvas.toBlob(done, type, window.farAway ? 0.7 : 0.9));
+  let content = png ? await draw("image/png") : null;
+  if (!content || content.size > small) {
+    brush.globalCompositeOperation = "destination-over";
+    brush.fillStyle = "#fff"; // JPEG has no clear parts
+    brush.fillRect(0, 0, canvas.width, canvas.height);
+    content = await draw("image/jpeg");
+  }
   if (!content) throw new Problem("picture_broken");
   return { name: file.name, content };
 }

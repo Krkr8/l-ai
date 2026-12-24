@@ -12,9 +12,15 @@ import pytest
 
 from conftest import Check, World
 from l_ai.own import speech
-from l_ai.own.speech import MODEL, PROGRAM, RATE, CantHear, as_wave, check, tidy
+from l_ai.own.speech import MODEL, PACKED, PROGRAM, RATE, CantHear, as_wave, check, tidy, unpacked
 
 Live = Callable[[Check], None]
+
+
+PACKED_TONE = (  # what the page makes of the first samples of tone(1). It has the same in a test
+    "707777770501808090989abbbcbcbccbbabbbbab9a88214435444334334432322323120199bccdbcccbbbcbc"
+    "bbacabab9a09104235443434432433332422120190bacdbcbdbccbcbbbbbacaba98918314553533334343334"
+)
 
 
 def tone(seconds: float, loud: float = 0.3) -> bytes:
@@ -43,6 +49,17 @@ def test_silence_and_other_files_are_refused() -> None:
             check(as_wave(quiet))
     with pytest.raises(CantHear, match="not_understood"):
         check(b"not a recording")
+
+
+def test_a_recording_from_a_slow_way_is_the_same_again() -> None:
+    made = bytes.fromhex(PACKED_TONE)
+    samples = memoryview(unpacked(PACKED + made)[44:]).cast("h")
+    said = memoryview(tone(1)).cast("h")
+    assert len(samples) == 2 * len(made)
+    assert max(abs(one - other) for one, other in list(zip(samples, said, strict=False))[40:]) < 600
+    check(unpacked(PACKED + made * 40))
+    with pytest.raises(CantHear, match="speech_silent"):
+        check(unpacked(PACKED))
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the stand-in is a script")

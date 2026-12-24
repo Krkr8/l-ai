@@ -81,12 +81,40 @@ async function askBrowser(): Promise<Listening> {
 
 /** Every browser records in another way. The engine gets the same simple kind of file from all of them. */
 async function plain(recording: Blob): Promise<Blob> {
+  let samples = new Float32Array(); // it may end before there is anything in it
   try {
     const reader = new OfflineAudioContext(1, 1, RATE);
-    return asWave((await reader.decodeAudioData(await recording.arrayBuffer())).getChannelData(0));
-  } catch {
-    return asWave(new Float32Array()); // it ended before there was anything in it
-  }
+    samples = (await reader.decodeAudioData(await recording.arrayBuffer())).getChannelData(0);
+  } catch {}
+  return window.farAway ? packed(samples) : asWave(samples);
+}
+
+const whole = (sample: number) => Math.round(Math.min(1, Math.max(-1, sample)) * 32767);
+
+const TURNS = [-1, -1, -1, -1, 2, 4, 6, 8];
+const STEPS = [7];
+while (STEPS.length < 89) STEPS.push(Math.min(32767, Math.floor(((STEPS.at(-1) ?? 7) * 11) / 10) + 1));
+
+/**
+ * A quarter as large, for the slow way over a relay: for each sample only how far it is from the one before, in steps
+ * that grow and shrink with the sound (ADPCM). `unpacked` in `own/speech.py` turns it back.
+ */
+export function packed(samples: Float32Array): Blob {
+  const file = new Uint8Array(8 + Math.ceil(samples.length / 2));
+  file.set(new TextEncoder().encode("L-AiADP1"));
+  let last = 0;
+  let at = 0;
+  samples.forEach((one, place) => {
+    const step = STEPS[at] ?? 7;
+    const away = whole(one) - last;
+    const far = Math.min(7, Math.floor((Math.abs(away) * 4) / step));
+    const moved = Math.floor(((2 * far + 1) * step) / 8);
+    last = Math.min(32767, Math.max(-32768, last + (away < 0 ? -moved : moved)));
+    at = Math.min(88, Math.max(0, at + (TURNS[far] ?? 0)));
+    const four = far | (away < 0 ? 8 : 0);
+    file[8 + (place >> 1)] = (file[8 + (place >> 1)] ?? 0) | (place % 2 ? four << 4 : four);
+  });
+  return new Blob([file], { type: "application/octet-stream" });
 }
 
 export function asWave(samples: Float32Array): Blob {
@@ -108,7 +136,7 @@ export function asWave(samples: Float32Array): Blob {
   name(36, "data");
   file.setUint32(40, samples.length * 2, true);
   samples.forEach((one, at) => {
-    file.setInt16(44 + at * 2, Math.round(Math.min(1, Math.max(-1, one)) * 32767), true);
+    file.setInt16(44 + at * 2, whole(one), true);
   });
   return new Blob([file], { type: "audio/wav" });
 }

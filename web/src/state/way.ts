@@ -104,6 +104,11 @@ export async function addressOf(path: string): Promise<string> {
 
 const pictures = new Map<string, Promise<string>>();
 
+/** What was just sent there needn't be fetched back over a slow way. */
+export function known(path: string, content: Blob) {
+  if (window.farAway) pictures.set(path, Promise.resolve(URL.createObjectURL(content)));
+}
+
 /** For a picture. What its address shows never changes, so it is fetched once. */
 export function useAddress(path: string): string | undefined {
   const [found, setFound] = useState(() => (window.farAway ? undefined : path));

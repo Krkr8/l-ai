@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { link, ownRelay, phoneSite, withoutPhone } from "./link.mjs";
 import { problems } from "./looks.mjs";
-import { shots, world } from "./world.mjs";
+import { shots, until, world } from "./world.mjs";
 
 const PHONE = {
   viewport: { width: 390, height: 844 },
@@ -15,6 +15,10 @@ const PHONE = {
     "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1",
   ...(process.env.L_AI_LANGUAGE === "ar" ? { locale: "ar-IQ" } : {}),
 };
+const SAID = "Remind me to water the plants";
+// Chromium's own stand-in for a microphone, which beeps.
+const beeps = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"];
+const chromium = (process.env.L_AI_BROWSER ?? "chromium") === "chromium";
 const button = (where, name) => where.getByRole("button", { name, exact: true });
 
 /** At the computer itself, as its page does it. */
@@ -27,7 +31,18 @@ const at = (pc, method, path, values) =>
     [method, path, values],
   );
 
-describe("on a phone, over L-Ai's own way", { skip: withoutPhone }, () => {
+/** A phone that shows the L-Ai of [pc]. */
+async function paired(pc, relay, site) {
+  await at(pc, "POST", "/link", { do: "relay", relay });
+  const { code } = await at(pc, "POST", "/link", { do: "code" });
+  const phone = await (await pc.browser.newContext(PHONE)).newPage();
+  await phone.goto(`${site}#${code}`);
+  await button(phone, "Use it here in Safari").click();
+  await phone.getByLabel("Message", { exact: true }).waitFor();
+  return phone;
+}
+
+describe("on a phone, over L-Ai's own way", { concurrency: 3, skip: withoutPhone }, () => {
   it("connects with a code, chats, comes back, and is removed", async (t) => {
     const [relay, site] = await Promise.all([ownRelay(t), phoneSite(t)]);
     const pc = await world(t, { model: "echo", chats: [2, 2], env: { L_AI_LINK: link } });
@@ -93,16 +108,6 @@ describe("on a phone, over L-Ai's own way", { skip: withoutPhone }, () => {
     await phone.goto(`${site}#${code}`);
     await phone.getByLabel("Message", { exact: true }).waitFor();
 
-    // The program on the computer falls over, without a word: both find each other again.
-    const { pid } = pc.engine.process;
-    const children = readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim().split(" ");
-    const way = children.find((one) => readFileSync(`/proc/${one}/cmdline`, "utf8").includes("l-ai-link"));
-    const broken = Date.now();
-    process.kill(Number(way), "SIGKILL");
-    await at(pc, "PATCH", "/settings", { style: "emerald" });
-    await phone.locator("html[data-style=emerald]").waitFor({ timeout: 40_000 });
-    t.diagnostic(`found each other again after ${Date.now() - broken} ms`);
-
     // The same code on another phone.
     const other = await (await pc.browser.newContext(PHONE)).newPage();
     await other.goto(`${site}#${code}`);
@@ -124,5 +129,77 @@ describe("on a phone, over L-Ai's own way", { skip: withoutPhone }, () => {
     await phone.getByRole("heading", { name: "Your computer can't be reached" }).waitFor({ timeout: 30_000 });
     await picture("away");
     assert.deepEqual(wrong, []);
+  });
+
+  it("finds the computer again", async (t) => {
+    const [relay, site] = await Promise.all([ownRelay(t), phoneSite(t)]);
+    const pc = await world(t, { model: "echo", env: { L_AI_LINK: link } });
+    const phone = await paired(pc, relay, site);
+
+    // The program on the computer falls over, without a word: both find each other again.
+    const { pid } = pc.engine.process;
+    const children = readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim().split(" ");
+    const way = children.find((one) => readFileSync(`/proc/${one}/cmdline`, "utf8").includes("l-ai-link"));
+    const broken = Date.now();
+    process.kill(Number(way), "SIGKILL");
+    await at(pc, "PATCH", "/settings", { style: "emerald" });
+    await phone.locator("html[data-style=emerald]").waitFor({ timeout: 40_000 });
+    t.diagnostic(`found each other again after ${Date.now() - broken} ms`);
+  });
+
+  it("sends little for a picture and for speech", async (t) => {
+    const [relay, site] = await Promise.all([ownRelay(t), phoneSite(t)]);
+    const pc = await world(t, {
+      model: "echo",
+      env: { L_AI_LINK: link },
+      ...(chromium ? { speech: SAID, args: beeps } : {}),
+    });
+    const phone = await paired(pc, relay, site);
+
+    // The free relays let little through, so what is spoken and shown is made small.
+    const sent = await phone.evaluateHandle(() => {
+      const [all, ask] = [[], window.farAway];
+      window.farAway = (path, how) => {
+        all.push([how?.method ?? "GET", path, how?.body?.size ?? 0]);
+        return ask(path, how);
+      };
+      return all;
+    });
+    await phone.locator("input[type=file]").setInputFiles({
+      name: "leaf.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        await phone.evaluate(async () => {
+          const canvas = new OffscreenCanvas(3000, 2000);
+          const brush = canvas.getContext("2d");
+          for (let one = 0; one < 4000; one++) {
+            brush.fillStyle = `hsl(${(one * 7) % 360} 50% ${20 + (one % 60)}%)`;
+            brush.fillRect((one * 733) % 3000, (one * 377) % 2000, 90, 60);
+          }
+          return [...new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())];
+        }),
+      ),
+    });
+    const small = phone.locator(".chips img");
+    await until(() => small.evaluate((one) => one.naturalWidth === 1600), "the picture");
+    if (chromium) {
+      await button(phone, "Speak").click();
+      await phone.waitForTimeout(2000);
+      await button(phone, "Done").click();
+      const field = phone.getByLabel("Message", { exact: true });
+      await until(async () => (await field.inputValue()) === SAID, "the words");
+    }
+    const asked = await sent.jsonValue();
+    const [upload] = asked.filter(([, path]) => path.startsWith("/api/files"));
+    assert.ok(upload[2] > 10_000 && upload[2] < 600_000, `${upload[2]} bytes for a picture`);
+    assert.equal(
+      asked.filter(([, path]) => path.startsWith("/api/files")).length,
+      1,
+      "it isn't fetched back",
+    );
+    if (chromium) {
+      const [, , bytes] = asked.find(([, path]) => path === "/api/speech");
+      assert.ok(bytes > 8000 && bytes < 32_000, `${bytes} bytes for two seconds`);
+    }
   });
 });
