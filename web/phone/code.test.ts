@@ -8,7 +8,7 @@ const CODE =
 it("reads what the engine writes", () => {
   const found = {
     far: { to: "ab".repeat(32), relay: "https://relay.example.org/", own: true },
-    secret: "30313233343536373839616263646566",
+    secret: "30313233343536373839616263646566", // gitleaks:allow
   };
   expect(readCode(CODE)).toEqual(found);
   expect(readCode(` https://example.org/l-ai/#${CODE}\n`)).toEqual(found);
