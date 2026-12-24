@@ -1,6 +1,6 @@
 //! Asking the other computer.
 
-use crate::{Answer, NAME, NOT_LET_IN, Question, Wrong, hear, say};
+use crate::{Answer, NAME, NOT_LET_IN, Question, Wrong, hear, say, without_dot};
 use iroh::endpoint::{Connection, ConnectionError, RecvStream, SendStream};
 use iroh::{Endpoint, EndpointAddr, EndpointId, RelayUrl};
 use n0_future::time::{Duration, Instant, timeout};
@@ -57,7 +57,7 @@ impl Far {
         }
         let mut address = EndpointAddr::new(id);
         if let Some(relay) = relay {
-            address = address.with_relay_url(relay);
+            address = address.with_relay_url(without_dot(&relay));
         }
         let connection = timeout(REACH, self.endpoint.connect(address, NAME)).await??;
         let way = Way { connection: connection.clone(), used: Instant::now() };

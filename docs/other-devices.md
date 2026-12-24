@@ -11,7 +11,7 @@ You can use L-Ai on your iPhone and on your other computers, with the same chats
 
 1. On the computer that has your chats, open **Settings**, then **Other devices**, and click **Add a device**.
 2. Scan the code with the camera of your iPhone. It opens a page in Safari.
-3. Tap **Share**, then **Add to Home Screen**. On newer iPhones, Share is behind the three dots.
+3. Tap **Share**, then **Add to Home Screen**. On newer iPhones, Share is behind the three dots or lines beside the address, and **Add to Home Screen** may be under **View More**.
 4. Open L-Ai from the Home Screen. It connects by itself, now and every time after.
 
 You need iOS 17.4 or newer, and no other app. L-Ai was made for the iPhone. The page also opens on an Android phone, but nobody has tried that yet.

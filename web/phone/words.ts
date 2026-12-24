@@ -2,8 +2,8 @@
 export const en = {
   connecting: "Connecting to your computer…",
   keep: "Put L-Ai on your Home Screen",
-  keep_share: "Tap Share. On newer iPhones it is behind the three dots.",
-  keep_add: "Choose “Add to Home Screen”.",
+  keep_share: "Tap Share. On newer iPhones it is behind the three dots or lines beside the address.",
+  keep_add: "Choose “Add to Home Screen”. It may be under “View More”.",
   keep_open: "Open L-Ai from there. It connects by itself.",
   keep_why: "There it fills the whole screen, and the iPhone doesn't forget it.",
   keep_here: "Use it here in Safari",
@@ -34,8 +34,8 @@ export const en = {
 export const ar: typeof en = {
   connecting: "جارٍ الاتصال بحاسوبك…",
   keep: "أضف L-Ai إلى شاشتك الرئيسية",
-  keep_share: "اضغط «مشاركة». في أجهزة iPhone الأحدث تجدها خلف النقاط الثلاث.",
-  keep_add: "اختر «إضافة إلى الشاشة الرئيسية».",
+  keep_share: "اضغط «مشاركة». في أجهزة iPhone الأحدث تجدها خلف النقاط أو الخطوط الثلاثة بجانب العنوان.",
+  keep_add: "اختر «إضافة إلى الشاشة الرئيسية». قد تجدها تحت «عرض المزيد».",
   keep_open: "افتح L-Ai من هناك، وسيتصل من تلقاء نفسه.",
   keep_why: "هناك يملأ الشاشة كلها، ولا ينساه iPhone.",
   keep_here: "استخدامه هنا في Safari",

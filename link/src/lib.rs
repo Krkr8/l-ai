@@ -9,8 +9,10 @@ pub mod far;
 mod phone;
 
 use iroh::endpoint::{Builder, QuicTransportConfig, RecvStream, SendStream, VarInt, presets};
-use iroh::{Endpoint, RelayMode, RelayUrl, SecretKey};
+use iroh::{Endpoint, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use url::Url;
 
 pub const NAME: &[u8] = b"l-ai/1";
 /// Nothing that the page asks has more to say about itself.
@@ -59,13 +61,56 @@ pub async fn hear<T: for<'a> Deserialize<'a>>(from: &mut RecvStream) -> Result<T
     Ok(serde_json::from_slice(&line)?)
 }
 
+/// The names of iroh's relays end with a dot, and Apple's devices don't connect to such an address. Every device has to
+/// leave it away: with both ways to write it, a computer would come to the same relay twice.
+pub fn without_dot(relay: &RelayUrl) -> RelayUrl {
+    let mut url = Url::clone(relay);
+    if let Some(name) = url.host_str().and_then(|name| name.strip_suffix('.')).map(str::to_owned) {
+        let _ = url.set_host(Some(&name)); // it was a name before too
+    }
+    url.into()
+}
+
+fn public_relays() -> RelayMap {
+    let known: Vec<Arc<RelayConfig>> = RelayMode::Default.relay_map().relays();
+    known.into_iter().map(|one| RelayConfig::new(without_dot(&one.url), one.quic.clone())).collect()
+}
+
 /// With a relay of the person's own, nobody else is asked for anything. Otherwise it is the public ones of iroh's
 /// makers, who also keep the list that says at which of them a key is found.
 pub fn endpoint(key: SecretKey, relay: Option<RelayUrl>) -> Builder {
     let builder = match relay {
-        Some(relay) => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::custom([relay])),
-        None => Endpoint::builder(presets::N0),
+        Some(relay) => {
+            Endpoint::builder(presets::Minimal).relay_mode(RelayMode::custom([without_dot(&relay)]))
+        }
+        None => Endpoint::builder(presets::N0).relay_mode(RelayMode::Custom(public_relays())),
     };
     let quic = QuicTransportConfig::builder().max_idle_timeout(Some(VarInt::from_u32(SILENT).into())).build();
     builder.secret_key(key).alpns(vec![NAME.to_vec()]).transport_config(quic)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relays_have_names_that_an_iphone_connects_to() {
+        let relays: Vec<RelayUrl> = public_relays().urls();
+        assert!(relays.len() > 1);
+        for relay in relays {
+            assert!(!relay.host_str().unwrap().ends_with('.'), "{relay}");
+        }
+    }
+
+    #[test]
+    fn only_the_dot_is_left_away() {
+        for (before, after) in [
+            ("https://use1-1.relay.example./", "https://use1-1.relay.example/"),
+            ("https://relay.example.org:8443/", "https://relay.example.org:8443/"),
+            ("http://127.0.0.1:3340/", "http://127.0.0.1:3340/"),
+            ("http://[::1]:3340/", "http://[::1]:3340/"),
+        ] {
+            assert_eq!(without_dot(&before.parse().unwrap()).to_string(), after);
+        }
+    }
 }
