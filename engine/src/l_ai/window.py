@@ -27,7 +27,16 @@ log = logging.getLogger(__name__)
 # Addresses that Tailscale gives. Anything else could be a stranger's page, shown as if it were L-Ai.
 ADDRESS = re.compile(r"(?:https://)?((?:[a-z0-9-]+\.){2,}ts\.net)(?::(\d{2,5}))?/?", re.IGNORECASE)
 # What this computer answers itself. The page that says that the other one is away needs the last three.
-OWN = {"/login", "/api/desktop", "/api/window", "/api/window/search", "/away.js", "/away.css", "/icon.svg"}
+OWN = {
+    "/login",
+    "/api/desktop",
+    "/api/window",
+    "/api/window/search",
+    "/api/microphone",
+    "/away.js",
+    "/away.css",
+    "/icon.svg",
+}
 OWN_SETTINGS = ("shortcut", "keep_running", "start_with_system", "look_for_updates")
 PASSED_ON = {"accept", "content-type", "content-length", "if-none-match", "last-event-id", "range", "accept-encoding"}
 GIVEN_BACK = {"content-type", "content-length", "content-encoding", "etag", "last-modified", "cache-control",

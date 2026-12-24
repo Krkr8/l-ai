@@ -19,7 +19,14 @@ type How = {
 };
 
 /** A file goes as it is, everything else as JSON. */
-export async function ask<T>(method: string, path: string, body?: unknown, how: How = {}): Promise<T> {
+export const ask = async <T>(method: string, path: string, body?: unknown, how: How = {}): Promise<T> =>
+  (await answerTo(method, path, body, how)).json();
+
+/** For an answer that is a file itself. */
+export const askForFile = async (method: string, path: string, body?: unknown): Promise<Blob> =>
+  (await answerTo(method, path, body)).blob();
+
+async function answerTo(method: string, path: string, body: unknown, how: How = {}): Promise<Response> {
   const content =
     body === undefined
       ? {}
@@ -37,7 +44,7 @@ export async function ask<T>(method: string, path: string, body?: unknown, how: 
   } catch {
     throw new Problem("engine_away");
   }
-  if (answer.ok) return (await answer.json()) as T;
+  if (answer.ok) return answer;
   const told = await answer.json().catch(() => ({}));
   // Tailscale answers by itself when L-Ai isn't running on the other computer.
   if (!told.problem && answer.status >= 502) throw new Problem("engine_away");

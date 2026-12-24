@@ -222,7 +222,8 @@ class LocalServer:
         archives = [download.folder / file.name for file in download.files]
         await asyncio.to_thread(unpack, archives, folder)
         for old in self.programs.iterdir():
-            if old.is_dir() and not old.name.startswith(f"llama-{catalog.BUILD}-"):
+            # Other things live here too, such as what small programs run in.
+            if old.is_dir() and old.name.startswith("llama-") and not old.name.startswith(f"llama-{catalog.BUILD}-"):
                 await asyncio.to_thread(shutil.rmtree, old, True)
 
     async def _start(self, file: ModelFile, step: Step | None) -> None:
@@ -338,7 +339,7 @@ class LocalModel:
                 yield piece
 
 
-def unpack(archives: list[Path], folder: Path) -> None:
+def unpack(archives: list[Path], folder: Path, program: str = PROGRAM) -> None:
     """Puts what is in the archives into [folder], without the folder they have inside."""
     unfinished = folder.with_name(folder.name + ".part")
     shutil.rmtree(unfinished, ignore_errors=True)
@@ -356,7 +357,7 @@ def unpack(archives: list[Path], folder: Path) -> None:
             if not (unfinished / part.name).exists():
                 part.rename(unfinished / part.name)
         shutil.rmtree(one, ignore_errors=True)
-    if not (unfinished / PROGRAM).is_file():
+    if not (unfinished / program).is_file():
         raise Problem("damaged")
     shutil.rmtree(folder, ignore_errors=True)
     unfinished.rename(folder)

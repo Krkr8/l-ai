@@ -275,6 +275,8 @@ export type Settings = {
   /** The model of new chats, as `source/model`. */
   model: string | null;
   graphics: "auto" | "vulkan" | "cuda" | "cpu";
+  /** The language that is spoken into the microphone, or "auto". */
+  speech: string;
   rest_after: 0 | 5 | 15 | 30 | 60;
   models_folder: string | null;
   cloud_known: boolean;
@@ -330,7 +332,14 @@ export type Desktop = {
     why?: "not_signed" | "unreachable" | "failed";
   };
   updated: boolean;
+  /** Whether the engine records in the place of the window, which has no microphone on Linux. */
+  microphone: boolean;
 };
+
+/** What turns speech into words on the computer: whether it can, whether it was fetched, and how large it is. */
+export type Speech = { can: boolean; ready: boolean; size: number };
+/** The languages it can be told, besides "auto". The engine has the same list. */
+export const SPOKEN = "en ar de es fr it pt nl tr fa ur hi ru uk pl sv zh ja ko".split(" ");
 
 /** The way in for the person's other devices, through their Tailscale network. */
 export type Remote = {
@@ -443,6 +452,7 @@ export type State = {
   connectors: Connector[];
   scheduled: Schedule[];
   reminders: Reminder[];
+  speech: Speech;
   desktop: Desktop;
   settings: Settings;
   sources: Source[];
@@ -469,6 +479,7 @@ export type Event =
   | { kind: "connectors"; connectors: Connector[] }
   | { kind: "scheduled"; scheduled: Schedule[] }
   | { kind: "reminders"; reminders: Reminder[] }
+  | { kind: "speech"; speech: Speech }
   | { kind: "desktop"; desktop: Desktop }
   | { kind: "remote"; remote: Remote }
   | { kind: "backup"; backup: Backup }

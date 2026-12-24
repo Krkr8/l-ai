@@ -51,6 +51,7 @@ class Desktop:
         self.shell: dict[str, Any] = {"tray": True, "shortcut": "off", "start": "works", "program": ""}
         self.update: dict[str, Any] = {"state": "unknown"}
         before = store.setting("version")
+        self.microphone = False  # whether the engine can record in the place of the window
         self.updated = before not in (None, __version__)
         if before != __version__:
             store.set("version", __version__)
@@ -62,7 +63,7 @@ class Desktop:
             "here": self._tell is not None,
             "tray": self.shell["tray"], "shortcut": self.shell["shortcut"], "start": self.shell["start"],
             "command": f"{'l-ai' if program == '/usr/bin/l-ai' else shlex.quote(program)} --quick" if program else "",
-            "update": self.update, "updated": self.updated,
+            "update": self.update, "updated": self.updated, "microphone": self.microphone,
         }  # fmt: skip
 
     def _changed(self) -> None:

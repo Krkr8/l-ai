@@ -14,6 +14,7 @@ from .api_connectors import ConnectorsApi
 from .api_models import ModelsApi
 from .api_notes import NotesApi
 from .api_scheduled import ScheduledApi
+from .api_speech import SpeechApi
 from .backups import Backups
 from .builtin import BuiltIn
 from .chats import Chats
@@ -28,6 +29,7 @@ from .local import LocalServer
 from .mainfile import MainFile
 from .own.programs import Programs
 from .own.reminders import Reminders
+from .own.speech import Microphone, Speech
 from .projects import Projects
 from .remote import Remote
 from .replies import Replies
@@ -89,10 +91,12 @@ class Engine:
         self.scheduled = Scheduled(
             self.hub, self.chats, self.replies, self.connectors, self.settings, self.main, notify
         )  # fmt: skip
+        self.speech, self.microphone = Speech(folder, self.hub, self.downloads), Microphone()
         self._pausing: asyncio.Task[None] | None = None
         self.window = Window(self.store, self.hub, self.settings, lambda: self.desktop.as_data())
         self.desktop = Desktop(self.store, self.hub, self.settings, self.server, self._pause, shell, self.window)
         self.window.changed = self.desktop.tell
+        self.desktop.microphone = self.microphone.can()
         self.scheduled.asleep = self.reminders.asleep = lambda: self.window.to is not None
         self.remote = Remote(self.store, self.hub, open_page)
         self.scheduled_api = ScheduledApi(self.scheduled)
@@ -108,13 +112,15 @@ class Engine:
             self.store, self.hub, self.settings, self.chats, self.main, self.files, self.sources, folder
         )  # fmt: skip
         self.api.backups = self.backups
+        self.api.speech = self.speech
+        self.speech_api = SpeechApi(self.speech, self.microphone, self.settings)
         self.backup_api = BackupApi(self.backups, self.chats, self.settings)
 
     def app(self, keys: Keys, port: int, page: Path) -> ASGIApp:
         self.connectors.port = self.remote.port = port
         routes = [
             *self.api.routes(), *self.models_api.routes(), *self.notes_api.routes(), *self.connectors_api.routes(),
-            *self.scheduled_api.routes(), *self.backup_api.routes(),
+            *self.scheduled_api.routes(), *self.backup_api.routes(), *self.speech_api.routes(),
         ]  # fmt: skip
         return build(keys, port, page, self.settings, routes, self.start, self._door, self.window)
 
@@ -146,6 +152,7 @@ class Engine:
         await self.window.end()
         await self.replies.end()
         await self.connectors.end()
+        await self.microphone.stop()
         await self.downloads.end()
         await self.server.end()
         self.hub.close()

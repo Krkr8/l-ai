@@ -173,6 +173,11 @@ export const changeConnector = (
     link?: string | null;
   },
 ) => ask("PATCH", `/connectors/${id}`, changes);
+export const fetchSpeech = () => ask("POST", "/speech/fetch", {});
+export const removeSpeech = () => ask("DELETE", "/speech");
+export const wordsOf = async (recording: Blob) =>
+  (await ask<{ text: string }>("POST", "/speech", recording)).text;
+
 /** Downloads what one of L-Ai's own tools needs. */
 export const fetchFor = (id: string) => ask("POST", `/connectors/${id}/fetch`, {});
 export const readReminder = (id: number, later: boolean) => ask("POST", `/reminders/${id}`, { later });

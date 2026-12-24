@@ -163,6 +163,7 @@ class Api:
         self.remote = remote
         self.window = window
         self.backups: Any = None  # set when everything is there
+        self.speech: Any = None  # as well
 
     def routes(self) -> list[Route]:
         return [
@@ -205,6 +206,7 @@ class Api:
                 "backup": self.backups.as_data() if self.backups and not from_afar(request) else None,
                 "damaged": None if from_afar(request) else self.chats.store.setting("damaged"),
                 "places": places(),
+                "speech": self.speech.as_data(),
                 "local": self.sources.server.as_data(),
                 "downloads": [one.as_data() for one in self.sources.downloads.all.values()],
                 "now": self.hub.now,

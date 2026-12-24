@@ -39,6 +39,28 @@ KEYS = re.compile(
     r"(?=.*(?:Ctrl|Alt|Super))(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:Super\+)?"
     r"(?:[A-Z0-9]|Space|F[1-9]|F1[0-2]|Home|End|Insert|Period|Comma|Slash|Semicolon|Quote|Minus|Equal)"
 )
+# Of those that the model for speech hears well enough.
+SPOKEN = (
+    "en",
+    "ar",
+    "de",
+    "es",
+    "fr",
+    "it",
+    "pt",
+    "nl",
+    "tr",
+    "fa",
+    "ur",
+    "hi",
+    "ru",
+    "uk",
+    "pl",
+    "sv",
+    "zh",
+    "ja",
+    "ko",
+)
 CHOICES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "language": ("system", _one_of("system", *languages.LANGUAGES)),
     "style": ("graphite", _one_of(*STYLES)),
@@ -46,6 +68,7 @@ CHOICES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "name": ("L-Ai", _name),
     "welcomed": (False, _one_of(True, False)),
     "model": (None, _text_or_nothing),
+    "speech": ("auto", _one_of("auto", *SPOKEN)),  # what the person speaks into the microphone
     "graphics": ("auto", _one_of("auto", "vulkan", "cuda", "cpu")),
     "rest_after": (15, _one_of(0, 5, 15, 30, 60)),  # minutes until an unused model leaves the memory; 0: never
     "models_folder": (None, _folder_or_nothing),

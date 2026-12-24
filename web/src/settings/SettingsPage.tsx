@@ -10,6 +10,7 @@ import { Backups } from "./Backup";
 import { About, OnThisDesktop } from "./Desktop";
 import { OtherDevices } from "./Devices";
 import { Models } from "./Models";
+import { Speaking } from "./Speaking";
 
 export function SettingsPage({ part }: { part: string | undefined }) {
   const page = useRef<HTMLDivElement>(null);
@@ -28,6 +29,7 @@ export function SettingsPage({ part }: { part: string | undefined }) {
         </section>
         <Assistant />
         <Models />
+        <Speaking />
         <ConnectorList />
         <Schedules />
         <OtherDevices />

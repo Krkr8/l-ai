@@ -59,6 +59,8 @@ These are not part of the app. L-Ai downloads them from their makers, and checks
 | [llama.cpp](https://github.com/ggml-org/llama.cpp)                                                                  | Runs model files on this computer | MIT; its CUDA download contains libraries under NVIDIA's own terms |
 | [Qwen3.5](https://huggingface.co/Qwen) by Alibaba Cloud, as [GGUF files by Unsloth](https://huggingface.co/unsloth) | The suggested models              | Apache-2.0                                                         |
 | [Python for WebAssembly](https://github.com/brettcannon/cpython-wasi-build), built by Brett Cannon                  | Runs small programs, closed off   | PSF-2.0                                                            |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp)                                                              | Writes down what is spoken        | MIT                                                                |
+| [Whisper](https://github.com/openai/whisper), the small model by OpenAI                                             | What it hears with                | MIT                                                                |
 
 ## Asked over the internet
 

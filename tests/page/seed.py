@@ -9,6 +9,8 @@ from pathlib import Path
 from l_ai.chats import Chats
 from l_ai.hub import Hub
 from l_ai.own.programs import PYTHON
+from l_ai.own.speech import BUILD, PROGRAM
+from l_ai.own.speech import MODEL as SPEECH
 from l_ai.store import Store
 
 KINDS = ["echo", "slow", "steady", "fast", "bursts", "rich", "thinking", "waits", "patient", "tools", "suggests", "doer", "speaks", "plays", "broken-json", "cut-off",
@@ -76,6 +78,13 @@ def main() -> None:
         there = folder / "programs" / PYTHON.name.removesuffix(".zip")
         there.mkdir(parents=True)
         (there / "python.wasm").touch()
+    if said := plan.get("speech"):  # a stand-in for the program that hears words, which always hears these
+        home = folder / "speech" / f"whisper-{BUILD}"
+        home.mkdir(parents=True)
+        (home.parent / SPEECH.name).touch()
+        script = f"#!{sys.executable}\nimport sys, time\nsize = len(sys.stdin.buffer.read())\ntime.sleep(0.6)\n"
+        (home / PROGRAM).write_text(f"{script}print({said!r} if size > 20_000 else '')\n", "utf-8")
+        (home / PROGRAM).chmod(0o755)
     store.close()
 
 

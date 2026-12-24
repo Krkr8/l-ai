@@ -1,7 +1,7 @@
 import { ArrowDownToLine, CircleAlert, Pause, Play, X } from "lucide-react";
 import * as actions from "../state/actions";
 import { attempt, say } from "../state/page";
-import { go } from "../state/route";
+import { go, type Route } from "../state/route";
 import { useKnown } from "../state/store";
 import type { Download } from "../state/types";
 import { size, t, type Word } from "../words";
@@ -59,9 +59,7 @@ export function Fetching({ one }: { one: Download }) {
           <button
             type="button"
             className="button"
-            onClick={() =>
-              attempt(one.id === PYTHON ? actions.fetchFor(PROGRAMS) : actions.fetchModel(one.id))
-            }
+            onClick={() => attempt(OTHERS[one.id]?.fetch() ?? actions.fetchModel(one.id))}
           >
             <Play size={15} />
             {t("download.resume")}
@@ -93,18 +91,23 @@ export function Fetching({ one }: { one: Download }) {
 }
 
 export const PYTHON = "python"; // what small programs run in
+export const SPEECH = "speech";
 const PROGRAMS = "l-ai-programs";
+/** Those that aren't models: how each goes on, and where it is shown. */
+const OTHERS: Record<string, { fetch: () => Promise<unknown>; at: Route }> = {
+  [PYTHON]: { fetch: () => actions.fetchFor(PROGRAMS), at: { at: "connector", connector: PROGRAMS } },
+  [SPEECH]: { fetch: actions.fetchSpeech, at: { at: "settings", part: "speaking" } },
+};
 
-/** Of models. The program for model files is fetched along with one, and needs no word of its own. */
-export function useDownloads(): Download[] {
-  const all = useKnown((known) => known.downloads);
-  return all.filter((one) => one.id !== "llama.cpp" && one.id !== PYTHON);
-}
+/** The program for model files is fetched along with a model, and needs no word of its own. */
+const useAll = () => useKnown((known) => known.downloads).filter((one) => one.id !== "llama.cpp");
+
+/** Those of models. */
+export const useDownloads = (): Download[] => useAll().filter((one) => !OTHERS[one.id]);
 
 /** A line in the sidebar, so that a download is never forgotten. */
 export function FetchingEntry({ onClick }: { onClick: () => void }) {
-  const python = useKnown((known) => known.downloads.find((one) => one.id === PYTHON));
-  const one = useDownloads()[0] ?? python;
+  const one = useAll().sort((a, b) => Number(a.id in OTHERS) - Number(b.id in OTHERS))[0];
   if (!one) return null;
   const stopped = one.state === "paused" || one.state === "failed";
   return (
@@ -112,7 +115,7 @@ export function FetchingEntry({ onClick }: { onClick: () => void }) {
       type="button"
       className="entry fetching-entry"
       onClick={() => {
-        go(one === python ? { at: "connector", connector: PROGRAMS } : { at: "settings", part: "models" });
+        go(OTHERS[one.id]?.at ?? { at: "settings", part: "models" });
         onClick();
       }}
     >

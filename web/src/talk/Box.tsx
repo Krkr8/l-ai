@@ -1,5 +1,6 @@
 import { ArrowUp, Paperclip, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Above, Below } from "../models/Around";
 import { Picker } from "../models/Picker";
 import { Grow } from "../pieces/Grow";
@@ -13,6 +14,7 @@ import { problem, t } from "../words";
 import { draftOf, keepDraft, keepQuotes, quotesOf, useQuotes } from "./drafts";
 import { Blind, Chips } from "./Files";
 import { Quoting } from "./Quote";
+import { Speak } from "./Speak";
 
 const keyboard = matchMedia("(hover: hover) and (pointer: fine)");
 
@@ -35,6 +37,7 @@ export function Box({
   const [text, setText] = useState(() => draftOf(place));
   const [trouble, setTrouble] = useState("");
   const [sending, setSending] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const name = useKnown((known) => known.settings.name);
   const { choice } = useChosen(chat, project);
@@ -53,6 +56,7 @@ export function Box({
     setShownFor(place);
     setText(draftOf(place));
     setTrouble("");
+    setSpeaking(false);
   }
   useEffect(() => {
     if (keyboard.matches && place !== undefined) goOn(area.current);
@@ -89,6 +93,20 @@ export function Box({
     keepDraft(place, value);
     setText(value);
     setTrouble("");
+  };
+  /** What was said goes where the cursor is, or behind what is written in the chat that it was meant for. */
+  const heard = (said: string) => {
+    const field = at.current === place ? area.current : null;
+    const written = draftOf(place);
+    const from = field?.selectionStart ?? written.length;
+    const before = written.slice(0, from);
+    const after = written.slice(field?.selectionEnd ?? from);
+    const start = `${before}${before && !/\s$/.test(before) ? " " : ""}${said}`;
+    const whole = `${start}${after && !/^\s/.test(after) ? " " : ""}${after}`;
+    if (!field) return keepDraft(place, whole);
+    flushSync(() => change(whole));
+    field.setSelectionRange(start.length, start.length);
+    if (keyboard.matches) field.focus({ preventScroll: true });
   };
   const add = (more: File[]) => {
     if (attachedAt(place).length + more.length > MOST) say(t("attach.most", { count: MOST }));
@@ -198,7 +216,7 @@ export function Box({
           hint={t("box.hint", { name })}
           onEnter={send}
         />
-        <div className="row">
+        <div className="row" data-speaking={speaking || undefined}>
           <button
             type="button"
             className="icon attach"
@@ -220,6 +238,7 @@ export function Box({
             }}
           />
           {!plain && <Picker chat={chat} project={project} />}
+          <Speak key={place} busy={setSpeaking} heard={heard} />
           {writing && chat ? (
             <button
               key="stop"

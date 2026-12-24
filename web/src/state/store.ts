@@ -48,6 +48,7 @@ let known: Known = {
     welcomed: true,
     model: null,
     graphics: "auto",
+    speech: "auto",
     rest_after: 15,
     models_folder: null,
     cloud_known: false,
@@ -69,10 +70,12 @@ let known: Known = {
     command: "",
     update: { state: "unknown" },
     updated: false,
+    microphone: false,
   },
   connectors: [],
   scheduled: [],
   reminders: [],
+  speech: { can: false, ready: false, size: 0 },
   sources: [],
   places: [],
   local: { state: "off", model: null, paused: false, on_card: "", limit: 0, answering: null },
@@ -193,6 +196,8 @@ function take(number: number, event: Event) {
       return set({ scheduled: event.scheduled });
     case "reminders":
       return set({ reminders: event.reminders });
+    case "speech":
+      return set({ speech: event.speech });
     case "desktop":
       return set({ desktop: event.desktop });
     case "remote":

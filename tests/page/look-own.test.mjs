@@ -1,10 +1,14 @@
 // The tools that L-Ai brings along, in every style, light and dark, at a desk and on a phone.
 import { everyLook } from "./looks.mjs";
 
+const chromium = process.platform !== "win32" && (process.env.L_AI_BROWSER ?? "chromium") === "chromium";
 const plan = {
   model: "doer",
   connectors: {},
   programs: true,
+  ...(chromium
+    ? { speech: "Hello", args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] }
+    : {}),
   reminders: [
     ["Take the bread out of the oven", 1],
     ["Call the plumber about the tap in the kitchen, and ask for a day in the new year", 90_000],
@@ -21,6 +25,14 @@ everyLook("own tools", plan, async (w, { mode, look }) => {
   const card = page.locator("section.action").last();
   const no = () => card.locator(".buttons .button:not(.main)").click();
   await page.locator(".reminded > div").waitFor();
+  if (chromium) {
+    await page.locator(".mic").click();
+    await page.locator(".speak .bars").waitFor();
+    await page.waitForTimeout(1000);
+    await look("own-speaking");
+    await page.keyboard.press("Escape");
+    await page.locator(".mic").waitFor();
+  }
   if (mode === "light") {
     await page.evaluate(() =>
       fetch("/api/connectors/l-ai-programs", { method: "PATCH", body: JSON.stringify({ on: true }) }),

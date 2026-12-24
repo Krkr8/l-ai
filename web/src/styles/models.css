@@ -21,6 +21,64 @@
   justify-content: flex-end;
   min-width: 0;
 }
+/* While it listens, the row belongs to that alone */
+.field .row[data-speaking] > :not(.speak) {
+  display: none;
+}
+.speak {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+  height: 36px;
+  margin-inline-start: -10px;
+  color: var(--soft);
+  font-size: 14px;
+  animation: arrive 180ms ease-out;
+}
+.speak[role="status"] {
+  margin-inline-start: 0;
+}
+.turning {
+  animation: turn 900ms linear infinite;
+}
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turning {
+    animation: none;
+  }
+}
+.speak .bars {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+  height: 26px;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent, black 30%);
+}
+.speak .bars:dir(rtl) {
+  mask-image: linear-gradient(to left, transparent, black 30%);
+}
+.speak .bars i {
+  flex: none;
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--tone);
+  transform: scaleY(0.12);
+  transition: transform 90ms linear;
+}
+.speak .passed {
+  font-variant-numeric: tabular-nums;
+}
 .picker-button {
   display: flex;
   align-items: center;

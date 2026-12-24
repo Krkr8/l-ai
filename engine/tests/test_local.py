@@ -2,16 +2,19 @@
 
 import asyncio
 import sys
+import tarfile
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
 from conftest import Check, Page, World
 from files import gguf
 from l_ai import catalog, computer
+from l_ai.downloads import Download
 from l_ai.local import PROGRAM
 
 Live = Callable[[Check], None]
@@ -176,5 +179,21 @@ def test_two_chats_share_one_model(live: Live, tmp_path: Path) -> None:
         while world.engine.replies.titles:
             await asyncio.sleep(0.01)
         assert (await world.http.get("/api/state")).json()["local"]["answering"] is None
+
+    live(check)
+
+
+def test_a_newer_program_takes_the_place_of_older_ones_only(live: Live) -> None:
+    async def check(here: World) -> None:
+        server = here.engine.server
+        for name in ("llama-b1-cpu", "python-3.14", "made"):
+            (server.programs / name).mkdir(parents=True)
+        (server.programs / "made" / PROGRAM).touch()
+        with tarfile.open(server.programs / "new.tar.gz", "w:gz") as file:
+            file.add(server.programs / "made", "build")
+        folder = server.programs / f"llama-{catalog.BUILD}-cpu"
+        new = catalog.File("new.tar.gz", "", 1, "")
+        await server._unpack(Download("llama.cpp", "llama.cpp", (new,), server.programs, AsyncMock()), folder)
+        assert {one.name for one in server.programs.iterdir()} == {folder.name, "python-3.14", "made"}
 
     live(check)

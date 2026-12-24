@@ -91,6 +91,7 @@ export class Engine {
         L_AI_DATA: this.data,
         L_AI_PAGE: join(root, "web/dist"),
         DBUS_SESSION_BUS_ADDRESS: "unix:path=/nowhere/at/all", // never the keyring of whoever runs this
+        L_AI_MICROPHONE: "/nowhere/at/all", // nor their room
         L_AI_TAILSCALE: "/nowhere/at/all", // never the one of whoever runs this
         L_AI_PROVIDERS: JSON.stringify(this.models ? places(this.models, this.others) : outside()),
         ...this.env,
@@ -176,7 +177,7 @@ async function connect(engine, address, name) {
 /**
  * Ends by itself with the test. `fresh` shows the first start. plan: { fresh, model, settings, chats: [number of
  * messages, …], browser: "chromium" | "webkit", page: options, reminders: [[text, seconds from now], …], programs:
- * whether small ones can be run, env: more for the engine, connectors: { name: kind } } - those are added and all their
+ * whether small ones can be run, speech: what is always heard, args: more for the browser, env: more for the engine, connectors: { name: kind } } - those are added and all their
  * tools are agreed to. An empty object only starts their server.
  */
 export async function world(test, plan = {}) {
@@ -208,6 +209,7 @@ export async function world(test, plan = {}) {
     added[name] = await connect(engine, `${others.address}/${kind}/mcp`, name);
   const browser = await { chromium, webkit }[plan.browser ?? process.env.L_AI_BROWSER ?? "chromium"].launch({
     headless: !process.env.L_AI_SHOW,
+    args: plan.args ?? [],
   });
   ending.push(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1180, height: 800 }, ...plan.page });
