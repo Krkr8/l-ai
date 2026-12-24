@@ -1,7 +1,14 @@
 // Lets the tests of the page run in Arabic as well. They name buttons and texts in English; here every such name is
 // looked up in the page's own list of texts and asked for in Arabic. `L_AI_LANGUAGE=ar node --test …`
-import { ar } from "../../web/src/words/ar.ts";
-import { en } from "../../web/src/words/en.ts";
+import * as phone from "../../web/phone/words.ts";
+import { ar as arDesk } from "../../web/src/words/ar.ts";
+import { en as enDesk } from "../../web/src/words/en.ts";
+
+/** The few texts of the phone's page stand beside those of L-Ai itself. */
+const beside = (words) =>
+  Object.fromEntries(Object.entries(words).map(([name, text]) => [`phone:${name}`, text]));
+const en = { ...enDesk, ...beside(phone.en) };
+const ar = { ...arDesk, ...beside(phone.ar) };
 
 const HOLE = /\{\w+\}/g;
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
