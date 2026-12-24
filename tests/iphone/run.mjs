@@ -28,7 +28,15 @@ try {
     );
   await ask({ do: "relay", relay });
   // Each test asks here for an address with a new code: one works only once, and not for long.
-  const codes = createServer(async (_, answer) => answer.end(`${site}#${(await ask({ do: "code" })).code}`));
+  const codes = createServer(async (_, answer) => {
+    for (let tries = 0; tries < 20; tries++) {
+      const said = await ask({ do: "code" });
+      if (said.code) return answer.end(`${site}#${said.code}`);
+      console.log("no code yet", said); // GitHub's Macs can be very slow
+      await new Promise((done) => setTimeout(done, 3000));
+    }
+    answer.writeHead(500).end();
+  });
   await new Promise((ready) => codes.listen(0, "127.0.0.1", ready));
   ending.push(() => codes.close());
   const at = `http://127.0.0.1:${codes.address().port}/`;
@@ -47,26 +55,28 @@ try {
       .filter((one) => one.system === phones.at(-1).system)
       .find((one) => /^iPhone \d+$/.test(one.name)) ?? phones.at(-1);
   console.log(`${phone.name}, ${phone.system.split(".").at(-1)}`);
-  run("xcrun", "simctl", "bootstatus", phone.udid, "-b"); // a new one needs a while before it reacts quickly
   run("xcodegen", "generate");
-  code = await new Promise((done) =>
-    spawn(
-      "xcodebuild",
-      [
-        "test",
-        "-project",
-        "Phone.xcodeproj",
-        "-scheme",
-        "Tests",
-        "-destination",
-        `id=${phone.udid}`,
-        "-resultBundlePath",
-        bundle,
-        `L_AI_AT=${at}`,
-      ],
-      { stdio: "inherit", cwd: join(root, "tests/iphone") },
-    ).once("exit", done),
-  );
+  const xcode = (...parts) => {
+    const about = ["-project", "Phone.xcodeproj", "-scheme", "Tests", "-destination", `id=${phone.udid}`];
+    return new Promise((done) =>
+      spawn("xcodebuild", [...parts, ...about, `L_AI_AT=${at}`], {
+        stdio: "inherit",
+        cwd: join(root, "tests/iphone"),
+      }).once("exit", done),
+    );
+  };
+  // One after the other. A new iPhone is busy with itself for a while, and Safari's first start takes the longest.
+  if (await xcode("build-for-testing", "-quiet")) throw new Error("the test wasn't built");
+  run("xcrun", "simctl", "bootstatus", phone.udid, "-b");
+  for (let tries = 0; ; tries++)
+    try {
+      run("xcrun", "simctl", "launch", phone.udid, "com.apple.mobilesafari");
+      break;
+    } catch (problem) {
+      if (tries > 3) throw problem;
+    }
+  await new Promise((done) => setTimeout(done, 30_000));
+  code = await xcode("test-without-building", "-resultBundlePath", bundle);
   // Only the test's own pictures and the video, with names one can read.
   const all = join(out, "all");
   const pictures = join(out, "pictures");
