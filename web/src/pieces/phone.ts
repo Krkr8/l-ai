@@ -7,10 +7,12 @@
 export function fitAboveKeyboard() {
   const seen = window.visualViewport;
   if (!seen) return;
-  const { style, dataset } = document.documentElement;
+  const page = document.documentElement;
+  const { style, dataset } = page;
   const fit = () => {
     if (seen.scale > 1.01) return; // somebody looks at something more closely
-    const covered = innerHeight - seen.height;
+    // Not `innerHeight`: while the keyboard opens, an iPhone gives the part that is seen there too.
+    const covered = page.clientHeight - seen.height;
     const keyboard = covered > 100;
     if (keyboard) {
       style.setProperty("--seen", `${seen.height}px`);

@@ -128,6 +128,8 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
       // No test browser has the keyboard of an iPhone, which hides a part of the page and tells nobody but this.
       const height = innerHeight - 336;
       Object.defineProperty(visualViewport, "height", { get: () => height });
+      // An iPhone says that the whole window is that small too, just then.
+      Object.defineProperty(window, "innerHeight", { get: () => height, configurable: true });
       visualViewport.dispatchEvent(new Event("resize"));
     });
     const bottom = async (what) => {
