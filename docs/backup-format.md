@@ -58,7 +58,7 @@ example `chats/a.json.messages[3].parts[0].kind: must be one of text, file`.
   "format": "l-ai-backup",
   "version": 1,
   "made_at": 1766300000,
-  "made_by": "L-Ai 0.2.0"
+  "made_by": "L-Ai 0.3.0"
 }
 ```
 

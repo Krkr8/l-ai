@@ -4,6 +4,8 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
 ### Added
 
 - L-Ai's own way to your other devices, without another program: **Add a device** shows a code for the iPhone or another computer. Everything is encrypted from one device to the other. Tailscale stays as another way.
@@ -57,5 +59,6 @@ The first build. It was never published.
 - Six styles, each in light and dark. The interface in English and Arabic.
 - Signed updates.
 
-[Unreleased]: https://github.com/Krkr8/l-ai/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Krkr8/l-ai/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Krkr8/l-ai/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Krkr8/l-ai/releases/tag/v0.2.0
