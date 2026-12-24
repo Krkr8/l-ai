@@ -415,6 +415,8 @@ def test_the_computer_is_away(two: Any) -> None:
         way.away = True
         assert (await laptop.http.get("/")).text == "<p>away</p>"
         assert (await laptop.http.get("/api/state")).status_code == 502
+        answer = await laptop.http.get("/api/events", timeout=5)  # no events of its own after what was said there
+        assert (answer.status_code, answer.text) == (502, "no L-Ai here")
         # The way back to an L-Ai of its own is open all the time.
         assert (await laptop.http.post("/api/window", json={"to": None})).is_success
         assert (await laptop.http.get("/api/state")).json()["window"]["to"] is None

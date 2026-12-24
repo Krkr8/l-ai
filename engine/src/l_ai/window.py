@@ -243,7 +243,8 @@ class Window:
         if path == "/" and answer_there.status_code >= 400:  # Tailscale runs there, but L-Ai doesn't, or not for us
             await answer_there.aclose()
             return self._away(path)
-        coming = self._events(answer_there) if path == "/api/events" else _all(answer_there)
+        events = path == "/api/events" and answer_there.status_code == 200
+        coming = self._events(answer_there) if events else _all(answer_there)
         return StreamingResponse(coming, answer_there.status_code, kept)
 
     def _away(self, path: str) -> Response:
