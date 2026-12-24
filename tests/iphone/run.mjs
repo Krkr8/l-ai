@@ -1,7 +1,7 @@
 // L-Ai on a simulated iPhone: starts a computer with L-Ai, a relay and the page, and lets the iPhone use them.
 // Only on a Mac with Xcode and XcodeGen: `node tests/iphone/run.mjs`. Pictures land in test-results/iphone.
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { link, ownRelay, phoneSite, withoutPhone } from "../page/link.mjs";
 import { root, world } from "../page/world.mjs";
@@ -61,16 +61,17 @@ try {
       { stdio: "inherit", cwd: join(root, "tests/iphone") },
     ).once("exit", done),
   );
-  run(
-    "xcrun",
-    "xcresulttool",
-    "export",
-    "attachments",
-    "--path",
-    bundle,
-    "--output-path",
-    join(out, "pictures"),
-  );
+  // Only the test's own pictures and the video, with names one can read.
+  const all = join(out, "all");
+  const pictures = join(out, "pictures");
+  run("xcrun", "xcresulttool", "export", "attachments", "--path", bundle, "--output-path", all);
+  mkdirSync(pictures);
+  for (const { attachments } of JSON.parse(readFileSync(join(all, "manifest.json"), "utf8")))
+    for (const one of attachments) {
+      const name = one.suggestedHumanReadableName ?? one.exportedFileName;
+      if (/^(\d |missing|share)|\.mp4$/.test(name))
+        copyFileSync(join(all, one.exportedFileName), join(pictures, name.replaceAll("/", "-")));
+    }
 } finally {
   for (const one of ending.reverse()) await one();
 }

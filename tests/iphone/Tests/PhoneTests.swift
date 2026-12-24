@@ -49,12 +49,14 @@ final class PhoneTests: XCTestCase {
     let sharing = safari.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label BEGINSWITH 'Share'"))
     wait(sharing.firstMatch, 10, "Share", in: safari)
     sharing.firstMatch.tap()
-    let adding = text("Add to Home Screen", in: safari)
-    if !adding.waitForExistence(timeout: 5) || !adding.isHittable { safari.swipeUp() }
-    if !adding.isHittable {
-      let all = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'View More' OR label == 'More'"))
-      if all.firstMatch.exists { all.firstMatch.tap() }
-      safari.swipeUp()
+    // The page itself says "Add to Home Screen" too, within a sentence: only the entry has exactly this name.
+    let adding = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add to Home Screen'"))
+      .firstMatch
+    if !adding.waitForExistence(timeout: 10) || !adding.isHittable {
+      picture("share")
+      let all = safari.descendants(matching: .any).matching(NSPredicate(format: "label IN {'View More', 'More'}"))
+      if let one = all.allElementsBoundByIndex.last(where: { $0.isHittable }) { one.tap() }
+      if !adding.waitForExistence(timeout: 5) || !adding.isHittable { safari.swipeUp() }
     }
     wait(adding, 10, "Add to Home Screen", in: safari)
     adding.tap()
