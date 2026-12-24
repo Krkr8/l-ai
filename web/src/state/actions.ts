@@ -23,9 +23,9 @@ import type {
 } from "./types";
 
 /** [key] makes sure that the same message is never sent twice. */
-export type Writing = { text: string; files: string[]; key: string; quote?: Quote };
-/** A passage of an earlier message in the same chat. */
-export type Quote = { message: string; text: string };
+export type Writing = { text: string; files: string[]; key: string; quotes?: Quote[] };
+/** A passage of an earlier message in the same chat, and what the person says about it. */
+export type Quote = { message: string; text: string; about: string };
 
 /** A new chat begins with its first message, so there are never empty ones. */
 export async function startChat(
@@ -48,7 +48,8 @@ export async function startChat(
 
 export const send = (chat: string, writing: Writing) => ask("POST", `/chats/${chat}/messages`, writing);
 export const stop = (chat: string) => ask("POST", `/chats/${chat}/stop`);
-export const edit = (message: string, text: string) => ask("POST", `/messages/${message}/edit`, { text });
+/** [texts] are the person's own words: with quotes, one for each text that is there. */
+export const edit = (message: string, texts: string[]) => ask("POST", `/messages/${message}/edit`, { texts });
 export const retry = (message: string) => ask("POST", `/messages/${message}/retry`);
 export const show = (message: string) => ask("POST", `/messages/${message}/show`);
 export const changeChat = (

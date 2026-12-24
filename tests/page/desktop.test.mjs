@@ -38,7 +38,7 @@ describe("desktop", { concurrency: process.env.CI ? 2 : 4 }, () => {
     const w = await world(t, {});
     const { page, engine } = w;
     await page.evaluate(() => (location.hash = "#/settings/about"));
-    await button(page, "Look now").click();
+    await button(page, "Check for updates").click();
     await wished(w, "look");
     engine.say({ shell: { update: { state: "unreachable" } } });
     await page.getByText("The download place can't be reached right now.").waitFor();
@@ -50,7 +50,7 @@ describe("desktop", { concurrency: process.env.CI ? 2 : 4 }, () => {
     engine.say({ shell: { update: { ...update, state: "found" } } });
     await page.getByRole("heading", { name: "L-Ai 2.0.0 is here" }).waitFor();
     await page.getByText("Calmer colours").waitFor();
-    await page.getByRole("navigation").getByText("L-Ai 2.0.0 is here").waitFor();
+    await page.getByRole("navigation").getByText("Update to 2.0.0").waitFor();
     await page.screenshot({ path: `${shots}/m7-update.png` });
     assert.ok(!engine.wished.some((one) => one.do === "install"));
     await button(page, "Install and restart").click();

@@ -10,7 +10,7 @@ import { useChosen } from "../state/models";
 import { attempt, finding, freshModel, say } from "../state/page";
 import { get, Problem, useKnown } from "../state/store";
 import { problem, t } from "../words";
-import { draftOf, keepDraft, keepQuote, quoteOf } from "./drafts";
+import { draftOf, keepDraft, keepQuotes, quotesOf, useQuotes } from "./drafts";
 import { Blind, Chips } from "./Files";
 import { Quoting } from "./Quote";
 
@@ -39,6 +39,7 @@ export function Box({
   const name = useKnown((known) => known.settings.name);
   const { choice } = useChosen(chat, project);
   const files = useAttached(place);
+  const commented = useQuotes(place).some((one) => one.about.trim());
   const picking = useRef<HTMLInputElement>(null);
   // The same text gets the same key again, so trying twice never sends twice.
   const key = useRef({ text: "", key: "" });
@@ -100,7 +101,7 @@ export function Box({
     hadBroken.current = broken;
   }, [broken]);
   const dropping = useDrop(add);
-  const ready = Boolean(text.trim()) || files.some((one) => !one.problem);
+  const ready = Boolean(text.trim()) || commented || files.some((one) => !one.problem);
   const send = async () => {
     const message = text.trim();
     if (!ready || sending) return;
@@ -113,12 +114,13 @@ export function Box({
       return setSending(false);
     }
     const ids = along.flatMap((one) => (one.file ? [one.file.id] : []));
-    const quote = chat ? quoteOf(place) : null;
-    const same = [message, ...ids, quote?.message, quote?.text].join(" ");
+    const marked = chat ? quotesOf(place) : [];
+    const quotes = marked.map(({ message, text, about }) => ({ message, text, about: about.trim() }));
+    const same = JSON.stringify([message, ids, quotes]);
     if (key.current.text !== same) key.current = { text: same, key: randomKey() };
-    const writes = { text: message, files: ids, key: key.current.key, ...(quote ? { quote } : {}) };
+    const writes = { text: message, files: ids, key: key.current.key, ...(quotes.length ? { quotes } : {}) };
     put(place, []);
-    keepQuote(place, null);
+    keepQuotes(place, []);
     change(""); // at once: what is written from now on belongs to the next message
     try {
       const to =
@@ -136,7 +138,7 @@ export function Box({
         void attempt(actions.changeSettings({ cloud_known: true }));
     } catch (error) {
       put(place, [...along, ...attachedAt(place)]);
-      if (quote && !quoteOf(place)) keepQuote(place, quote);
+      if (marked.length) keepQuotes(place, [...marked, ...quotesOf(place)]);
       const since = draftOf(place);
       if (message) keepDraft(place, since ? `${message}\n${since}` : message);
       if (at.current === place) {

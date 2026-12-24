@@ -102,6 +102,12 @@ NO_SEARCH = (
     "time: results, winners, prices, news, who holds an office. If it is about that, say in one or two sentences that "
     "you can't know it without a search, and give no name and no number."
 )
+NO_TOOLS_YET = (
+    "The person hasn't connected any tools to this app. So you can't search the web, open files on their computer, set "
+    "reminders or change anything outside of this chat. When they ask for such a thing, or what tools you have, say so "
+    "in one or two sentences, and that they can connect tools in the settings of this app under Connectors. Then help "
+    "with what you can do right here. Otherwise don't mention it."
+)
 IN_CIRCLES = (
     "[From the app, not from the person: you began to repeat the same words without end, so that was stopped. Answer "
     "once more, briefly, and say everything only once.]"
@@ -581,6 +587,8 @@ class Replies:
         parts = [SYSTEM.format(name=self.settings["name"], today=dates.named(datetime.now().date()))]
         if dealing.offer.by_name:
             parts += [TOOLS.format(names=dealing.names), RESULTS]
+        elif not self.connectors.all():
+            parts.append(NO_TOOLS_YET)
         for what, told in (("is_off", OFF), ("waits", WAITING), ("not_here", NOT_HERE)):
             if names := [name for why, _, name in dealing.silent() if why == what]:
                 parts.append(told.format(names=_quoted(names)))

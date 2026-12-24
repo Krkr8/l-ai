@@ -318,15 +318,17 @@ function NewerEntry() {
   const version = useKnown((known) => known.desktop.update.version);
   if (!version) return null;
   return (
-    <Entry
-      icon={<ArrowUpCircle size={17} />}
+    <button
+      type="button"
+      className="entry newer-entry"
       onClick={() => {
         go({ at: "settings", part: "about" });
         drawer.set(false);
       }}
     >
-      {t("update.found", { version })}
-    </Entry>
+      <ArrowUpCircle size={17} />
+      <span>{t("update.entry", { version })}</span>
+    </button>
   );
 }
 

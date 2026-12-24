@@ -64,7 +64,7 @@ Get-FileHash .\L-Ai_*_x64-setup.exe
 
 ## Updates
 
-L-Ai asks GitHub once a day whether there is a newer version. You see what is new under **Settings**, then **About**. Nothing is downloaded before you click **Install and restart**. L-Ai only installs what is signed with its own key, whatever the download place sends.
+L-Ai asks GitHub every six hours whether there is a newer version. When there is one, **Update to …** appears at the bottom of the side bar. You can also ask yourself: **Settings**, then **Version and updates**, then **Check for updates**. There you see what is new. Nothing is downloaded before you click **Install and restart**. L-Ai only installs what is signed with its own key, whatever the download place sends.
 
 The `.deb` can't replace itself. There, the button leads to the download, and you install the new file like the first one.
 

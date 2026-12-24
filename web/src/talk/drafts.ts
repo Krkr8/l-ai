@@ -26,16 +26,20 @@ export function keepDraft(place: string, text: string) {
   }
 }
 
-const quotes = new Map<string, Quote | null>();
+/** [key] tells apart what was marked twice. */
+export type Marked = Quote & { key: string };
+const NONE: Marked[] = [];
+const quotes = new Map<string, Marked[]>();
 const changes = shared(0);
 
-/** The passage that the next message in this chat answers to. */
-export function quoteOf(place: string): Quote | null {
+/** The passages that the next message in this chat answers to. */
+export function quotesOf(place: string): Marked[] {
   const known = quotes.get(place);
-  if (known !== undefined) return known;
-  let kept: Quote | null = null;
+  if (known) return known;
+  let kept: Marked[] = NONE;
   try {
-    kept = JSON.parse(localStorage.getItem(QUOTES + place) ?? "null");
+    const found = JSON.parse(localStorage.getItem(QUOTES + place) ?? "null");
+    if (Array.isArray(found)) kept = found;
   } catch {
     // Not something of ours.
   }
@@ -43,21 +47,27 @@ export function quoteOf(place: string): Quote | null {
   return kept;
 }
 
-export function useQuote(place: string): Quote | null {
+export function useQuotes(place: string): Marked[] {
   changes.use();
-  return quoteOf(place);
+  return quotesOf(place);
 }
 
-export function keepQuote(place: string, quote: Quote | null) {
-  quotes.set(place, quote);
+export function keepQuotes(place: string, found: Marked[]) {
+  quotes.set(place, found);
   changes.set(changes.get() + 1);
   try {
-    if (quote) localStorage.setItem(QUOTES + place, JSON.stringify(quote));
+    if (found.length) localStorage.setItem(QUOTES + place, JSON.stringify(found));
     else localStorage.removeItem(QUOTES + place);
   } catch {
     // The browser has no room for it. It is still known here.
   }
 }
+
+export const sayAbout = (place: string, key: string, about: string) =>
+  keepQuotes(
+    place,
+    quotesOf(place).map((one) => (one.key === key ? { ...one, about } : one)),
+  );
 
 /** Once after the start: forgets what was typed in chats and projects that are gone. */
 const stop = subscribe(() => {

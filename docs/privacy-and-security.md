@@ -8,7 +8,7 @@ L-Ai has no accounts, no server of its own, no tracking and no crash reports. Yo
 
 **To connectors.** When the assistant looks something up, the values of that lookup go to that app. You can see them in the chat, word for word. Changes are sent only after your click on **Do it**. When you add a connector, and at most once a minute while you use it, L-Ai asks it for its list of tools.
 
-**To GitHub.** Once a day, a question for the newest version. You can switch it off under **Settings**, then **About**. Also the download of a new version when you click **Install and restart**, and the download of the program that runs model files before you use one for the first time, or when you choose CUDA.
+**To GitHub.** Every six hours, a question for the newest version. You can switch it off under **Settings**, then **Version and updates**. Also the download of a new version when you click **Install and restart**, and the download of the program that runs model files before you use one for the first time, or when you choose CUDA.
 
 **To Hugging Face.** The download of a model, when you click **Download**.
 

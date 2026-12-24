@@ -504,43 +504,110 @@
     font-size: 15px;
   }
 }
+.about-quote {
+  position: absolute;
+  z-index: 6;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: var(--float);
+  translate: -50% 0;
+  animation: open 120ms var(--ease);
+}
+.about-quote[data-above] {
+  translate: -50% -100%;
+}
+.about {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding-inline-start: 11px;
+}
+.about .grow {
+  flex: 1;
+  margin-block: 4px;
+  max-height: 9em;
+  font-size: 15px;
+}
+.about .round {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+::highlight(quoting) {
+  background-color: color-mix(in srgb, var(--tone) 24%, transparent);
+}
 .quoting {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-inline: -8px 4px;
-  padding: 7px 6px 7px 12px;
-  padding-inline: 12px 6px;
-  border-radius: 14px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-inline: -10px 2px;
+  padding-block-end: 4px;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+.quoting li {
+  display: flex;
+  align-items: center;
+  max-width: min(19rem, 100%);
+  padding-inline: 2px 5px;
+  border-radius: 13px;
   background: var(--bubble);
   font-size: 14px;
-  line-height: 1.45;
-  color: var(--soft);
+  line-height: 1.35;
   animation: arrive 160ms ease-out;
 }
-.quoting > svg {
-  flex: none;
-  margin-block-start: 3px;
+.quoting li[data-changing] {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  max-width: 100%;
+  padding-block-end: 5px;
 }
-.quoting p,
-.quoted > span:last-child {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
+.quoting .what {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 9px;
   text-align: start;
 }
-.quoting p {
-  flex: 1;
-  min-width: 0;
+.quoting .what svg {
+  flex: none;
+  color: var(--soft);
+}
+.quoting .two > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quoting q {
+  color: var(--soft);
+  quotes: none;
+}
+.quoting .two > span + q {
+  font-size: 12.5px;
 }
 .quoting .icon {
   flex: none;
   width: 26px;
   height: 26px;
-  margin-block: -2px;
+}
+.quoting .about {
+  flex: 1 0 100%;
+}
+@media (hover: none) {
+  .quoting .what {
+    min-height: 44px;
+  }
+  .quoting .icon,
+  .about .round {
+    width: 38px;
+    height: 38px;
+  }
 }
 .quoted {
   max-width: 84%;
@@ -554,8 +621,37 @@
   transition: color 140ms ease-out;
 }
 .quoted > span:last-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+/* The words about a passage belong to it, and the next passage begins a little further down. */
+.said :is(.bubble, .quiet, .own) + .quoted,
+.quoted + .quoted {
+  margin-block-start: 12px;
+}
+.said .bubble + .bubble {
+  margin-block-start: 6px;
+}
+.said.editing .quoted {
+  display: block;
+  max-width: 100%;
+}
+.said.editing .own + .own {
+  margin-block-start: 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+}
+/* An answer that isn't right yet, while a better one is written. */
+.reply .markdown {
+  transition: opacity 300ms ease-out;
+}
+.reply[data-checking] .markdown {
+  opacity: 0.5;
 }
 .quoted:hover {
   color: var(--text);

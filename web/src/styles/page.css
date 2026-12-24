@@ -243,6 +243,13 @@ kbd {
 .entry span {
   flex: 1;
 }
+.newer-entry {
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  font-weight: 550;
+}
+.newer-entry svg {
+  color: var(--tone);
+}
 .entry kbd {
   opacity: 0;
   transition: opacity 120ms ease-out;

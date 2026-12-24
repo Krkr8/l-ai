@@ -23,7 +23,7 @@ from .store import Store
 from .window import Window
 
 log = logging.getLogger(__name__)
-FIRST_LOOK, EVERY = 60, 24 * 3600  # seconds
+FIRST_LOOK, EVERY = 60, 6 * 3600  # seconds
 WORDS = ("open", "new", "pause", "quit", "stays_title", "stays_tray", "stays")
 REPORTED = {"tray": bool, "shortcut": str, "start": str, "program": str}
 BUSY = ("looking", "fetching", "installing")
@@ -117,7 +117,7 @@ class Desktop:
         self._changed()
 
     async def watch(self) -> None:
-        """Looks for a newer version once a day, also when the computer sleeps in between."""
+        """Looks for a newer version a few times a day, also when the computer sleeps in between."""
         await asyncio.sleep(FIRST_LOOK)
         while True:
             with contextlib.suppress(Exception):

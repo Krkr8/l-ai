@@ -46,39 +46,17 @@ const MANY = 12; // lines
 
 function Said({ message, free }: { message: Message; free: boolean }) {
   const [editing, setEditing] = useState(false);
-  const [whole, setWhole] = useState(false);
-  const found = opened.use() === message.id;
-  useEffect(() => {
-    if (found) setWhole(true);
-  }, [found]);
-  const files = message.parts.flatMap((part) => (part.kind === "file" ? [part.data as FileBrief] : []));
-  const quote = message.parts.find((part) => part.kind === "quote");
   const text = textOf(message.parts);
-  const lines = text.split("\n");
-  const long = text.length > LONG || lines.length > MANY;
-  if (editing) return <Editor message={message} text={text} files={files} close={() => setEditing(false)} />;
+  if (editing) return <Editor message={message} close={() => setEditing(false)} />;
   return (
     <article className="said" data-message={message.id} aria-label={t("message.you")}>
-      {quote && <Quoted chat={message.chat} part={quote} />}
-      {files.length > 0 && <Sent files={files} />}
-      {text && (
-        <div className="bubble" data-folded={(long && !whole) || undefined}>
-          {lines.map((line, index) => (
-            <p key={index} dir="auto">
-              {line || "\u200b"}
-            </p>
-          ))}
-        </div>
-      )}
-      {long && (
-        <button type="button" className="quiet" onClick={() => setWhole(!whole)} aria-expanded={whole}>
-          {t(whole ? "message.less" : "message.more")}
-        </button>
-      )}
+      <Written message={message}>
+        {(part) => <Bubble key={part.id} text={part.text} message={message.id} />}
+      </Written>
       <div className="actions">
         <Versions message={message} free={free} />
         <div className="extra">
-          {text && <CopyButton text={text} label={t("message.copy")} />}
+          {text && <CopyButton text={withQuotes(message.parts)} label={t("message.copy")} />}
           {text && <Keep text={text} />}
           {free && text && (
             <IconButton label={t("message.edit")} onClick={() => setEditing(true)}>
@@ -91,38 +69,99 @@ function Said({ message, free }: { message: Message; free: boolean }) {
   );
 }
 
-type Editing = { message: Message; text: string; files: FileBrief[]; close: () => void };
+/** The passages, the files and the texts in the order in which they were written. */
+function Written({ message, children }: { message: Message; children: (part: Part) => ReactNode }) {
+  const files = message.parts.filter((part) => part.kind === "file");
+  return message.parts.map((part) =>
+    part.kind === "quote" ? (
+      <Quoted key={part.id} chat={message.chat} part={part} />
+    ) : part.kind === "text" ? (
+      children(part)
+    ) : (
+      part === files[0] && <Sent key={part.id} files={files.map((one) => one.data as FileBrief)} />
+    ),
+  );
+}
 
-/** The files and the quote stay with the message, so they stay in sight. */
-function Editor({ message, text, files, close }: Editing) {
-  const quote = message.parts.find((part) => part.kind === "quote");
-  const [value, setValue] = useState(text);
+const withQuotes = (parts: Part[]) =>
+  parts
+    .filter((part) => part.kind === "quote" || part.kind === "text")
+    .map((part) => (part.kind === "quote" ? part.text.replace(/^/gm, "> ") : part.text))
+    .join("\n\n");
+
+function Bubble({ text, message }: { text: string; message: string }) {
+  const [whole, setWhole] = useState(false);
+  const found = opened.use() === message;
+  useEffect(() => {
+    if (found) setWhole(true);
+  }, [found]);
+  const lines = text.split("\n");
+  const long = text.length > LONG || lines.length > MANY;
+  return (
+    <>
+      <div className="bubble" data-folded={(long && !whole) || undefined}>
+        {lines.map((line, index) => (
+          <p key={index} dir="auto">
+            {line || "\u200b"}
+          </p>
+        ))}
+      </div>
+      {long && (
+        <button type="button" className="quiet" onClick={() => setWhole(!whole)} aria-expanded={whole}>
+          {t(whole ? "message.less" : "message.more")}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The files and the passages stay with the message, so they stay in sight. */
+function Editor({ message, close }: { message: Message; close: () => void }) {
+  const texts = message.parts.filter((part) => part.kind === "text");
+  const [values, setValues] = useState(() => texts.map((part) => part.text));
+  const ready = values.some((one) => one.trim());
   const save = async () => {
-    if (value.trim() && (await attempt(actions.edit(message.id, value.trim())))) close();
+    if (
+      ready &&
+      (await attempt(
+        actions.edit(
+          message.id,
+          values.map((one) => one.trim()),
+        ),
+      ))
+    )
+      close();
   };
   return (
     <article className="said editing" data-message={message.id}>
-      {quote && <Quoted chat={message.chat} part={quote} />}
-      {files.length > 0 && <Sent files={files} />}
       <form
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
-        <Grow
-          value={value}
-          onChange={setValue}
-          label={t("message.edit_label")}
-          autoFocus
-          onEnter={save}
-          onEscape={close}
-        />
+        <Written message={message}>
+          {(part) => {
+            const at = texts.indexOf(part);
+            return (
+              <div className="own" key={part.id}>
+                <Grow
+                  value={values[at] ?? ""}
+                  onChange={(value) => setValues(values.map((one, index) => (index === at ? value : one)))}
+                  label={t("message.edit_label")}
+                  autoFocus={at === texts.length - 1}
+                  onEnter={save}
+                  onEscape={close}
+                />
+              </div>
+            );
+          }}
+        </Written>
         <div className="buttons">
           <button type="button" className="button" onClick={close}>
             {t("message.cancel")}
           </button>
-          <button type="submit" className="button main" disabled={!value.trim()}>
+          <button type="submit" className="button main" disabled={!ready}>
             {t("box.send")}
           </button>
         </div>
@@ -149,6 +188,9 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
       data-message={message.id}
       aria-busy={arriving}
       data-arriving={arriving || undefined}
+      data-checking={
+        parts.some((part) => part.data?.what === "checking" && part.data.state === "busy") || undefined
+      }
     >
       <Pen on={arriving} told={<Waiting message={message} />}>
         {groups.map((group, index) => {

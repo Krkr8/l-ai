@@ -52,12 +52,14 @@ const DONE: Record<string, Word> = {
   summing_up: "step.summed_up",
   fetching_program: "step.fetched_program",
   starting_model: "step.started_model",
+  checking: "step.checked",
   wording: "step.worded",
 };
 const BUSY: Record<string, Word> = {
   summing_up: "step.summing_up",
   fetching_program: "step.fetching_program",
   starting_model: "step.starting_model",
+  checking: "step.checking",
   wording: "step.wording",
 };
 
