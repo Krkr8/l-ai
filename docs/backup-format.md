@@ -252,13 +252,13 @@ Nothing from before the moment of restoring is sent.
 
 A list of the reminders that lie ahead. At most 200 can be in L-Ai; more are left out.
 
-| Key       | Needed | Value                                                                                        |
-| --------- | ------ | -------------------------------------------------------------------------------------------- |
-| `text`    | yes    | What to be reminded of, 1 to 300 letters                                                     |
-| `at`      | yes    | When, such as `"2026-03-29T07:30"`, on the clock of the computer                             |
-| `again`   | no     | `""` (default) for once, or `"day"`, `"weekday"` (Monday to Friday) or `"week"`              |
-| `chat`    | no     | The id of the chat it was set in, or `null`                                                  |
-| `created` | no     | A time                                                                                       |
+| Key       | Needed | Value                                                                           |
+| --------- | ------ | ------------------------------------------------------------------------------- |
+| `text`    | yes    | What to be reminded of, 1 to 300 letters                                        |
+| `at`      | yes    | When, such as `"2026-03-29T07:30"`, on the clock of the computer                |
+| `again`   | no     | `""` (default) for once, or `"day"`, `"weekday"` (Monday to Friday) or `"week"` |
+| `chat`    | no     | The id of the chat it was set in, or `null`                                     |
+| `created` | no     | A time                                                                          |
 
 One that is over by now is left out; one that comes again and again goes on from now. The same reminder isn't added
 twice. L-Ai reads this list since 0.3.0; older versions ignore it.
