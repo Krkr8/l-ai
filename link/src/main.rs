@@ -110,11 +110,14 @@ async fn main() -> Result<(), Wrong> {
 /// Where this computer can be found right now. Without a relay, nobody finds it from outside.
 async fn watch_relay(endpoint: Endpoint) {
     let mut told: Option<Option<RelayUrl>> = None;
+    let mut before = None;
     loop {
         let relay = endpoint.addr().relay_urls().next().cloned();
         if told.as_ref() != Some(&relay) {
             tell(json!({ "relay": relay.as_ref().map(ToString::to_string) }));
-            chosen(&endpoint, relay.as_ref(), told.flatten().as_ref()).await;
+            if let Some(relay) = &relay {
+                chosen(&endpoint, relay, before.replace(relay.clone()).as_ref()).await;
+            }
             told = Some(relay);
         }
         tokio::time::sleep(Duration::from_millis(500)).await;

@@ -50,7 +50,8 @@ describe("Speaking", { concurrency: 2, skip: windows && "the stand-ins are scrip
     // Said in one chat, and written down while another one is open.
     await field.fill("");
     await button(page, "Speak").click();
-    await page.waitForTimeout(900);
+    await listening.waitFor();
+    await page.waitForTimeout(1200); // it beeps once in a second
     await button(page, "Done").click();
     await page.locator(".side .chat .open").first().click();
     await page.waitForTimeout(1500);

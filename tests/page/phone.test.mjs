@@ -184,6 +184,7 @@ describe("on a phone, over L-Ai's own way", { concurrency: 3, skip: withoutPhone
     await until(() => small.evaluate((one) => one.naturalWidth === 1600), "the picture");
     if (chromium) {
       await button(phone, "Speak").click();
+      await phone.getByRole("group", { name: "Listening" }).waitFor();
       await phone.waitForTimeout(2000);
       await button(phone, "Done").click();
       const field = phone.getByLabel("Message", { exact: true });

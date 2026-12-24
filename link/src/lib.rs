@@ -84,8 +84,8 @@ fn public_relays(quick: bool) -> RelayMap {
 /// through to the nearest relay, a far one with a quick answer looks nearer. So the public ones are compared by the slow
 /// one, and only the relay that was chosen is asked the quick one too. From its answer this computer knows under which
 /// address others reach it straight.
-pub async fn chosen(endpoint: &Endpoint, relay: Option<&RelayUrl>, before: Option<&RelayUrl>) {
-    for (one, quick) in [(before, false), (relay, true)] {
+pub async fn chosen(endpoint: &Endpoint, relay: &RelayUrl, before: Option<&RelayUrl>) {
+    for (one, quick) in [(before, false), (Some(relay), true)] {
         if let Some(config) = one.and_then(|one| public_relays(quick).get(one)) {
             endpoint.insert_relay(config.url.clone(), config).await;
         }
