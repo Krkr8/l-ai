@@ -22,6 +22,7 @@ type State = {
 type Page = { script: string; styles: string[] };
 
 const PLACE = "l-ai-link";
+const TRIED = "l-ai-codes";
 const PATIENCE = 20_000;
 const AGAIN = 5000;
 const NOT_LET_IN = "not let in";
@@ -34,6 +35,14 @@ const read = <T>(name: string): T | undefined => {
   }
 };
 const keep = (what: Kept) => localStorage.setItem(PLACE, JSON.stringify(what));
+/**
+ * The icon on the Home Screen opens with the code it was made with, also after another one was entered. So as soon as
+ * this device knows its computer, no earlier code is tried again by itself.
+ */
+const tried = () => read<string[]>(TRIED) ?? [];
+const dontTry = (code?: string) => {
+  if (code && !tried().includes(code)) localStorage.setItem(TRIED, JSON.stringify([...tried(), code]));
+};
 
 const look = read<Look>("look") ?? {};
 const root = document.documentElement;
@@ -199,6 +208,7 @@ async function pair(text: string) {
     if (!answer.ok) return askForCode(words.used);
     const kept = { ...code.far, key, code: code.secret };
     keep(kept);
+    dontTry(readCode(location.hash.slice(1))?.secret);
     withoutCode();
     await open(kept, false, ask);
   } catch (problem) {
@@ -291,7 +301,8 @@ function begin() {
   const kept = read<Kept>(PLACE);
   const text = location.hash.slice(1);
   const code = readCode(text);
-  if (code && code.secret !== kept?.code) {
+  dontTry(kept?.code);
+  if (code && !(kept && tried().includes(code.secret))) {
     if (/iPhone|iPad/.test(ofDevice()) && !onHomeScreen()) {
       void load().catch(() => {});
       return offerHomeScreen(text);

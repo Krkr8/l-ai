@@ -123,6 +123,10 @@ describe("on a phone, over L-Ai's own way", { concurrency: 3, skip: withoutPhone
     await phone.getByLabel("Code").fill(second);
     await button(phone, "Connect").click();
     await phone.getByLabel("Message", { exact: true }).waitFor();
+    // The icon on the Home Screen still has the first code in it.
+    await phone.goto("about:blank");
+    await phone.goto(`${site}#${code}`);
+    await phone.getByLabel("Message", { exact: true }).waitFor({ timeout: 10_000 });
 
     await pc.engine.end("SIGKILL");
     await phone.reload();
