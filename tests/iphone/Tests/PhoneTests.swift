@@ -32,6 +32,15 @@ final class PhoneTests: XCTestCase {
     XCTFail("\(what) isn't there")
   }
 
+  /// Taps until the next thing is there. The first tap may only close a tip of Safari's, and a new iPhone is slow.
+  func tap(_ one: XCUIElement, until next: XCUIElement, _ what: String, in app: XCUIApplication) {
+    for _ in 1...4 {
+      if one.exists && one.isHittable { one.tap() }
+      if next.waitForExistence(timeout: 12) { return }
+    }
+    wait(next, 1, what, in: app)
+  }
+
   func testHomeScreen() throws {
     let address = try XCTUnwrap(ProcessInfo.processInfo.environment["L_AI_AT"])
     safari.launch()
@@ -40,28 +49,39 @@ final class PhoneTests: XCTestCase {
     picture("1 offer")
 
     // Newer iPhones keep Share behind a button with three dots.
-    let share = safari.buttons["ShareButton"].firstMatch
-    if !share.waitForExistence(timeout: 5) || !share.isHittable {
-      let more = safari.buttons.matching(NSPredicate(format: "identifier CONTAINS 'More' OR label CONTAINS 'More'"))
-      wait(more.firstMatch, 5, "the menu", in: safari)
-      more.firstMatch.tap()
-    }
     let sharing = safari.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label BEGINSWITH 'Share'"))
-    wait(sharing.firstMatch, 10, "Share", in: safari)
-    sharing.firstMatch.tap()
-    // The page itself says "Add to Home Screen" too, within a sentence: only the entry has exactly this name.
-    let adding = safari.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add to Home Screen'"))
       .firstMatch
-    if !adding.waitForExistence(timeout: 10) || !adding.isHittable {
-      picture("share")
-      let all = safari.descendants(matching: .any).matching(NSPredicate(format: "label IN {'View More', 'More'}"))
-      if let one = all.allElementsBoundByIndex.last(where: { $0.isHittable }) { one.tap() }
-      if !adding.waitForExistence(timeout: 5) || !adding.isHittable { safari.swipeUp() }
+    if !sharing.waitForExistence(timeout: 5) || !sharing.isHittable {
+      let more = safari.buttons["MoreMenuButton"].firstMatch
+      wait(more, 10, "the menu", in: safari)
+      tap(more, until: sharing, "Share", in: safari)
+    }
+    // The page itself says "Add to Home Screen" too, within a sentence: only the entry has exactly this name.
+    let named = { (names: [String]) in
+      self.safari.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", names)).firstMatch
+    }
+    let adding = named(["Add to Home Screen"])
+    let all = named(["View More", "Edit Actions…", "Copy"])
+    let sheet = safari.descendants(matching: .any)
+      .matching(NSPredicate(format: "label IN {'Add to Home Screen', 'View More', 'Copy', 'AirDrop'}")).firstMatch
+    tap(sharing, until: sheet, "what can be done with the page", in: safari)
+    sleep(2)
+    picture("share")
+    if !adding.exists || !adding.isHittable {
+      let more = named(["View More"])
+      if more.exists && more.isHittable { more.tap() }
+      sleep(2)
+    }
+    for _ in 1...3 where !adding.exists || !adding.isHittable {
+      // On the sheet itself, not on the page behind it.
+      let from = all.exists ? all.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        : safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+      from.press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+      sleep(2)
     }
     wait(adding, 10, "Add to Home Screen", in: safari)
-    adding.tap()
     let add = safari.buttons["Add"].firstMatch
-    wait(add, 20, "Add", in: safari)
+    tap(adding, until: add, "Add", in: safari)
     picture("2 adding")
     add.tap()
 

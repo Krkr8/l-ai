@@ -42,6 +42,7 @@ try {
       .filter((one) => one.system === phones.at(-1).system)
       .find((one) => /^iPhone \d+$/.test(one.name)) ?? phones.at(-1);
   console.log(`${phone.name}, ${phone.system.split(".").at(-1)}`);
+  run("xcrun", "simctl", "bootstatus", phone.udid, "-b"); // a new one needs a while before it reacts quickly
   run("xcodegen", "generate");
   code = await new Promise((done) =>
     spawn(
