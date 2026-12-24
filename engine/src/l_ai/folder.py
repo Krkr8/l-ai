@@ -20,6 +20,7 @@ MOST_FOUND = 12
 PATIENCE = 8.0  # seconds for one search
 SEARCHED = 2_000_000  # bytes. Larger files are found only by their name
 PART = 12_000  # letters
+HIDDEN = 0x2  # what Windows calls hidden
 CLOUD_ONLY = 0x1000 | 0x40000 | 0x400000  # OneDrive and the like: reading such a file would fetch it first
 
 
@@ -38,13 +39,20 @@ class Folder:
         name = name.strip().strip("\"'").replace("\\", "/") if os.sep == "/" else name.strip().strip("\"'")
         if name.startswith(f"{self.path.name}/") and not (self.path / name).exists():
             name = name[len(self.path.name) + 1 :]
+        if "\0" in name:
+            raise NotThere("There is no such file in the folder.")
         try:
             found = (self.path / (name or ".")).resolve()
         except (OSError, ValueError, RuntimeError) as error:
             raise NotThere("There is no such file in the folder.") from error
         if not found.is_relative_to(self.path):
             raise NotThere("That is outside of the folder that the person chose, so it can't be read.")
-        if _is_hidden(found.relative_to(self.path).parts):
+        parts = found.relative_to(self.path).parts
+        if os.sep == "\\" and any(":" in one for one in parts):  # something hidden behind a file
+            raise NotThere("There is no such file in the folder.")
+        if any(one.startswith(".") for one in parts) or any(
+            _is_hidden(place) for place in (found, *found.parents)[: len(parts)]
+        ):
             raise NotThere("Hidden files aren't read.")
         return found
 
@@ -66,6 +74,8 @@ class Folder:
                     about = one.stat(follow_symlinks=False)
                 except OSError:
                     continue
+                if _marked(about):
+                    continue
                 if stat.S_ISDIR(about.st_mode):
                     folders.append(f"{one.name}/")
                 elif stat.S_ISREG(about.st_mode):
@@ -85,6 +95,8 @@ class Folder:
         seen = 0
         for place, folders, files in os.walk(self.path, followlinks=False):
             folders[:] = sorted(one for one in folders if not one.startswith(".") and one != "node_modules")
+            if os.sep == "\\":
+                folders[:] = [one for one in folders if not _is_hidden(Path(place) / one)]
             for name in sorted(files):
                 if name.startswith("."):
                     continue
@@ -93,7 +105,7 @@ class Folder:
                     about = path.lstat()
                 except OSError:
                     continue
-                if stat.S_ISREG(about.st_mode):
+                if stat.S_ISREG(about.st_mode) and not _marked(about):
                     seen += 1
                     if seen > MOST_LOOKED_AT:
                         return
@@ -176,8 +188,16 @@ class Folder:
         return f" There is: {', '.join(alike)}" if alike else ""
 
 
-def _is_hidden(parts: tuple[str, ...]) -> bool:
-    return any(one.startswith(".") for one in parts)
+def _marked(about: os.stat_result) -> bool:
+    """Hidden the way Windows does it. Elsewhere there is no such mark, only a dot in front of the name."""
+    return bool(getattr(about, "st_file_attributes", 0) & HIDDEN)
+
+
+def _is_hidden(path: Path) -> bool:
+    try:
+        return _marked(path.lstat())
+    except OSError:
+        return False
 
 
 def _size(size: int) -> str:

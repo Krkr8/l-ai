@@ -1,7 +1,9 @@
 """The tools that L-Ai brings along: the web, a folder of the person, and what the computer has."""
 
+import contextlib
 import json
 import os
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -204,7 +206,7 @@ def notes(tmp_path: Path) -> Path:
     (folder / "deep" / "er").mkdir(parents=True)
     (folder / ".git").mkdir()
     (folder / ".git" / "config").write_text("beans secret")
-    (folder / "plan.md").write_text("# Plan\nThe beans go in on Monday")
+    (folder / "plan.md").write_text("# Plan\nThe beans go in on Monday", newline="\n")
     (folder / "deep" / "er" / "list.txt").write_text("milk\nbread\nbeans, two tins")
     (folder / "deep" / "photo.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * 40)
     (tmp_path / "outside.txt").write_text("beans outside")
@@ -231,9 +233,18 @@ def test_nothing_leads_out_of_the_folder(notes: Path) -> None:
         os.symlink(notes.parent, notes / "up")
         ways += ["link.txt", "up/outside.txt"]
         assert "link" not in folder.listed() and "outside" not in folder.search("beans")
+    else:
+        (notes / "kept").mkdir()
+        (notes / "kept" / "in.txt").write_text("beans kept")
+        (notes / "quiet.txt").write_text("beans quiet")
+        for one in ("kept", "quiet.txt"):
+            subprocess.run(["attrib", "+h", str(notes / one)], check=True)
+        ways += ["quiet.txt", "kept", "kept/in.txt", "plan.md:more", "plan.md::$DATA"]
+        assert "quiet" not in folder.listed() + folder.search("beans")
+        assert "kept" not in folder.listed() + folder.search("beans")
     for way in ways:
-        with pytest.raises(NotThere):
-            folder._inside(way)
+        with contextlib.suppress(NotThere):
+            pytest.fail(f"{way!r} leads to {folder._inside(way)}")
 
 
 def test_long_files_come_in_parts(live: Live, notes: Path) -> None:
