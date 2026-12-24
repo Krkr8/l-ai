@@ -116,16 +116,21 @@ export function useFollow(scroller: RefObject<HTMLElement | null>, content: RefO
       setAway(!following.current && gap() > NEAR);
     };
     let high = box.clientHeight;
+    let taken: ReturnType<typeof setTimeout> | undefined;
     const watcher = new ResizeObserver(() => {
       const less = high - box.clientHeight;
       high = box.clientHeight;
       const { moving } = document.documentElement.dataset;
       if (less && moving) {
         // The text goes up and down together with the message box below it. When a finger moves it just now, that
-        // counts, unless the end of the text would come loose from the box: an iPhone puts that right with a jump.
-        if (moving !== "scrolling")
-          box.scrollTop = following.current ? box.scrollHeight : box.scrollTop + less;
-        else if (gap() < 0) box.scrollTop = box.scrollHeight - box.clientHeight;
+        // counts, until the end of the text would come loose from the box: from there on the box takes it along.
+        if (moving === "scrolling" && gap() < 0) {
+          clearTimeout(taken);
+          box.style.overflow = "hidden"; // or the finger pulls it back in every other picture
+          taken = setTimeout(() => box.style.removeProperty("overflow"), 450);
+        }
+        if (moving !== "scrolling" || box.style.overflow)
+          box.scrollTop = following.current || box.style.overflow ? box.scrollHeight : box.scrollTop + less;
         place.current = box.scrollTop;
         return;
       }
