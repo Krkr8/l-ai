@@ -135,6 +135,7 @@ I can put the bread on your list too:`;
   await page.getByRole("button", { name: "Save and send one now", exact: true }).click();
   await page.locator(".facts li").first().waitFor();
   await w.finished();
+  await page.getByText("Web is ready").waitFor({ state: "detached" }); // a word in passing, from before
   await shoot("today");
 } finally {
   await w.close();
