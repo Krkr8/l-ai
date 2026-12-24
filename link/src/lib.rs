@@ -71,9 +71,25 @@ pub fn without_dot(relay: &RelayUrl) -> RelayUrl {
     url.into()
 }
 
-fn public_relays() -> RelayMap {
+/// The relays of iroh's makers. With [`quick`], they can be asked the quick question too: see [`chosen`].
+fn public_relays(quick: bool) -> RelayMap {
     let known: Vec<Arc<RelayConfig>> = RelayMode::Default.relay_map().relays();
-    known.into_iter().map(|one| RelayConfig::new(without_dot(&one.url), one.quic.clone())).collect()
+    known
+        .into_iter()
+        .map(|one| RelayConfig::new(without_dot(&one.url), one.quic.clone().filter(|_| quick)))
+        .collect()
+}
+
+/// iroh measures the way to a relay by a quick question and by a slow one. Where a network lets only the slow one
+/// through to the nearest relay, a far one with a quick answer looks nearer. So the public ones are compared by the slow
+/// one, and only the relay that was chosen is asked the quick one too. From its answer this computer knows under which
+/// address others reach it straight.
+pub async fn chosen(endpoint: &Endpoint, relay: Option<&RelayUrl>, before: Option<&RelayUrl>) {
+    for (one, quick) in [(before, false), (relay, true)] {
+        if let Some(config) = one.and_then(|one| public_relays(quick).get(one)) {
+            endpoint.insert_relay(config.url.clone(), config).await;
+        }
+    }
 }
 
 /// With a relay of the person's own, nobody else is asked for anything. Otherwise it is the public ones of iroh's
@@ -83,7 +99,7 @@ pub fn endpoint(key: SecretKey, relay: Option<RelayUrl>) -> Builder {
         Some(relay) => {
             Endpoint::builder(presets::Minimal).relay_mode(RelayMode::custom([without_dot(&relay)]))
         }
-        None => Endpoint::builder(presets::N0).relay_mode(RelayMode::Custom(public_relays())),
+        None => Endpoint::builder(presets::N0).relay_mode(RelayMode::Custom(public_relays(false))),
     };
     let quic = QuicTransportConfig::builder().max_idle_timeout(Some(VarInt::from_u32(SILENT).into())).build();
     builder.secret_key(key).alpns(vec![NAME.to_vec()]).transport_config(quic)
@@ -95,11 +111,19 @@ mod tests {
 
     #[test]
     fn relays_have_names_that_an_iphone_connects_to() {
-        let relays: Vec<RelayUrl> = public_relays().urls();
+        let relays: Vec<RelayUrl> = public_relays(true).urls();
         assert!(relays.len() > 1);
         for relay in relays {
             assert!(!relay.host_str().unwrap().ends_with('.'), "{relay}");
         }
+    }
+
+    #[test]
+    fn relays_are_compared_in_the_same_way() {
+        let relays: Vec<Arc<RelayConfig>> = public_relays(false).relays();
+        assert!(relays.iter().all(|one| one.quic.is_none()));
+        let relays: Vec<Arc<RelayConfig>> = public_relays(true).relays();
+        assert!(relays.iter().all(|one| one.quic.is_some()));
     }
 
     #[test]
