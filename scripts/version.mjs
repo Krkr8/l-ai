@@ -13,6 +13,8 @@ const places = [
   ["engine/uv.lock", /(name = "l-ai-engine"\nversion = ")([^"]+)/],
   ["desktop/Cargo.toml", /(name = "l-ai"\nversion = ")([^"]+)/],
   ["desktop/Cargo.lock", /(name = "l-ai"\nversion = ")([^"]+)/],
+  ["link/Cargo.toml", /(name = "l-ai-link"\nversion = ")([^"]+)/],
+  ["link/Cargo.lock", /(name = "l-ai-link"\nversion = ")([^"]+)/],
 ];
 const wanted = process.argv[2];
 const main = JSON.parse(readFileSync(`${root}package.json`, "utf8")).version;

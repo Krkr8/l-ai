@@ -6,7 +6,11 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const uv = ["uv", "run", "--directory", "engine"];
-const cargo = (...parts) => ["cargo", ...parts, "--manifest-path", "desktop/Cargo.toml"];
+const cargoIn =
+  (folder) =>
+  (...parts) => ["cargo", ...parts, "--manifest-path", `${folder}/Cargo.toml`];
+const cargo = cargoIn("desktop");
+const cargoLink = cargoIn("link");
 const checks = {
   repo: {
     versions: ["node", "scripts/version.mjs", "--check"],
@@ -33,6 +37,11 @@ const checks = {
     "desktop format": cargo("fmt", "--check"),
     "desktop style": cargo("clippy", "--all-targets", "--locked", "--", "-D", "warnings"),
     "desktop tests": cargo("test", "--locked"),
+  },
+  link: {
+    "link format": cargoLink("fmt", "--check"),
+    "link style": cargoLink("clippy", "--all-targets", "--locked", "--", "-D", "warnings"),
+    "link tests": cargoLink("test", "--locked"),
   },
 };
 

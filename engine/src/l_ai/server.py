@@ -15,7 +15,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp
 
 from . import __version__
-from .guard import Door, Guard, Keys
+from .guard import Door, Guard, Keys, Link
 from .settings import Settings
 from .window import Elsewhere, Window
 
@@ -55,6 +55,7 @@ def build(
     begin: Callable[[], Awaitable[None]],
     door: Door = lambda *_: None,
     window: Window | None = None,
+    link: Link = lambda *_: False,
 ) -> ASGIApp:
     @asynccontextmanager
     async def life(_: Starlette) -> AsyncIterator[None]:
@@ -97,6 +98,7 @@ def build(
                 open_paths=("/login", "/callback", "/callback/"),
                 say=settings.say,
                 door=door,
+                link=link,
             ),
             *([Middleware(Elsewhere, window=window)] if window else []),
         ],

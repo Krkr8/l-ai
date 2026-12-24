@@ -46,6 +46,9 @@ L-Ai is MIT-licensed and contains or uses the work of others. Each keeps its own
 | [Tauri](https://github.com/tauri-apps/tauri) and its plugins                                                                                                                                                                                                  | The window                      | MIT or Apache-2.0                                                               |
 | [windows-rs](https://github.com/microsoft/windows-rs), [libc](https://github.com/rust-lang/libc), [serde](https://github.com/serde-rs/json)                                                                                                                   | The window                      | MIT or Apache-2.0                                                               |
 | [rustls](https://github.com/rustls/rustls), [native-tls](https://github.com/sfackler/rust-native-tls), [tauri-winrt-notification](https://github.com/tauri-apps/winrt-notification)                                                                           | Updates and notifications       | MIT or Apache-2.0                                                               |
+| [iroh](https://github.com/n0-computer/iroh) with iroh-relay, iroh-dns, [noq](https://github.com/n0-computer/noq), n0-future, netwatch and portmapper                                                                                                          | L-Ai's own way between devices  | MIT or Apache-2.0                                                               |
+| [hyper](https://github.com/hyperium/hyper), [Tokio](https://github.com/tokio-rs/tokio) and [Serde](https://github.com/serde-rs/serde)                                                                                                                         | Part of that way                | MIT; MIT or Apache-2.0                                                          |
+| [ring](https://github.com/briansmith/ring), [curve25519-dalek](https://github.com/dalek-cryptography/curve25519-dalek) and [webpki-roots](https://github.com/rustls/webpki-roots)                                                                             | Encrypting that way             | Apache-2.0 and ISC; BSD-3-Clause; CDLA-Permissive-2.0                           |
 | [ring](https://github.com/briansmith/ring)                                                                                                                                                                                                                    | Updates on Linux                | Apache-2.0 and ISC                                                              |
 | [gtk-rs](https://github.com/gtk-rs/gtk3-rs), [zbus](https://github.com/z-galaxy/zbus), [open](https://github.com/Byron/open-rs), [minisign-verify](https://github.com/jedisct1/rust-minisign-verify)                                                          | The window and updates          | MIT                                                                             |
 | [cssparser](https://github.com/servo/rust-cssparser), [selectors](https://github.com/servo/stylo) and [option-ext](https://github.com/soc/option-ext)                                                                                                         | Part of Tauri, unchanged        | MPL-2.0                                                                         |
@@ -64,10 +67,11 @@ These are not part of the app. L-Ai downloads them from their makers, and checks
 
 ## Asked over the internet
 
-| Service                                                     | Used for          | Terms                            |
-| ----------------------------------------------------------- | ----------------- | -------------------------------- |
-| [Open-Meteo](https://open-meteo.com/)                       | The weather       | Its data is under CC BY 4.0      |
-| [Parallel](https://parallel.ai/) and [Exa](https://exa.ai/) | Searching the web | Free searches without an account |
+| Service                                                                 | Used for                        | Terms                            |
+| ----------------------------------------------------------------------- | ------------------------------- | -------------------------------- |
+| [Open-Meteo](https://open-meteo.com/)                                   | The weather                     | Its data is under CC BY 4.0      |
+| [The public relays of iroh](https://docs.iroh.computer/concepts/relays) | Passing on what two devices say | Free, encrypted from end to end  |
+| [Parallel](https://parallel.ai/) and [Exa](https://exa.ai/)             | Searching the web               | Free searches without an account |
 
 ## Only for building and testing
 

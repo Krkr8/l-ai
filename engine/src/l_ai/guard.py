@@ -4,8 +4,9 @@ Being on 127.0.0.1 is not enough: any web page can send requests there, and a ho
 it. So every request must name this server in `Host`, must not come from another page, and must carry the
 secret cookie. The cookie is handed over once, for a ticket that works a single time.
 
-The person's other devices come in by one other door, see `remote.py`. They need no cookie, because Tailscale says who
-they are. What they ask for is marked, and some things can only be done at the computer itself.
+The person's other devices come in by two other doors, and need no cookie there: through Tailscale, which says who they
+are, see `remote.py`, or through L-Ai's own way, where they prove it with a key, see `devices.py`. What they ask for is
+marked, and some things can only be done at the computer itself.
 """
 
 import hmac
@@ -71,6 +72,8 @@ class Keys:
 
 # Gets the host, the path and who it is from, and gives back the path to go to, if this one may come in.
 Door = Callable[[str, str, list[str]], str | None]
+# Gets what the program for other devices says about itself and about the device, and the path. Says who may come in.
+Link = Callable[[list[str], list[str], str], bool]
 
 
 class Guard:
@@ -84,10 +87,12 @@ class Guard:
         open_paths: tuple[str, ...],
         say: Callable[[str], str],
         door: Door = lambda *_: None,
+        link: Link = lambda *_: False,
     ) -> None:
         self.app = app
         self.say = say
         self.door = door
+        self.link = link
         self.keys = keys
         self.host = f"127.0.0.1:{port}"
         self.cookie = f"l-ai-{port}"  # cookies are shared between ports, so the name tells them apart
@@ -107,6 +112,14 @@ class Guard:
                     headers.setdefault(name, value)
             await send(message)
 
+        headers = Headers(scope=scope)
+        if "l-ai-link" in headers:
+            devices = headers.getlist("l-ai-device")
+            if ".." in scope["path"] or not self.link(headers.getlist("l-ai-link"), devices, scope["path"]):
+                await PlainTextResponse(self.say("door.closed"), 403)(scope, receive, send_with_headers)
+                return
+            await self.app({**scope, "from_afar": True, "device": devices[0]}, receive, send_with_headers)
+            return
         found = self.from_afar(scope)
         if found:
             scope = {**scope, "path": found, "raw_path": found.encode(), "from_afar": True}

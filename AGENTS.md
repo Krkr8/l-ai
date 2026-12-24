@@ -1,12 +1,13 @@
 # Notes for coding agents
 
-L-Ai is a local app: a Python engine serves a React page on `127.0.0.1`, and a small Tauri shell shows it in a window.
+L-Ai is a local app: a Python engine serves a React page on `127.0.0.1`, and a small Tauri shell shows it in a window. `link/` is a small Rust program with iroh that joins the person's own devices.
 
 ## Commands
 
 - `npm ci`: install. `uv` fetches Python on its own.
 - `npm start`: build the page and run the engine in the browser. `npm run desktop`: in the window.
-- `npm run check [repo|web|engine|desktop]`: every fast check, side by side. Run it before a commit.
+- `npm run check [repo|web|engine|desktop|link]`: every fast check, side by side. Run it before a commit.
+- `cargo build --bins --examples --manifest-path link/Cargo.toml`: once, so that the tests between two devices run too.
 - `npm run format`: fix formatting.
 - `node scripts/version.mjs 1.2.3`: set the version everywhere.
 - `npm run screenshots`: take the pictures of the README and the docs again.

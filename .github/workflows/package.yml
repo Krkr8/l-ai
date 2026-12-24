@@ -17,6 +17,7 @@ on:
     branches: [main]
     paths:
       - desktop/**
+      - link/**
       - scripts/**
       - tests/desktop/**
       - engine/pyproject.toml
@@ -66,11 +67,16 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: desktop
+          workspaces: |
+            desktop
+            link
       - run: npm ci
       - name: Engine tests on Windows
         if: matrix.name == 'windows'
-        run: uv run --directory engine pytest
+        run: |
+          cargo build --locked --bins --examples --manifest-path link/Cargo.toml
+          uv run --project engine python scripts/fetch-python.py python-wasi
+          L_AI_PYTHON="$(cygpath -w "$PWD/python-wasi")" uv run --directory engine pytest
       - name: Build
         run: npm run build && node scripts/bundle-engine.mjs && npx tauri build --bundles ${{ matrix.bundles }} --config "$SIGNED"
         env: &key

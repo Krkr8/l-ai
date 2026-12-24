@@ -209,3 +209,73 @@
     display: none;
   }
 }
+
+/* What is there besides the usual way */
+.other-ways {
+  margin-block-start: 14px;
+}
+.other-ways summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  font-size: 14px;
+  color: var(--soft);
+  cursor: pointer;
+  list-style: none;
+}
+.other-ways summary::-webkit-details-marker {
+  display: none;
+}
+.other-ways summary svg {
+  transition: rotate 160ms var(--ease);
+}
+.other-ways[open] summary svg {
+  rotate: 90deg;
+}
+.other-ways[open] summary svg:dir(rtl) {
+  rotate: -90deg;
+}
+.other-ways > div {
+  padding-block-start: 14px;
+}
+.other-ways > div > h3 {
+  margin-block: 14px 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.adding h3 {
+  margin-block-end: 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.adding > .button {
+  margin-block: 12px 16px;
+}
+.adding .reach {
+  margin-block-start: 4px;
+}
+.reach .code[data-waiting] {
+  display: grid;
+  place-items: center;
+  background: none;
+}
+.added {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 10px;
+  font-size: 16px;
+}
+.added svg {
+  color: var(--tone);
+}
+.other-ways .by-address {
+  padding-block-start: 14px;
+}
+.where-code,
+.welcome .where-code {
+  margin-block: 0 4px;
+  font-size: 14px;
+  text-align: start;
+}

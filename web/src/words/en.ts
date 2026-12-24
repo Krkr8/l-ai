@@ -5,7 +5,7 @@
 export const en = {
   "app.reconnecting": "Connecting to L-Ai again…",
   "app.away_there":
-    "{name} can't be reached right now. It may be off or asleep, or Tailscale isn't connected.",
+    "{name} can't be reached right now. It may be off or asleep, or one of the two has no connection.",
   "app.skip": "Skip to the content",
 
   "side.label": "Chats",
@@ -600,9 +600,13 @@ export const en = {
   "problem.pdf_broken": "This PDF can't be read. It may be damaged.",
   "problem.only_there": "This can only be changed on the computer that L-Ai runs on.",
   "problem.window_not_an_address":
-    "This isn't an address of Tailscale. It ends with ts.net, and Settings on the other computer shows it.",
+    "This is neither a code nor an address of Tailscale. Settings on the other computer shows both.",
+  "problem.window_code_used": "This code doesn't work any more. Make a new one on the other computer.",
+  "problem.no_relay": "No code could be made. Check your internet, then try again.",
+  "problem.no_link": "The part of L-Ai that connects devices is missing. Install L-Ai again.",
+  "problem.not_a_relay": "This isn't the address of a relay. It begins with https://.",
   "problem.window_unreachable":
-    "The other computer can't be reached. Check that it is on, and that Tailscale is connected on both.",
+    "The other computer can't be reached. Check that it is on, and that both have internet.",
   "problem.window_not_let_in":
     "The other computer doesn't let this one in. Both have to be signed in to the same Tailscale account.",
   "problem.window_not_l_ai": "There is something else at this address, or a much older L-Ai.",
@@ -972,6 +976,32 @@ export const en = {
   "devices.title": "Other devices",
   "devices.why":
     "Use L-Ai on your iPhone and your laptop too, with the same chats. Tailscale joins your own devices into a private network, so nothing is open to the internet.",
+  "devices.own_why":
+    "Use L-Ai on your iPhone and your other computers too, with the same chats. This computer does the work, so it has to be on. Everything between them is encrypted, and only devices that you add get in.",
+  "devices.add": "Add a device",
+  "devices.added": "{name} was added",
+  "devices.straight": "Connected directly",
+  "devices.over_relay": "Connected over a relay",
+  "devices.last_here": "Last here: {time}",
+  "devices.making_code": "Making a code…",
+  "devices.phone_open": "Open L-Ai from there.",
+  "devices.computer": "On another computer",
+  "devices.computer_why": "Open L-Ai there, go to Settings, choose “{other}” and paste the code.",
+  "devices.copy_code": "Copy code",
+  "devices.code_why":
+    "The code works once and for 15 minutes. Whoever has it gets to your chats, so don't give it to anybody.",
+  "devices.code_over": "This code doesn't work any more.",
+  "devices.new_code": "Make a new code",
+  "devices.paste": "Code of the other computer",
+  "devices.paste_why":
+    "The other computer shows a code in Settings, under Other devices, with “Add a device”.",
+  "devices.tailscale_instead": "Through Tailscale instead",
+  "devices.ways": "Other ways",
+  "devices.relay": "A relay of your own",
+  "devices.relay_why":
+    "When two devices can't reach each other directly, a relay passes on what they say. It can't read any of it. Without one of your own, L-Ai uses the free ones by the makers of iroh. After a change, add your devices again.",
+  "devices.relay_address": "Address of your relay",
+  "devices.relay_use": "Save",
   "devices.get": "Get Tailscale for this computer",
   "devices.get_why":
     "It is a separate program by another company, and free for personal use. Install it, and this goes on by itself.",

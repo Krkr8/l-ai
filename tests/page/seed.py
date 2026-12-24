@@ -28,6 +28,9 @@ ANSWERS = [
 TITLES = ["Plants for a shady balcony", "How tides work", "تعلم الطبخ", "A note for the neighbour", "Two routes",
           "Packing for a weekend", "Names for a sailing boat", "Why bread rises", "Learning the guitar"]  # fmt: skip
 
+# Keys of nobody: the program between devices takes only what can be a key.
+DEVICES = ["3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29", "58" + "66" * 31]
+
 
 def main() -> None:
     folder, address, plan = Path(sys.argv[1]), sys.argv[2], json.loads(sys.argv[3])
@@ -74,6 +77,9 @@ def main() -> None:
             "INSERT INTO reminders (text, at, again, chat, created_at) VALUES (?, ?, '', NULL, ?)",
             text, f"{datetime.now() + timedelta(seconds=seconds):%Y-%m-%d %H:%M:%S}", time.time(),
         )  # fmt: skip
+    for number, (name, ago) in enumerate(plan.get("devices", [])):
+        now = time.time()
+        store.run("INSERT INTO devices VALUES (?, ?, ?, ?)", DEVICES[number], name, now - 90_000, now - ago)
     if plan.get("programs"):  # as if what runs them had been downloaded. It isn't started
         there = folder / "programs" / PYTHON.name.removesuffix(".zip")
         there.mkdir(parents=True)

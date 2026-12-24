@@ -1,18 +1,29 @@
-import { Check, ExternalLink, Laptop, MonitorSmartphone, RotateCw } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import {
+  Check,
+  ChevronRight,
+  ExternalLink,
+  Laptop,
+  MonitorSmartphone,
+  Plus,
+  RotateCw,
+  Smartphone,
+} from "lucide-react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { CopyText } from "../pieces/Copy";
 import { Sheet } from "../pieces/Sheet";
 import * as actions from "../state/actions";
 import { Problem } from "../state/api";
 import { later } from "../state/later";
-import { attempt } from "../state/page";
+import { attempt, say } from "../state/page";
 import { useKnown } from "../state/store";
-import type { Remote } from "../state/types";
-import { problem, t, type Word } from "../words";
+import type { Device, Remote } from "../state/types";
+import { problem, t, type Word, when } from "../words";
 
 const Code = lazy(() => later(() => import("./Code")));
 const ALLOW = "sudo tailscale set --operator=$USER";
 const GET = "https://tailscale.com/download";
+/** L-Ai's page for phones. What stands behind the # never leaves the phone. */
+const PHONE = "https://krkr8.github.io/l-ai/#";
 
 /** `kim-pc` for `kim-pc.tail0000.ts.net`, with or without `https://`. */
 export const shortName = (address: string) => address.replace("https://", "").split(".")[0] ?? "";
@@ -21,14 +32,20 @@ export const shortName = (address: string) => address.replace("https://", "").sp
 export function OtherDevices() {
   const here = useKnown((known) => known.here);
   const to = useKnown((known) => known.window.to);
-  const name = useKnown((known) => known.remote.name);
+  const name = useKnown((known) => known.remote.name || known.devices.name);
+  const can = useKnown((known) => known.devices.can);
   return (
     <section id="devices">
       <h2>{t("devices.title")}</h2>
       {to ? (
         <AsWindow to={to} />
+      ) : here && can ? (
+        <Own />
       ) : here ? (
-        <Opening />
+        <>
+          <Opening />
+          <ToOther />
+        </>
       ) : (
         <p className="soft">{t("devices.from_afar", { name: shortName(name) })}</p>
       )}
@@ -55,7 +72,184 @@ function AsWindow({ to }: { to: string }) {
   );
 }
 
-// --- opening this L-Ai to the person's devices
+// --- L-Ai's own way: the devices that were added, and adding another one
+
+function Own() {
+  const { all, relay } = useKnown((known) => known.devices);
+  const tailscale = useRemote().state === "on";
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <p className="soft">{t("devices.own_why")}</p>
+      {all.length > 0 && (
+        <ul className="sources">
+          {all.map((one) => (
+            <Added key={one.id} one={one} />
+          ))}
+        </ul>
+      )}
+      <button type="button" className="button" onClick={() => setAdding(true)}>
+        <Plus size={16} />
+        {t("devices.add")}
+      </button>
+      <Sheet open={adding} close={() => setAdding(false)} title={t("devices.add")}>
+        <Adding />
+      </Sheet>
+      <ToOther />
+      <More name={t("devices.ways")} open={tailscale || relay !== ""}>
+        <h3>Tailscale</h3>
+        <Opening />
+        <h3>{t("devices.relay")}</h3>
+        <OwnRelay />
+      </More>
+    </>
+  );
+}
+
+function Added({ one }: { one: Device }) {
+  const phone = /iphone|ipad|android/i.test(one.name);
+  return (
+    <li>
+      {phone ? <Smartphone size={19} /> : <Laptop size={19} />}
+      <div className="two">
+        <bdi className="one">{one.name}</bdi>
+        <small>
+          {one.here
+            ? t(one.straight ? "devices.straight" : "devices.over_relay")
+            : t("devices.last_here", { time: when(one.seen_at ?? one.added_at, true) })}
+        </small>
+      </div>
+      <button
+        type="button"
+        className="button"
+        onClick={async () => {
+          if (await attempt(actions.removeDevice(one.id))) say(t("settings.removed", { name: one.name }));
+        }}
+      >
+        {t("settings.remove")}
+      </button>
+    </li>
+  );
+}
+
+/** Shows a code until a device has used it. */
+function Adding() {
+  const { all, awaiting } = useKnown((known) => known.devices);
+  const [code, setCode] = useState("");
+  const [trouble, setTrouble] = useState("");
+  const before = useRef(all.map((one) => `${one.id} ${one.added_at}`));
+  const added = all.find((one) => !before.current.includes(`${one.id} ${one.added_at}`));
+  const make = async () => {
+    setTrouble("");
+    setCode("");
+    try {
+      setCode((await actions.deviceCode()).code);
+    } catch (error) {
+      setTrouble(problem(error instanceof Problem ? error.code : "unknown"));
+    }
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when it opens
+  useEffect(() => {
+    void make();
+    return () => void actions.stopWaiting().catch(() => {});
+  }, []);
+  if (added)
+    return (
+      <p className="added" role="status">
+        <Check size={20} />
+        {t("devices.added", { name: added.name })}
+      </p>
+    );
+  if (trouble || (code && !awaiting))
+    return (
+      <div className="form">
+        <p role="alert">{trouble || t("devices.code_over")}</p>
+        <div className="buttons">
+          <button type="button" className="button main" onClick={() => void make()}>
+            {t("devices.new_code")}
+          </button>
+        </div>
+      </div>
+    );
+  return (
+    <div className="adding">
+      <div className="reach">
+        <div className="code" data-waiting={!code || undefined}>
+          {code ? (
+            <Suspense>
+              <Code text={PHONE + code} label={t("devices.code")} />
+            </Suspense>
+          ) : (
+            <i className="busy" role="status" aria-label={t("devices.making_code")} />
+          )}
+        </div>
+        <div>
+          <h3>{t("devices.phone")}</h3>
+          <ol>
+            <li>{t("devices.phone_scan")}</li>
+            <li>{t("devices.phone_keep")}</li>
+            <li>{t("devices.phone_open")}</li>
+          </ol>
+        </div>
+      </div>
+      <h3>{t("devices.computer")}</h3>
+      <p className="soft">{t("devices.computer_why", { other: t("devices.other") })}</p>
+      <CopyText text={code}>{t("devices.copy_code")}</CopyText>
+      <p className="soft">{t("devices.code_why")}</p>
+    </div>
+  );
+}
+
+function OwnRelay() {
+  const relay = useKnown((known) => known.devices.relay);
+  const [text, setText] = useState(relay);
+  const [trouble, setTrouble] = useState("");
+  return (
+    <>
+      <p className="soft">{t("devices.relay_why")}</p>
+      <form
+        className="by-address"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          try {
+            await actions.changeRelay(text.trim());
+            say(t("settings.saved"));
+          } catch (error) {
+            setTrouble(problem(error instanceof Problem ? error.code : "unknown"));
+          }
+        }}
+      >
+        <label className="line">
+          <span>{t("devices.relay_address")}</span>
+          <input
+            className="input"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              setTrouble("");
+            }}
+            placeholder="https://relay.example.org"
+            inputMode="url"
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            dir="ltr"
+          />
+        </label>
+        <button type="submit" className="button" disabled={text.trim() === relay}>
+          {t("devices.relay_use")}
+        </button>
+      </form>
+      {trouble && (
+        <p className="refused" role="alert">
+          {trouble}
+        </p>
+      )}
+    </>
+  );
+}
+
+// --- opening this L-Ai to the person's devices, through Tailscale
 
 const JOINED = ["off", "on"];
 
@@ -69,7 +263,6 @@ function useRemote(): Remote {
 
 function Opening() {
   const remote = useRemote();
-  const [other, setOther] = useState(false);
   const { state, busy } = remote;
   return (
     <>
@@ -94,6 +287,15 @@ function Opening() {
           </Step>
         </ol>
       )}
+    </>
+  );
+}
+
+/** The other way round: this computer shows the L-Ai of another one. */
+function ToOther() {
+  const [other, setOther] = useState(false);
+  return (
+    <>
       <p className="soft instead">
         <button type="button" className="link" onClick={() => setOther(true)}>
           {t("devices.other")}
@@ -316,12 +518,102 @@ function Open({ remote }: { remote: Remote }) {
 
 // --- this L-Ai as a window to another one
 
-/** Finds the L-Ai on the person's other computer and goes there. */
+/** Goes to the L-Ai on the person's other computer. */
 export function OtherComputer() {
+  const can = useKnown((known) => known.devices.can);
+  if (!can) return <ThroughTailscale />;
+  return (
+    <div className="others">
+      <GoThere
+        label={t("devices.paste")}
+        why={t("devices.paste_why")}
+        hint="AQAx9f…"
+        button={t("devices.connect")}
+      />
+      <More name={t("devices.tailscale_instead")}>
+        <ThroughTailscale />
+      </More>
+    </div>
+  );
+}
+
+const More = ({ name, open, children }: { name: string; open?: boolean; children: ReactNode }) => (
+  <details className="other-ways" open={open}>
+    <summary>
+      <ChevronRight size={15} className="turns" />
+      {name}
+    </summary>
+    <div>{children}</div>
+  </details>
+);
+
+async function lookInto(to: string): Promise<string> {
+  try {
+    await actions.lookInto(to);
+    location.reload();
+    return "";
+  } catch (error) {
+    return problem(error instanceof Problem ? error.code : "unknown");
+  }
+}
+
+type GoThereProps = { label: string; why?: string; hint: string; button: string };
+
+/** With a code or an address of the other computer. */
+function GoThere({ label, why, hint, button }: GoThereProps) {
+  const [to, setTo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [trouble, setTrouble] = useState("");
+  return (
+    <>
+      {why && <p className="soft where-code">{why}</p>}
+      <form
+        className="by-address"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (busy || !to.trim()) return;
+          setBusy(true);
+          const found = await lookInto(to.trim());
+          setTrouble(found);
+          if (found) setBusy(false);
+        }}
+      >
+        <label className="line">
+          <span>{label}</span>
+          <input
+            className="input"
+            value={to}
+            onChange={(event) => {
+              setTo(event.target.value);
+              setTrouble("");
+            }}
+            placeholder={hint}
+            inputMode="url"
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            dir="ltr"
+          />
+        </label>
+        <button type="submit" className="button" disabled={busy || !to.trim()}>
+          {busy ? <i className="busy" /> : <MonitorSmartphone size={16} />}
+          {button}
+        </button>
+      </form>
+      {trouble && (
+        <p className="refused" role="alert">
+          {trouble}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Finds it by itself, when both are in the person's Tailscale network. */
+function ThroughTailscale() {
   const remote = useRemote();
   const joined = JOINED.includes(remote.state);
   const [found, setFound] = useState<actions.Reachable[]>();
-  const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState("");
   const look = () => {
@@ -337,14 +629,8 @@ export function OtherComputer() {
   }, [joined]);
   const open = async (to: string) => {
     setBusy(true);
-    setTrouble("");
-    try {
-      await actions.lookInto(to);
-      location.reload();
-    } catch (error) {
-      setTrouble(problem(error instanceof Problem ? error.code : "unknown"));
-      setBusy(false);
-    }
+    setTrouble(await lookInto(to));
+    setBusy(false);
   };
   if (!joined)
     return (
@@ -385,40 +671,16 @@ export function OtherComputer() {
           </button>
         </>
       )}
-      <form
-        className="by-address"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!busy && address.trim()) void open(address.trim());
-        }}
-      >
-        <label className="line">
-          <span>{t("devices.by_address")}</span>
-          <input
-            className="input"
-            value={address}
-            onChange={(event) => {
-              setAddress(event.target.value);
-              setTrouble("");
-            }}
-            placeholder="computer.tail1234.ts.net"
-            inputMode="url"
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-            dir="ltr"
-          />
-        </label>
-        <button type="submit" className="button" disabled={busy || !address.trim()}>
-          <MonitorSmartphone size={16} />
-          {t("devices.open_it")}
-        </button>
-      </form>
       {trouble && (
         <p className="refused" role="alert">
           {trouble}
         </p>
       )}
+      <GoThere
+        label={t("devices.by_address")}
+        hint="computer.tail1234.ts.net"
+        button={t("devices.open_it")}
+      />
     </div>
   );
 }

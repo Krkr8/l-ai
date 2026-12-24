@@ -339,7 +339,9 @@ function useTravel(start: boolean) {
 function Connection() {
   const connected = useKnown((known) => known.connected);
   const lost = useKnown((known) => known.lost);
-  const there = useKnown((known) => (known.here ? "" : shortName(known.window.to ?? known.remote.name)));
+  const there = useKnown((known) =>
+    known.here ? "" : shortName(known.window.to ?? (known.remote.name || known.devices.name)),
+  );
   const [late, setLate] = useState<"" | "late" | "away">("");
   useEffect(() => {
     if (connected) return setLate("");

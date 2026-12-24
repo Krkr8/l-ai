@@ -341,6 +341,27 @@ export type Speech = { can: boolean; ready: boolean; size: number };
 /** The languages it can be told, besides "auto". The engine has the same list. */
 export const SPOKEN = "en ar de es fr it pt nl tr fa ur hi ru uk pl sv zh ja ko".split(" ");
 
+/** A device that was added with a code. */
+export type Device = {
+  id: string;
+  name: string;
+  added_at: number;
+  seen_at: number | null;
+  here: boolean;
+  /** Whether it is connected without a relay in between. */
+  straight: boolean;
+};
+export type Devices = {
+  can: boolean;
+  all: Device[];
+  /** Whether a code is waiting for a new device. */
+  awaiting: boolean;
+  /** A relay of the person's own, or nothing. */
+  relay: string;
+  /** What this computer is called. */
+  name: string;
+};
+
 /** The way in for the person's other devices, through their Tailscale network. */
 export type Remote = {
   state:
@@ -445,6 +466,7 @@ export type State = {
   /** Whether this page is on the computer that L-Ai runs on. */
   here: boolean;
   remote: Remote;
+  devices: Devices;
   window: AWindow;
   chats: Chat[];
   projects: Project[];
@@ -482,6 +504,7 @@ export type Event =
   | { kind: "speech"; speech: Speech }
   | { kind: "desktop"; desktop: Desktop }
   | { kind: "remote"; remote: Remote }
+  | { kind: "devices"; devices: Devices }
   | { kind: "backup"; backup: Backup }
   | { kind: "own_settings"; settings: Partial<Settings> }
   | { kind: "reload" }

@@ -80,6 +80,11 @@ export const quit = () =>
 type Change = { base: string; before?: number | null };
 
 /** The way in for the person's other devices. */
+/** A code that lets one new device in. */
+export const deviceCode = () => ask<{ code: string; minutes: number }>("POST", "/link", { do: "code" });
+export const stopWaiting = () => ask("POST", "/link", { do: "stop" });
+export const changeRelay = (relay: string) => ask("POST", "/link", { do: "relay", relay });
+export const removeDevice = (id: string) => ask("DELETE", `/link/${id}`);
 export const remote = (what: "look" | "sign_in" | "connect" | "on" | "off") =>
   ask("POST", "/remote", { do: what });
 /** Makes this L-Ai a window to the one at an address, or one of its own again. */

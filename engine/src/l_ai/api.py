@@ -164,6 +164,7 @@ class Api:
         self.window = window
         self.backups: Any = None  # set when everything is there
         self.speech: Any = None  # as well
+        self.devices: Any = None
 
     def routes(self) -> list[Route]:
         return [
@@ -202,6 +203,7 @@ class Api:
                 "reminders": self.connectors.own.reminders.all() if self.connectors.own else [],
                 "desktop": self.desktop.as_data(),
                 "remote": self.remote.as_data(),
+                "devices": self.devices.as_data(),
                 "window": self.window.as_data(),
                 "backup": self.backups.as_data() if self.backups and not from_afar(request) else None,
                 "damaged": None if from_afar(request) else self.chats.store.setting("damaged"),

@@ -1,8 +1,8 @@
 """This L-Ai as a window to the one on the person's other computer.
 
-The page, the chats and everything else then come from there, through Tailscale, and nothing of it is kept here. Only
-what belongs to this computer's own desktop stays with it: the icon beside the clock, the quick box, the start with
-the computer, and newer versions of the program.
+The page, the chats and everything else then come from there, through Tailscale or L-Ai's own way, and nothing of it is
+kept here. Only what belongs to this computer's own desktop stays with it: the icon beside the clock, the quick box,
+the start with the computer, and newer versions of the program.
 """
 
 import asyncio
@@ -19,6 +19,7 @@ from starlette.responses import FileResponse, JSONResponse, Response, StreamingR
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import __version__, places
+from .devices import CantLink, Devices, Far, own_name, read_code
 from .hub import Hub
 from .settings import Settings
 from .store import Store
@@ -58,11 +59,15 @@ def address_of(text: str) -> str:
 
 
 class Window:
-    def __init__(self, store: Store, hub: Hub, settings: Settings, desktop: Callable[[], dict[str, Any]]) -> None:
+    def __init__(
+        self, store: Store, hub: Hub, settings: Settings, desktop: Callable[[], dict[str, Any]], devices: Devices
+    ) -> None:
         self.store = store
         self.hub = hub
         self.settings = settings
         self.desktop = desktop
+        self.devices = devices
+        self._joining: Far | None = None
         self.paused = False  # the model over there
         self.changed: Callable[[], None] = lambda: None
         self._http: httpx2.AsyncClient | None = None
@@ -73,20 +78,61 @@ class Window:
         found = self.store.setting("window_to")
         return found if isinstance(found, str) else None
 
+    @property
+    def far(self) -> Far | None:
+        """The other computer, when the way to it is L-Ai's own."""
+        if self._joining:
+            return self._joining
+        kept = self.store.setting("window_far")
+        return Far(**kept) if kept and self.to else None
+
     def as_data(self) -> dict[str, Any]:
         return {"to": self.to, "version": __version__}
 
     # --- opening and closing it
 
     async def open(self, text: str) -> None:
+        if code := read_code(text):
+            return await self._join(*code)
         address = address_of(text)
         await self.check(address)
         self.store.set("window_to", address)
         log.info("this is a window now")
         self._switched()
 
+    async def _join(self, far: Far, secret: str) -> None:
+        """With a code of the other computer. From then on it knows the key of this one."""
+        self._joining = far
+        try:
+            base, names = await self.devices.way(far)
+            answer = await self._client().post(
+                f"{base}/api/link/join", json={"code": secret, "name": own_name()}, headers=names, timeout=30
+            )
+            if answer.status_code != 200:
+                raise CantLookIn("code_used" if answer.status_code == 403 else "unreachable")
+            name = str(answer.json()["name"])[:60]
+        except (httpx2.HTTPError, OSError, ValueError, KeyError, TypeError, CantLink, TimeoutError) as error:
+            log.info("the other computer: %r", error)
+            raise CantLookIn("unreachable") from error
+        finally:
+            self._joining = None
+            self.devices.settle()
+        self.store.set("window_far", {"id": far.id, "relay": far.relay, "own": far.own})
+        self.store.set("window_to", name)
+        self.devices.settle()
+        log.info("this is a window now")
+        self._switched()
+
     async def close(self) -> None:
+        if self.far:  # it shouldn't stay in the list over there
+            try:
+                base, names = await self._route(self.to or "")
+                await self._client().post(f"{base}/api/link/leave", headers=names, timeout=4)
+            except (httpx2.HTTPError, OSError, CantLink, TimeoutError) as error:
+                log.info("couldn't say goodbye: %r", error)
+        self.store.set("window_far", None)
         self.store.set("window_to", None)
+        self.devices.settle()
         self.paused = False
         log.info("this is an L-Ai of its own again")
         self._switched()
@@ -98,9 +144,8 @@ class Window:
     async def check(self, address: str) -> None:
         """Whether there is an L-Ai that lets us in."""
         try:
-            answer = await self._client().get(
-                f"{self._way(address)}/api/state", headers=self._names(address), timeout=15
-            )
+            base, names = await self._route(address)
+            answer = await self._client().get(f"{base}/api/state", headers=names, timeout=15)
         except (httpx2.HTTPError, OSError) as error:
             log.info("the other computer: %r", error)
             raise CantLookIn("unreachable") from error
@@ -120,9 +165,8 @@ class Window:
         async def ask(name: str) -> dict[str, str] | None:
             for address in (f"https://{name}", f"https://{name}:8443"):
                 try:
-                    answer = await self._client().get(
-                        f"{self._way(address)}/api/about", headers=self._names(address), timeout=6
-                    )
+                    base, heads = self._through_tailscale(address)
+                    answer = await self._client().get(f"{base}/api/about", headers=heads, timeout=6)
                     if answer.status_code == 200 and "default_port" in answer.json():
                         return {"name": name.partition(".")[0], "address": address}
                 except (httpx2.HTTPError, OSError, ValueError, TypeError):
@@ -135,8 +179,9 @@ class Window:
         """From the icon beside the clock. The model is over there."""
         if to := self.to:
             try:
-                await self._client().post(f"{self._way(to)}/api/pause", json={"on": on}, headers=self._names(to))
-            except (httpx2.HTTPError, OSError) as error:
+                base, names = await self._route(to)
+                await self._client().post(f"{base}/api/pause", json={"on": on}, headers=names)
+            except (httpx2.HTTPError, OSError, CantLink, TimeoutError) as error:
                 log.info("couldn't pause: %r", error)
 
     def pause_soon(self, on: bool) -> None:
@@ -155,12 +200,14 @@ class Window:
             self._http = httpx2.AsyncClient(timeout=httpx2.Timeout(30, connect=8, read=90), trust_env=False)
         return self._http
 
-    def _way(self, address: str) -> str:
-        """Tests have no Tailscale network, so there it goes to a stand-in for it. It still hears the real name."""
-        return os.environ.get("L_AI_WINDOW_WAY") or address
+    async def _route(self, address: str) -> tuple[str, dict[str, str]]:
+        """Where a question goes, and what has to stand in it so that it arrives."""
+        return await self.devices.way(self.far) if self.far else self._through_tailscale(address)
 
-    def _names(self, address: str) -> dict[str, str]:
-        return {"Host": address.removeprefix("https://"), "Origin": address}
+    def _through_tailscale(self, address: str) -> tuple[str, dict[str, str]]:
+        """Tests have no Tailscale network, so there it goes to a stand-in for it. It still hears the real name."""
+        names = {"Host": address.removeprefix("https://"), "Origin": address}
+        return os.environ.get("L_AI_WINDOW_WAY") or address, names
 
     async def ask(self, request: Request) -> Response:
         """Passes a request of this computer's page on, and what comes back too."""
@@ -172,16 +219,17 @@ class Window:
             values = await request.body()
             if answer := self._own_settings(values):
                 return answer
-        headers = {name: value for name, value in request.headers.items() if name in PASSED_ON} | self._names(to)
+        headers = {name: value for name, value in request.headers.items() if name in PASSED_ON}
         if path in ("/api/state", "/api/events"):
             headers["accept-encoding"] = "identity"
         question = f"?{request.url.query}" if request.url.query else ""
         try:
+            base, names = await self._route(to)
             sent = self._client().build_request(
-                request.method, f"{self._way(to)}{path}{question}", headers=headers, content=values or None
+                request.method, f"{base}{path}{question}", headers=headers | names, content=values or None
             )
             answer_there = await self._client().send(sent, stream=True)
-        except (httpx2.HTTPError, OSError) as error:
+        except (httpx2.HTTPError, OSError, CantLink, TimeoutError) as error:
             log.info("the other computer: %r", error)
             return self._away(path)
         kept = {name: value for name, value in answer_there.headers.items() if name in GIVEN_BACK}

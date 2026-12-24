@@ -1,5 +1,5 @@
 // Puts a Python of its own, the engine and the built page into desktop/resources/engine, ready to be packaged.
-// Needs `uv` and a built page (`npm run build`).
+// Needs `uv`, `cargo` and a built page (`npm run build`).
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -76,7 +76,24 @@ rmSync(join(target, "bin"), { recursive: true, force: true });
 // 3. The page.
 cpSync(join(root, "web", "dist"), join(target, "l_ai", "page"), { recursive: true });
 
-// 4. Compiled ahead, so that starting is fast also where the folder can't be written to.
+// 4. The program for L-Ai's own way between devices.
+const link = windows ? "l-ai-link.exe" : "l-ai-link";
+const built = process.env.CARGO_TARGET_DIR ?? join(root, "link", "target");
+run(
+  "cargo",
+  "build",
+  "--release",
+  "--locked",
+  "--bin",
+  "l-ai-link",
+  "--manifest-path",
+  "link/Cargo.toml",
+  "--target-dir",
+  built,
+);
+cpSync(join(built, "release", link), join(out, link));
+
+// 5. Compiled ahead, so that starting is fast also where the folder can't be written to.
 execFileSync(
   python,
   ["-I", "-m", "compileall", "-q", "-j", "0", "--invalidation-mode", "unchecked-hash", library],

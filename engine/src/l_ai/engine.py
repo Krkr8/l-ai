@@ -11,6 +11,7 @@ from .actions import Actions
 from .api import Api
 from .api_backup import BackupApi
 from .api_connectors import ConnectorsApi
+from .api_devices import DevicesApi
 from .api_models import ModelsApi
 from .api_notes import NotesApi
 from .api_scheduled import ScheduledApi
@@ -21,6 +22,7 @@ from .chats import Chats
 from .connectors import Connectors
 from .context import Memory
 from .desktop import Desktop
+from .devices import Devices
 from .downloads import Downloads
 from .files import Files
 from .guard import Keys
@@ -93,7 +95,9 @@ class Engine:
         )  # fmt: skip
         self.speech, self.microphone = Speech(folder, self.hub, self.downloads), Microphone()
         self._pausing: asyncio.Task[None] | None = None
-        self.window = Window(self.store, self.hub, self.settings, lambda: self.desktop.as_data())
+        self.devices = Devices(self.store, self.hub, folder)
+        self.window = Window(self.store, self.hub, self.settings, lambda: self.desktop.as_data(), self.devices)
+        self.devices.far = lambda: self.window.far
         self.desktop = Desktop(self.store, self.hub, self.settings, self.server, self._pause, shell, self.window)
         self.window.changed = self.desktop.tell
         self.desktop.microphone = self.microphone.can()
@@ -113,16 +117,19 @@ class Engine:
         )  # fmt: skip
         self.api.backups = self.backups
         self.api.speech = self.speech
+        self.api.devices = self.devices
+        self.devices_api = DevicesApi(self.devices)
         self.speech_api = SpeechApi(self.speech, self.microphone, self.settings)
         self.backup_api = BackupApi(self.backups, self.chats, self.settings)
 
     def app(self, keys: Keys, port: int, page: Path) -> ASGIApp:
-        self.connectors.port = self.remote.port = port
+        self.connectors.port = self.remote.port = self.devices.port = port
         routes = [
             *self.api.routes(), *self.models_api.routes(), *self.notes_api.routes(), *self.connectors_api.routes(),
             *self.scheduled_api.routes(), *self.backup_api.routes(), *self.speech_api.routes(),
+            *self.devices_api.routes(),
         ]  # fmt: skip
-        return build(keys, port, page, self.settings, routes, self.start, self._door, self.window)
+        return build(keys, port, page, self.settings, routes, self.start, self._door, self.window, self.devices.lets_in)
 
     def _door(self, host: str, path: str, logins: list[str]) -> str | None:
         """For the person's other devices. A window has none: it would lead on to a third computer."""
@@ -141,6 +148,7 @@ class Engine:
             self.main.watch(), self.scheduled.watch(), self.desktop.watch(), self.remote.watch(), self.backups.watch(),
             self.reminders.watch(),
         )  # fmt: skip
+        self.devices.settle()
         self._watching = [asyncio.create_task(one) for one in watching]
 
     async def end(self) -> None:
@@ -150,6 +158,7 @@ class Engine:
         await self.scheduled.end()
         await self.remote.end()
         await self.window.end()
+        await self.devices.end()
         await self.replies.end()
         await self.connectors.end()
         await self.microphone.stop()

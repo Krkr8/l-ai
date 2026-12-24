@@ -75,6 +75,7 @@ let known: Known = {
   connectors: [],
   scheduled: [],
   reminders: [],
+  devices: { can: false, all: [], awaiting: false, relay: "", name: "" },
   speech: { can: false, ready: false, size: 0 },
   sources: [],
   places: [],
@@ -200,6 +201,8 @@ function take(number: number, event: Event) {
       return set({ speech: event.speech });
     case "desktop":
       return set({ desktop: event.desktop });
+    case "devices":
+      return set({ devices: event.devices });
     case "remote":
       return set({ remote: event.remote });
     case "backup":
