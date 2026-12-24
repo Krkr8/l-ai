@@ -9,7 +9,10 @@ from . import NotThere
 
 LARGEST_SIDE = 1600  # dots. Enough to read the text on it, and small enough for a model
 PATIENCE = 60.0  # seconds for the question that the desktop itself may ask
-NOT_ALLOWED = "The desktop didn't allow a picture of the screen."
+NOT_ALLOWED = (  # desktops ask once and remember a no
+    "The desktop didn't allow a picture of the screen. It asks the person only once. They can change it in the "
+    "settings of their system, under privacy, at the screenshots."
+)
 
 
 def take() -> bytes:

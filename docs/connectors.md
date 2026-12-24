@@ -21,7 +21,7 @@ These do something:
 - **Reminders** tells you at the right time, on the desktop and in the app. L-Ai has to be running for that; what came while it was off is told at the next start.
 - **Save files** writes a new file into a folder. You see all of it first and click **Save**. It never writes over another file.
 - **Apps and media** opens a program after your click, and plays, pauses or changes the volume.
-- **Screen** takes one picture of your screen after your click, for models that can see.
+- **Screen** takes one picture of your screen after your click, for models that can see. On Linux the desktop itself may ask you once too. If you said no there, change it in the privacy settings of your system.
 - **Small programs** lets a model write a little Python for work on lists, tables and texts, and run it after your click. It runs closed off: without the internet, without your files, and for ten seconds at most. It needs a small download first.
 
 If you add a web search of your own, L-Ai uses that one instead.
