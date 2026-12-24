@@ -1,5 +1,8 @@
 // Connectors, used like a person does: adding, signing in, lookups, cards, the activity page.
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { shots, until, world } from "./world.mjs";
 
@@ -284,7 +287,7 @@ describe("connectors", { concurrency: process.env.CI ? 2 : 7 }, () => {
     assert.match(await chosen.innerText(), /All of them/);
     await chosen.click();
     await page.getByRole("switch", { name: "Notes" }).click();
-    await chosen.getByText("1 of 2").waitFor();
+    await chosen.getByText("4 of 5").waitFor();
     await w.say('call notes_search_notes {"words": "x"}');
     await w.finished();
     assert.deepEqual((await w.connectors.log()).calls, []);
@@ -293,7 +296,7 @@ describe("connectors", { concurrency: process.env.CI ? 2 : 7 }, () => {
     await button(page, "Remove").click();
     await button(page.getByRole("dialog"), "Remove").click();
     await page.getByText("Notes is removed").waitFor();
-    assert.equal(await page.locator(".connectors li").count(), 1);
+    assert.equal(await page.locator(".connectors").last().locator("li").count(), 1);
     assert.deepEqual(w.problems, []);
   });
 
@@ -319,23 +322,54 @@ describe("connectors", { concurrency: process.env.CI ? 2 : 7 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
-  it("offers a search of the web, but asks nobody before it is added", async (t) => {
+  it("comes with the web, a folder to read in, and a look at the computer", async (t) => {
     const w = await world(t, { model: "doer", connectors: {} });
     const { page } = w;
-    const asked = [];
-    page.on("request", (request) => asked.push(request.url()));
-    await page.keyboard.press("Control+k");
-    await page.getByRole("combobox").fill("add connector");
-    await page.keyboard.press("Enter");
+    const calls = async () => (await w.connectors.log()).calls;
+    // The web is searched after a yes.
+    await w.say('call search_web {"query": "a quiet new computer"}');
+    await card(page).getByText("Look this up in Web?").waitFor();
+    assert.deepEqual(await calls(), []);
+    await page.screenshot({ path: `${shots}/own-ask.png` });
+    await button(card(page), "Look it up").click();
+    await until(async () => (await calls()).length === 1, "the search");
+    await w.finished();
+    // The computer has nothing to ask about.
+    await w.say("call look_at_computer {}");
+    await w.finished();
+    await page.locator(".lookup").last().getByRole("button").first().click();
+    await page
+      .getByText(/Processor: /)
+      .first()
+      .waitFor();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${shots}/own-computer.png` });
+
+    const folder = mkdtempSync(join(tmpdir(), "l-ai-garden-"));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    writeFileSync(join(folder, "plan.md"), "# Garden\nThe beans go in on Monday.");
+    await to(page, "#/settings/connectors");
+    await page.waitForTimeout(300);
+    await page.locator("#connectors").screenshot({ path: `${shots}/own-settings.png` });
+    await page.getByRole("button", { name: /^Files/ }).click();
+    await page.getByText("No folder chosen yet").waitFor();
+    assert.equal(await page.getByRole("switch").count(), 0, "nothing to switch on without a folder");
+    await button(page, "Choose a folder").click();
     const sheet = page.getByRole("dialog");
-    await sheet.getByRole("button", { name: /Web search with Exa/ }).click();
-    await sheet.getByText("The words of every search go there.").waitFor();
-    assert.equal(await sheet.getByLabel("Address").inputValue(), "https://mcp.exa.ai/mcp");
-    await page.screenshot({ path: `${shots}/m5-exa.png` });
-    assert.deepEqual(
-      asked.filter((one) => !one.startsWith(w.engine.address)),
-      [],
-    );
+    await sheet.getByLabel("Folder or file").fill(folder);
+    await button(sheet, "Use this folder").click();
+    await sheet.waitFor({ state: "detached" });
+    await page.getByText(folder).waitFor();
+    assert.equal(await page.getByRole("switch", { name: /^On / }).getAttribute("aria-checked"), "true");
+    // The test's model counts as one in a cloud, so the person has to allow it.
+    await page.getByRole("switch", { name: /^Only with local models/ }).click();
+    await page.screenshot({ path: `${shots}/own-files.png` });
+    await to(page, "#/");
+    await w.say('call read_file {"file": "plan.md"}');
+    await w.finished();
+    await page.getByText("Looked in Files").or(page.locator(".lookup")).last().waitFor();
+    await page.locator(".lookup").last().getByRole("button").first().click();
+    await page.getByText("The beans go in on Monday.").first().waitFor();
     assert.deepEqual(w.problems, []);
   });
 });

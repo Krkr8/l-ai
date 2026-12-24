@@ -661,7 +661,7 @@ def _write(
         "connectors": json.loads(row["connectors"]) if row["connectors"] else None, "created": row["created_at"],
         "updated": row["updated_at"],
     } for row in rows]))  # fmt: skip
-    rows = db.execute("SELECT * FROM connectors ORDER BY created_at").fetchall()
+    rows = db.execute("SELECT * FROM connectors WHERE address NOT LIKE 'l-ai:%' ORDER BY created_at").fetchall()
     connectors = len(rows)
     box.writestr("connectors.json", _json([{
         "id": row["id"], "name": row["name"], "address": row["address"], "enabled": bool(row["enabled"]),

@@ -4,7 +4,9 @@ L-Ai has no accounts, no server of its own, no tracking and no crash reports. Yo
 
 ## What leaves your computer, and when
 
-**To the model of a chat.** A model file, Ollama and LM Studio on this computer keep everything here. A model in a cloud, or on another computer, gets with every message: the chat so far or a summary of it, attached files, the instructions of the project, what connectors answered in this chat, today's date, and the name of the assistant. A line above the message box names where that goes. It doesn't get the main file, unless you allow it, and nothing from connectors that are set to **Only with local models**.
+**To the model of a chat.** A model file, Ollama and LM Studio on this computer keep everything here. A model in a cloud, or on another computer, gets with every message: the chat so far or a summary of it, attached files, the instructions of the project, what connectors answered in this chat, today's date, and the name of the assistant. A line above the message box names where that goes. It doesn't get the main file, unless you allow it, and nothing from connectors that are set to **Only with local models**. At first this is on for **Files**, so what stands in your folder stays here.
+
+**To Exa.** When the assistant searches the web or reads a page, the words of the search or the address of the page go to [Exa](https://exa.ai), a search company. That happens when you ask for a search, or after your click on a card that shows exactly those words. If you want none of this, switch **Web** off under **Settings**, then **Connectors**.
 
 **To connectors.** When the assistant looks something up, the values of that lookup go to that app. You can see them in the chat, word for word. Changes are sent only after your click on **Do it**. When you add a connector, and at most once a minute while you use it, L-Ai asks it for its list of tools.
 
@@ -33,7 +35,8 @@ Usage numbers and error reports aren't sent anywhere, because L-Ai doesn't make 
 - The page can't load anything from the internet. A picture address or a hidden link in a reply can't send anything anywhere. Links open in your browser when you click them.
 - Every change through a connector needs one click, and exactly what the card shows is sent. This is enforced by code, not by asking the model.
 - New versions are installed only if they are signed with L-Ai's own key. Models from the list and the program that runs them are checked against a fixed checksum.
-- Attached PDFs are read in a separate process with a time limit.
+- The folder you chose for **Files** can only be read. Links that lead out of it aren't followed, and hidden files are left out.
+- PDFs are read in a separate process with a time limit.
 
 ## When a text tries to trick the assistant
 

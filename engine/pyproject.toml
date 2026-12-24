@@ -1,6 +1,6 @@
 [project]
 name = "l-ai-engine"
-version = "1.0.0"
+version = "0.2.0"
 description = "The engine of L-Ai: chats, models, connectors, files and the local web server."
 requires-python = ">=3.13,<3.14"
 license = "MIT"

@@ -168,7 +168,9 @@ export const addConnector = (wish: Wish) => one(ask("POST", "/connectors", wish)
 export const connector = (id: string) => one(ask("GET", `/connectors/${id}`));
 export const changeConnector = (
   id: string,
-  changes: Partial<Pick<Connector, "name" | "on" | "local_only" | "only_asked">> & { token?: string },
+  changes: Partial<Pick<Connector, "name" | "on" | "local_only" | "only_asked" | "folder">> & {
+    token?: string;
+  },
 ) => ask("PATCH", `/connectors/${id}`, changes);
 export const removeConnector = (id: string) => ask("DELETE", `/connectors/${id}`);
 export const lookAtConnector = (id: string) => one(ask("POST", `/connectors/${id}/look`, {}));

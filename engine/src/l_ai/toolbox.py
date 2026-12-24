@@ -45,6 +45,7 @@ FIND = Tool(
         "required": ["what"],
     },
 )
+BUILT_IN = "l-ai-"  # how the ids of the tools begin that L-Ai brings along
 MAIL = re.compile(r"mail|outlook|inbox|imap|posteo|fastmail|بريد", re.I)
 
 
@@ -123,7 +124,9 @@ def offer(usable: list[Usable], room: int, said: str, used: Iterable[str] = ()) 
     """
     by_name: dict[str, Usable] = {}
     for one in usable:
-        by_name[name_for(one.connector_name, one.name, by_name)] = one
+        # What L-Ai brings along has names of its own, in every language.
+        name = one.name if one.connector.startswith(BUILT_IN) else name_for(one.connector_name, one.name, by_name)
+        by_name[name] = one
     if not by_name:
         return Offer((), {}, False)
     for level in LEVELS:

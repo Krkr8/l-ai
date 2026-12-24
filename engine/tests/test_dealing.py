@@ -1510,6 +1510,8 @@ def test_what_works_again_is_no_longer_off(live: Live) -> None:
 @pytest.mark.parametrize("web", ["waits", "off", "on", "none"])
 def test_nobody_offers_a_search_that_cant_be_made(live: Live, web: str) -> None:
     async def check(here: World) -> None:
+        if web == "none":
+            await here.without_the_web()
         if web != "none":
             found = await here.connect("web", "Web")
             await here.http.patch(f"/api/connectors/{found['id']}", json={"on": web != "off"})
@@ -1807,7 +1809,7 @@ def test_the_way_back_from_a_sign_in_opens_nothing_else(live: Live) -> None:
             assert (await browser.get(f"{home}/callback?state=guess&code=x")).status_code == 400
             assert (await browser.get(f"{home}/api/state")).status_code == 403
             assert (await browser.get(f"{home}/callback/../api/state")).status_code in (400, 403, 404)
-        state = (await here.http.get("/api/state")).json()["connectors"][0]
+        state = (await here.http.get("/api/state")).json()["connectors"][-1]
         assert (state["signed"], state["state"]) == ("yes", "unseen")
 
     live(check)
@@ -1877,6 +1879,7 @@ FAIR = (
 )
 def test_a_true_answer_is_left_alone(live: Live, fair: str) -> None:
     async def check(here: World) -> None:
+        await here.without_the_web()
         here.models.orders = f"{fair}\n---\nSomething worse."
         page = await here.chat("speaks")
         await here.send(page, "Can you search the web for me?")

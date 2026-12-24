@@ -19,7 +19,20 @@ export function Action({ part }: { part: Part }) {
   );
 }
 
-export const titleOfTool = (one: { title: string; tool: string }) => seen(one.title) || label(one.tool);
+/** The names of the tools that L-Ai brings along, in the language of the person. */
+const OWN: Record<string, Word> = {
+  search_web: "own.search_web",
+  read_page: "own.read_page",
+  list_files: "own.list_files",
+  search_files: "own.search_files",
+  read_file: "own.read_file",
+  look_at_computer: "own.look_at_computer",
+};
+
+export const titleOfTool = (one: { title: string; tool: string; connector?: string }) => {
+  const own = one.connector?.startsWith("l-ai-") && OWN[one.tool];
+  return own ? t(own) : seen(one.title) || label(one.tool);
+};
 
 // --- looking something up: one line, with exactly what was sent
 

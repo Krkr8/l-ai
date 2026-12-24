@@ -14,8 +14,10 @@ from typing import TYPE_CHECKING, Any
 
 from . import dates, facts, toolbox
 from .actions import Actions, meant
+from .builtin import COMPUTER, IDS, ONLY_HERE, WEB
 from .chats import Chats
 from .connectors import Connectors
+from .connectors import is_the_web as _is_the_web
 from .context import shorten, tokens
 from .models import Tool, ToolCall, Turn
 from .origins import Origins, asks_for_search, forbids_search, names_the_web, only_asks_if_it_can, words_of
@@ -288,6 +290,10 @@ LOOK_FIRST = (
     "[From the app, not from the person: you looked nothing up for that{days}, so you can't say it. Look it up now "
     "with the tools of {names}. Then answer everything that the person asked.]"
 )
+NOTHING_LOOKED_UP = (
+    "[From the app, not from the person: nothing was looked up for this answer, but you wrote as if it was. Answer "
+    "once more from what you know, without saying that you looked, and say what you can't know.]"
+)
 NO_TOOL = (
     "[From the app, not from the person: that isn't true. Nothing was looked up, and you have no tool for it. Answer "
     "once more: say plainly that you can't look there, and answer everything else that the person asked.]"
@@ -339,6 +345,18 @@ DENIES = re.compile(
     r"\bnothing (?:was|has been|went) .{0,20}\b(?:looked|searched|sent|web)\b|\bhabe .{0,30}nichts .{0,20}gesucht\b|"
     r"لم (?:ابحث|ارسل|اقم)"
 )
+THE_COMPUTER = re.compile(  # as people write it, also in a hurry
+    r"\b(?:pc|computer\w*|laptop\w*|notebook|macbook|desktop|machine|device|rechner\w*|specs?|spics?|specifications?|"
+    r"hardware|gpus?|v?ram|cpus?|processors?|prozessor\w*|graphics?|grafik\w*|nvidia|geforce|rtx|radeon|"
+    r"(?:disk|free|hard) (?:space|drives?)|ssd|speicher\w*|(?:operating )?system|windows|linux|"
+    r"(?:llms?|ai|local|language|other|better|bigger|larger|powerful|new) models?|models? .{0,40}\brun|"
+    r"run .{0,40}\bmodels?)\b|"
+    r"حاسوب|كمبيوتر|كومبيوتر|لابتوب|حاسبت|جهازي|الجهاز|مواصفات|معالج|كرت الشاشه|بطاقه الرسوم|الرام|النماذج|نموذج"
+)
+WHAT_IT_CAN = re.compile(
+    r"\b(?:access|tools?|abilit\w*|capab\w*|what (?:\w+ )?can you|what (?:are|else) you able|zugriff|werkzeuge?|"
+    r"was kannst du)\b|ادوات|صلاحي|ماذا (?:يمكنك|تستطيع)|تصل الي"
+)
 STAYS_HERE = "something that stays on the person's computer"
 NOT_NOTHING = (
     "[From the app, not from the person: that isn't right. What was looked up in this chat is this, {done}. Answer "
@@ -375,9 +393,9 @@ CANT = re.compile(  # or it says that this is from before
     r"لا (?:يمكن|استطيع|اعرف)|متوقف|اخر مره|سابقا|اذا"
 )
 LOOKED = re.compile(
-    r"\bi (?:(?:was|am|m|ve|have|just|now|still|could|can|did|also|already|been|successfully) )*(?:able to )?"
+    r"\bi (?:(?:was|am|m|ve|have|just|now|still|could|did|also|already|been|successfully) )*(?:able to )?"
     r"(?:retrieved?|fetch(?:ed)?|look(?:ed)? (?:it |that |this |them )?up|"
-    r"(?<!have )access(?! to\b)|accessed|pull(?:ed)?|got the list|"
+    r"(?<=able to )access|(?<=could )access|accessed|pull(?:ed)?|got the list|"
     r"check(?:ed)? (?:it|the list|your (?:list|tasks)))\b|"
     r"\b(?:habe|konnte)\b.{0,80}\b(?:abgerufen|abrufen|nachgesehen|nachgeschaut)\b|"
     r"\b(?:تمكنت من|استطعت|استرجعت|جلبت|بحثت في)"
@@ -404,15 +422,6 @@ TELLS = re.compile(
     r"^ (?:(?:also|and|but|hi|hello|und|aber|hallo) )*(?:i|my|we|our|ich|mein\w*|wir|unser\w*|انا|نحن)\b"
 )
 
-
-THE_WEB = {
-    "web",
-    "search",
-    "internet",
-    "browser",
-    "google",
-    "exa",
-}  # words in the names of connectors that search there
 
 ID = re.compile(r"(?:^|[_-])(?:ids?|key|uuid)$|I[dD]s?$")
 
@@ -795,7 +804,14 @@ class Dealing:
 
     @property
     def names(self) -> str:
-        return ", ".join(dict.fromkeys(f'"{one.connector_name}"' for one in self.offer.by_name.values()))
+        """The connectors of the person. What L-Ai brings along is told in other words."""
+        theirs = (one for one in self.offer.by_name.values() if one.connector not in IDS)
+        return ", ".join(dict.fromkeys(f'"{one.connector_name}"' for one in theirs))
+
+    @property
+    def built_in(self) -> set[str]:
+        """The ids of the tools that L-Ai brings along and that go with this answer."""
+        return {one.connector for one in self.offer.by_name.values()} & set(IDS)
 
     def choose(self, room: int) -> None:
         """Picks the tools that go along, for a model that has [room] tokens for them."""
@@ -813,7 +829,14 @@ class Dealing:
         if self.with_files and not asks_for_search(self.said) and not names_the_web(self.said):
             # What somebody asks about a file stands in the file. Each of these would bring a card for nothing.
             usable = [one for one in usable if one.changes or not one.only_asked]
+        if not self.is_about_the_computer():  # a small model would look at it after every "hello"
+            usable = [one for one in usable if one.connector != COMPUTER]
         self.offer = toolbox.offer(usable, room, self.said, self.sticky)
+
+    def is_about_the_computer(self) -> bool:
+        """Or about what this app can do, where that belongs too."""
+        about = any(THE_COMPUTER.search(plain(one)) for one in self.origins.person[-3:])
+        return about or WHAT_IT_CAN.search(plain(self.said)) is not None
 
     def tools(self) -> tuple[Tool, ...]:
         return self.offer.tools
@@ -1073,12 +1096,25 @@ class Dealing:
         """A lookup sends words away. When the person can't know which ones, they see them first.
 
         Also how much it may say that nobody sees."""
-        if usable.only_asked and not self._wants_search(usable):
+        if usable.connector in ONLY_HERE:
+            return None, 0  # these words go nowhere
+        if usable.only_asked and not self._wants_search(usable) and not self._follows(usable, values):
             return {"what": "not_asked"}, 0
         doubt = self.origins.strange(usable.connector, values, usable.inputs, usable.description)
         if doubt.words is None:
             return None, doubt.bits
         return ({"what": "words", "words": doubt.words[:MOST_WORDS]} if doubt.words else {"what": "signs"}), 0
+
+    def _follows(self, usable: Usable, values: dict[str, Any]) -> bool:
+        """Whether a page is one that the person named, or that came out of a search with a yes in this reply."""
+        address = values.get("address")
+        if usable.connector != WEB or not isinstance(address, str) or self.wants_no_search():
+            return False
+        bare = re.sub(r"^https?://(?:www\.)?|[/#]+$", "", address.strip())
+        if len(bare) > 3 and re.search(rf"(?<![\w.@-]){re.escape(bare)}(?![\w-])", self.said):
+            return True
+        said_yes = any(row["connector"] == WEB and row["state"] == "done" for row in self.actions.of(self.message))
+        return said_yes and any(address.strip() in text for text in self.origins.results.get(WEB, []))
 
     def wants_no_search(self) -> bool:
         return forbids_search(self.said) != ""
@@ -1209,7 +1245,7 @@ class Dealing:
         if self._searched_in_vain() and not NO_RESULT.search(plain(text)):
             return EMPTY_SEARCH, "in_vain"
         if self._gives_up(text):
-            return LOOK_FIRST.format(names=self.names, days=""), ""
+            return self._look_first(), ""
         if self._hides_that_nobody_looked(text) and (why := self._day_unseen()):
             return why, "unseen"
         if DENIES.search(plain(text)) and not claims_it_searched(text) and (done := self.what_was_looked_up(True)):
@@ -1403,10 +1439,13 @@ class Dealing:
             if names_it(self.said, one.connector_name) or (web and (one.only_asked or _is_the_web(one.connector_name)))
         ))  # fmt: skip
 
+    def can_search(self) -> bool:
+        usable = self.connectors.usable(self.allowed, self.away)
+        return any(one.only_asked or _is_the_web(one.connector_name) for one in usable)
+
     def _cant_search(self) -> str:
         """Why the web can't be searched for this answer. "" when it can."""
-        usable = self.connectors.usable(self.allowed, self.away)
-        if any(one.only_asked or _is_the_web(one.connector_name) for one in usable):
+        if self.can_search():
             return ""
         silent = [name for _, _, name in self.silent() if _is_the_web(name)]
         return CANT_SEARCH.format(why=f", because {_quoted(silent)} can't be used now" if silent else "")
@@ -1433,14 +1472,23 @@ class Dealing:
 
     def _look_first(self, days: str = "") -> str:
         """What the model hears when it could have looked, or that it can't."""
-        can = [one for one in self.offer.by_name.values() if not one.changes]
-        return LOOK_FIRST.format(names=self.names, days=days) if can and not self.no_to_looking() else NO_TOOL
+        can = [
+            one for one in self.offer.by_name.values()
+            if not one.changes and one.connector != COMPUTER and not (days and one.connector in IDS)
+            and (one.connector != WEB or self._wants_search(one))
+        ]  # fmt: skip
+        names = _quoted(dict.fromkeys(one.connector_name for one in can))
+        if can and not self.no_to_looking():
+            return LOOK_FIRST.format(names=names, days=days)
+        return NOTHING_LOOKED_UP if self.built_in and not self.names else NO_TOOL
 
     def _gives_up(self, text: str) -> bool:
         """ "I don't know your garage code", when it could have looked in the notes."""
         if self._lookups() or self.origins.files or self.wants_no_search() or not re.search(r"[?؟]", self.said):
             return False
-        can = any(not one.changes and not one.only_asked for one in self.offer.by_name.values())
+        can = any(
+            not one.changes and not one.only_asked and one.connector != COMPUTER for one in self.offer.by_name.values()
+        )
         return can and bool(MINE.search(plain(self.said)) and DOESNT_KNOW.search(plain(text)))
 
     def _day_unseen(self) -> str:
@@ -1457,7 +1505,7 @@ class Dealing:
         asked = self._asked_days()
         rows = [row for row in self._seen_today() if row["connector"] in self._about_days()]
         if not asked:
-            return "" if rows else self._look_first()
+            return "" if rows else self._look_first(" ")
         unseen = [(first, last) for first, last in asked if not any(self._covers(row, first, last) for row in rows)]
         if not unseen:
             return ""
@@ -1704,10 +1752,6 @@ class Dealing:
         said = "; ".join(f'"{one.words}" is {one.first} ({dates.DAYS[one.first.weekday()]})' for one in named[:4])
         sent = ", ".join(str(day) for day in sorted(odd))
         return f"Nothing was sent yet. You wrote {sent}, but {said}. Call it again with the right date."
-
-
-def _is_the_web(name: str) -> bool:
-    return not THE_WEB.isdisjoint(re.findall(r"[^\W_]+", plain(name)))
 
 
 def _own_words(name: str) -> list[str]:

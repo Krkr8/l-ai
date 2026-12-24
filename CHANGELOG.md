@@ -4,9 +4,30 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-23
+## [0.2.0] - 2026-12-24
 
-The first version.
+The first public version.
+
+### Added
+
+- Tools that come with L-Ai: it can search the web and read pages, read files in a folder you choose, and see what your computer has. No account and no setup.
+- Reply to several passages in one message, each with a comment of its own.
+- **Update** in the sidebar when there is a new version.
+
+### Changed
+
+- L-Ai looks for a new version every six hours.
+- An answer that is right stays as it is. If one has to be corrected, the new one takes its place in one go.
+- A small model gets the time from L-Ai when you ask for it.
+
+### Fixed
+
+- The assistant said that it has no tools, or that it can't see something, and then wrote its answer a second time.
+- An empty window after the part of the system that draws the page had crashed.
+
+## 0.1.0 - 2026-12-23
+
+The first build. It was never published.
 
 ### Added
 
@@ -25,5 +46,5 @@ The first version.
 - Six styles, each in light and dark. The interface in English and Arabic.
 - Signed updates.
 
-[Unreleased]: https://github.com/Krkr8/l-ai/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/Krkr8/l-ai/releases/tag/v1.0.0
+[Unreleased]: https://github.com/Krkr8/l-ai/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Krkr8/l-ai/releases/tag/v0.2.0

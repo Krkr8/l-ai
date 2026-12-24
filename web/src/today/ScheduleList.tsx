@@ -105,7 +105,9 @@ async function turn(row: Row, on: boolean) {
 
 /** The connectors that have a tool for what is due on a day. */
 export async function whereItFits(ahead: number): Promise<WhatToLookUp[]> {
-  const ready = get().connectors.filter((one) => one.on && one.state === "ready" && !one.mail);
+  const ready = get().connectors.filter(
+    (one) => one.on && one.state === "ready" && !one.mail && !one.built_in,
+  );
   const found = await Promise.all(ready.map((one) => actions.previewLookup(one.id, ahead).catch(() => null)));
   return ready
     .filter((_, at) => found[at]?.tool)

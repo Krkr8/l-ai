@@ -133,6 +133,12 @@ export type Connector = {
   /** What the server calls itself. */
   server: string;
   mail: boolean;
+  /** One of the tools that L-Ai brings along. */
+  built_in: "web" | "files" | "computer" | null;
+  /** Where the files are that a model may read. */
+  folder: string | null;
+  /** The search that the person added, which is used in the place of the built-in one. */
+  instead?: string;
   count: number;
   changing: number;
   /** Tools that are new or have changed. */

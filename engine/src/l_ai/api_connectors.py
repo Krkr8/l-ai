@@ -66,7 +66,7 @@ class ConnectorsApi:
 
     async def change(self, request: Request) -> Response:
         values = await body(request)
-        if "token" in values:
+        if values.keys() & {"token", "folder"}:
             only_here(request)
         await self.connectors.change(request.path_params["id"], values)
         return JSONResponse({})

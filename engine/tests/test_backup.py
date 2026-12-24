@@ -187,7 +187,7 @@ def test_a_restored_chat_knows_what_was_refused_and_what_is_old(tmp_path: Path) 
 
             follow = await there.follow(page.chat)
             listed = follow.messages[1]["created"]
-            (connector,) = there.engine.connectors.all()
+            connector = there.engine.connectors.all()[-1]
             await there.http.patch(f"/api/connectors/{connector['id']}", json={"on": False})
             await there.http.patch(f"/api/chats/{page.chat}", json={"model": "fake-openai/echo"})
             await there.send(follow, "Is it in my list?")

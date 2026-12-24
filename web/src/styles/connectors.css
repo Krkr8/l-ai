@@ -448,7 +448,6 @@ h1 .refused {
 }
 .chosen small {
   color: var(--soft);
-  opacity: 0.85;
 }
 .chosen .setting {
   max-width: 26rem;
@@ -467,4 +466,14 @@ h1 .refused {
   .title-input {
     font-size: 24px;
   }
+}
+
+#connectors h3 {
+  padding: 18px 0 4px;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--soft);
+}
+#connectors .buttons {
+  margin-block-start: 14px;
 }

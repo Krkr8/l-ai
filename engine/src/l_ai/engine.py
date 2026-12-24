@@ -15,6 +15,7 @@ from .api_models import ModelsApi
 from .api_notes import NotesApi
 from .api_scheduled import ScheduledApi
 from .backups import Backups
+from .builtin import EXA, BuiltIn
 from .chats import Chats
 from .connectors import Connectors
 from .context import Memory
@@ -69,6 +70,10 @@ class Engine:
         self.sources = Sources(self.store, self.hub, self.settings, vault, self.server, self.downloads, addresses)
         self.sources.unfinished()
         self.connectors = Connectors(self.store, self.hub, vault, open_page)
+        self.connectors.own = BuiltIn(
+            self.store, self.files, self.settings.say, self.sources.models_folder, addresses.get("web", EXA)
+        )  # fmt: skip
+        self.connectors.own.prepare()
         self.actions = Actions(self.store, self.chats, self.connectors)
         self.actions.recover()
         self.replies = Replies(

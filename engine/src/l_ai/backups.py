@@ -15,6 +15,7 @@ from typing import Any
 
 from . import __version__, dates, places
 from .backup import SETTINGS, Damaged, Foreign, NoRoom, Plan, check_room, copy_into, read, write
+from .builtin import IDS
 from .chats import Chats
 from .dealing import Turns, wrapped
 from .files import Files
@@ -256,7 +257,7 @@ class Restoring:
         self.settings = backups.settings
         self.turns = Turns(self.store)
         self.plan = plan
-        self.connectors: dict[str, str] = {}  # id in the backup: id here
+        self.connectors: dict[str, str] = {id: id for id in IDS}  # id in the backup: id here
         self.added = dict.fromkeys(("chats", "messages", "projects", "connectors", "scheduled", "files"), 0)
 
     def run(self) -> dict[str, int]:

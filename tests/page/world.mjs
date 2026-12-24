@@ -50,7 +50,8 @@ export async function choose(page, list, name) {
 }
 
 /** The fake model server, in the place of every program and cloud. */
-const places = (address) => ({
+const places = (address, others) => ({
+  web: others ? `${others}/exa/mcp` : "http://127.0.0.1:9/mcp", // never the real one
   ollama: address,
   lmstudio: address,
   openai: `${address}/v1`,
@@ -63,7 +64,8 @@ const places = (address) => ({
 
 /** An engine that can be started, killed and started again on the same data. */
 export class Engine {
-  constructor(data, port, models, env = {}) {
+  constructor(data, port, models, env = {}, others) {
+    this.others = others;
     this.data = data;
     this.env = env;
     this.models = models;
@@ -82,7 +84,9 @@ export class Engine {
         L_AI_PAGE: join(root, "web/dist"),
         DBUS_SESSION_BUS_ADDRESS: "unix:path=/nowhere/at/all", // never the keyring of whoever runs this
         L_AI_TAILSCALE: "/nowhere/at/all", // never the one of whoever runs this
-        ...(this.models && { L_AI_PROVIDERS: JSON.stringify(places(this.models)) }),
+        L_AI_PROVIDERS: JSON.stringify(
+          this.models ? places(this.models, this.others) : { web: "http://127.0.0.1:9/mcp" },
+        ),
         ...this.env,
       },
       "pipe",
@@ -188,7 +192,7 @@ export async function world(test, plan = {}) {
   const seeding = start([join(root, "tests/page/seed.py"), data, models, JSON.stringify(plan)]);
   const seeded = await new Promise((done) => seeding.once("exit", done));
   if (seeded !== 0) throw new Error("the test data wasn't made");
-  const engine = new Engine(data, await freePort(), models, plan.env);
+  const engine = new Engine(data, await freePort(), models, plan.env, others?.address);
   const login = await engine.start();
   ending.push(() => engine.end());
   const added = {};

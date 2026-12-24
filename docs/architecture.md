@@ -50,6 +50,7 @@ flowchart LR
 | `models/`, `sources.py`                  | One interface for every kind of model: OpenAI's, Anthropic's and Ollama's protocol     |
 | `local.py`, `catalog.py`, `downloads.py` | Running model files with llama.cpp, the suggested models, downloads with checksums     |
 | `connectors.py`, `link.py`, `signing.py` | Connectors, the MCP protocol, signing in                                               |
+| `builtin.py`, `folder.py`                | What comes with L-Ai: the web, a folder to read in, the specs of the computer          |
 | `dealing.py`, `actions.py`               | What a reply does with tools: what happens at once, what waits for a click             |
 | `origins.py`, `leaks.py`                 | Where the words of a lookup come from, and how much could be hidden in them            |
 | `mainfile.py`, `projects.py`, `files.py` | The main file with its versions, projects, attached files                              |

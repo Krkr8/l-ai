@@ -8,18 +8,22 @@ import re
 import sqlite3
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit, urlunsplit
 
 from . import toolbox
+from .builtin import COMPUTER, FILES, SCHEME, WEB
 from .chats import NotFound
 from .hub import Hub
 from .models.base import is_this_computer
 from .store import Store, new_id
 from .toolbox import Usable
 from .vault import Vault
+from .words import plain
 
 if TYPE_CHECKING:  # loading these takes a moment, so it happens when a connector is used
+    from .builtin import BuiltIn
     from .link import Found, LinkProblem, Outcome
     from .signing import Signing, Where
 
@@ -47,6 +51,7 @@ class Connectors:
         self.open_page = open_page
         self.port = 8750
         self.description = DESCRIPTION
+        self.own: BuiltIn | None = None  # the tools that L-Ai brings along
         self._signing: Signing | None = None
         self._challenges: dict[str, Any] = {}  # what a server wants to have allowed
         self._looking: dict[str, asyncio.Lock] = {}
@@ -65,7 +70,8 @@ class Connectors:
             )
         }
         return [
-            _brief(row, counts.get(row["id"])) for row in self.store.all("SELECT * FROM connectors ORDER BY created_at")
+            _brief(row, counts.get(row["id"])) | ({"instead": self.own_search()} if row["id"] == WEB else {})
+            for row in self.store.all("SELECT * FROM connectors ORDER BY created_at")
         ]
 
     def row(self, id: str) -> sqlite3.Row:
@@ -124,13 +130,21 @@ class Connectors:
         name = " ".join(name.split())
         if not name or len(name) > 40:
             raise CantConnect("not_understood")
-        if self.store.one("SELECT 1 FROM connectors WHERE name = ? COLLATE NOCASE AND id != ?", name, but):
+        if self.store.one(
+            "SELECT 1 FROM connectors WHERE name = ? COLLATE NOCASE AND id != ? AND " + THEIRS, name, but
+        ):
             raise CantConnect("name_taken")
         return name
 
     async def change(self, id: str, values: dict[str, Any]) -> None:
         row = self.row(id)
         new: dict[str, Any] = {}
+        if "folder" in values:
+            new |= self._folder(id, values["folder"])
+        if is_built_in(row) and values.keys() & {"name", "token"}:
+            raise CantConnect("not_understood")
+        if id == FILES and values.get("on") and not (new.get("server") or json.loads(row["server"]).get("folder")):
+            raise CantConnect("no_folder")
         if token := values.get("token"):
             if not isinstance(token, str) or not row["token"]:
                 raise CantConnect("not_understood")
@@ -154,8 +168,20 @@ class Connectors:
             self.look_soon([id])
         self.tell()
 
+    def _folder(self, id: str, folder: Any) -> dict[str, Any]:
+        """The folder that a model may look into. None: no longer any."""
+        if id != FILES or not (folder is None or isinstance(folder, str)):
+            raise CantConnect("not_understood")
+        if folder is None:
+            return {"server": "{}", "enabled": 0}
+        if not Path(folder).is_absolute() or not Path(folder).is_dir():
+            raise CantConnect("no_folder")
+        return {"server": json.dumps({"folder": folder}), "enabled": 1}
+
     async def remove(self, id: str) -> None:
         row = self.row(id)
+        if is_built_in(row):
+            raise CantConnect("not_understood")
         if row["local_only"]:
             self._keep_here(id)
         if row["signed"]:
@@ -189,6 +215,8 @@ class Connectors:
 
         async with self._looking.setdefault(id, asyncio.Lock()):
             row = self.row(id)
+            if is_built_in(row):
+                return None
             try:
                 found = await look(row["address"], await self._auth(row))
                 self._take(id, found)
@@ -268,11 +296,17 @@ class Connectors:
             "SELECT tools.*, connectors.name AS connector_name, local_only, only_asked FROM tools "
             "JOIN connectors ON connectors.id = connector WHERE " + USABLE + " ORDER BY created_at, position"
         )
-        return [
+        found = [
             _usable(row)
             for row in rows
             if (allowed is None or row["connector"] in allowed) and not (away and row["local_only"])
         ]
+        return [one for one in found if one.connector != WEB] if self.own_search() else found
+
+    def own_search(self) -> str:
+        """The search that the person added. Then that one is used, or none when it is off, and not the built-in one."""
+        names = (row["name"] for row in self.store.all("SELECT name FROM connectors WHERE " + THEIRS))
+        return next((name for name in names if is_the_web(name)), "")
 
     def find_usable(self, id: str, tool: str) -> Usable | None:
         row = self.store.one(
@@ -299,14 +333,21 @@ class Connectors:
         return [name for _, name in self.turned_off(allowed)]
 
     def turned_off(self, allowed: list[str] | None) -> list[tuple[str, str]]:
-        rows = self.store.all("SELECT id, name FROM connectors WHERE NOT enabled ORDER BY created_at")
+        """Not the tools that L-Ai brings along: nobody asks for those by their name."""
+        rows = self.store.all(
+            "SELECT id, name FROM connectors WHERE NOT enabled AND " + THEIRS + " ORDER BY created_at"
+        )
         return [(row["id"], row["name"]) for row in rows if allowed is None or row["id"] in allowed]
+
+    def theirs(self) -> bool:
+        """Whether the person has added any connector."""
+        return self.store.one("SELECT 1 FROM connectors WHERE " + THEIRS) is not None
 
     def left_out(self, allowed: list[str] | None) -> list[tuple[str, str]]:
         """Those that work, but that the project of the chat doesn't use."""
         if allowed is None:
             return []
-        rows = self.store.all("SELECT id, name FROM connectors WHERE enabled ORDER BY created_at")
+        rows = self.store.all("SELECT id, name FROM connectors WHERE enabled AND " + THEIRS + " ORDER BY created_at")
         return [(row["id"], row["name"]) for row in rows if row["id"] not in allowed]
 
     def with_days(self) -> set[str]:
@@ -324,10 +365,11 @@ class Connectors:
     def waiting(self, allowed: list[str] | None) -> list[tuple[str, str]]:
         """The ids and names of those that are on, but do nothing until the person has looked at their tools."""
         rows = self.store.all(
-            "SELECT id, name FROM connectors WHERE enabled AND (confirmed_at IS NULL OR EXISTS (SELECT 1 FROM tools "
-            "WHERE connector = connectors.id AND NOT gone AND confirmed IS NOT print)) AND NOT EXISTS (SELECT 1 FROM "
-            "tools JOIN connectors AS its ON its.id = connector WHERE connector = connectors.id AND NOT gone AND "
-            "its.confirmed_at IS NOT NULL AND confirmed = print) ORDER BY created_at"
+            f"SELECT id, name FROM connectors WHERE enabled AND {THEIRS} AND (confirmed_at IS NULL OR EXISTS "
+            "(SELECT 1 FROM tools WHERE connector = connectors.id AND NOT gone AND confirmed IS NOT print)) "
+            "AND NOT EXISTS (SELECT 1 FROM tools JOIN connectors AS its ON its.id = connector "
+            "WHERE connector = connectors.id AND NOT gone AND its.confirmed_at IS NOT NULL AND confirmed = print) "
+            "ORDER BY created_at"
         )
         return [(row["id"], row["name"]) for row in rows if allowed is None or row["id"] in allowed]
 
@@ -343,7 +385,7 @@ class Connectors:
         """Those whose tools weren't asked for in a while."""
         return [
             row["id"]
-            for row in self.store.all("SELECT id, looked_at FROM connectors")
+            for row in self.store.all("SELECT id, looked_at FROM connectors WHERE " + THEIRS)
             if row["id"] in ids and (row["looked_at"] or 0) < time.time() - FRESH
         ]
 
@@ -369,7 +411,8 @@ class Connectors:
         """Opens the browser where the person signs in. Gives the address too, in case nothing opened."""
         from .signing import SignInProblem
 
-        self.row(id)
+        if is_built_in(self.row(id)):
+            raise CantConnect("not_understood")
         await self.vault.ready()  # better to ask about the keyring now than after the sign-in
         if client_id:
             self._set(id, client_id=client_id, issuer=None)
@@ -412,6 +455,12 @@ class Connectors:
         from .link import LinkProblem, Outcome, call
 
         row = self.row(usable.connector)
+        if is_built_in(row):
+            assert self.own
+            outcome = await self.own.call(usable.name, values, LOOKUP)
+            self._set(usable.connector, used_at=time.time())
+            self.tell()
+            return outcome
         server = json.loads(row["server"])
         patience = CHANGE if usable.changes else LOOKUP
         outcome = await call(row["address"], await self._auth(row), server, usable.name, values, patience)
@@ -446,7 +495,18 @@ def _names(inputs: str) -> list[str]:
     return list(about) if isinstance(about, dict) else []
 
 
+NAMES_OF_THE_WEB = {"web", "search", "internet", "browser", "google", "exa", "الويب"}
+THEIRS = f"address NOT LIKE '{SCHEME}%'"  # the connectors that the person added
 USABLE = "connectors.enabled AND confirmed_at IS NOT NULL AND tools.enabled AND NOT gone AND confirmed = print"
+
+
+def is_the_web(name: str) -> bool:
+    """Whether a connector with this name searches there."""
+    return not NAMES_OF_THE_WEB.isdisjoint(re.findall(r"[^\W_]+", plain(name)))
+
+
+def is_built_in(row: sqlite3.Row) -> bool:
+    return str(row["address"]).startswith(SCHEME)
 
 
 def tidy(address: str) -> str:
@@ -488,6 +548,8 @@ def _brief(row: sqlite3.Row, counts: sqlite3.Row | None) -> dict[str, Any]:
         "signed": "token" if row["token"] else "yes" if row["signed"] else "no",
         "own_id": bool(row["client_id"]),
         "server": server.get("title") or server.get("name") or "",
+        "built_in": {WEB: "web", FILES: "files", COMPUTER: "computer"}.get(row["id"]),
+        "folder": server.get("folder") if row["id"] == FILES else None,
         "mail": _is_mail(row, counts["names"] if counts else ""),
         "count": counts["tools"] if counts else 0,
         "changing": counts["changes"] if counts else 0,

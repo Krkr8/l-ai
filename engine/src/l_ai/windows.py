@@ -89,6 +89,12 @@ if sys.platform == "win32":
 
     DISPLAYS = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
 
+    def processor() -> str:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+            return str(winreg.QueryValueEx(key, "ProcessorNameString")[0])
+
     def cards() -> list[tuple[str, int]]:
         """The graphics cards: name and bytes of their own memory."""
         found = []

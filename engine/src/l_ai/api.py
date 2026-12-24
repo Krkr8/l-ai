@@ -232,6 +232,9 @@ class Api:
             self.sources.server.rest_later()
         if "language" in values:
             self.hub.tell("scheduled", scheduled=self.scheduled())  # the ready messages speak it too
+            if self.connectors.own:
+                self.connectors.own.prepare()  # and the names of its own tools
+                self.connectors.tell()
         return JSONResponse({})
 
     async def on_desktop(self, request: Request) -> Response:

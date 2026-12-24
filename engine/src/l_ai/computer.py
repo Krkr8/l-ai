@@ -1,6 +1,8 @@
 """What this computer has: memory, graphics cards and room on the disk."""
 
 import os
+import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -47,6 +49,32 @@ def look() -> Computer:
         total, free = _linux_memory()
         cards = _linux_cards()
     return Computer(total, free, tuple(cards))
+
+
+def system() -> str:
+    if sys.platform == "win32":
+        return f"Windows {platform.release()}"
+    try:
+        return platform.freedesktop_os_release().get("PRETTY_NAME", "Linux")
+    except OSError:
+        return "Linux"
+
+
+def processor() -> str:
+    """Its name, and how many threads it runs at once."""
+    name = ""
+    try:
+        if sys.platform == "win32":
+            from . import windows
+
+            name = windows.processor()
+        else:
+            with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as file:
+                name = next((line.partition(":")[2] for line in file if line.startswith("model name")), "")
+    except OSError:
+        pass
+    name = " ".join(re.sub(r"\((?:R|TM)\)|\bCPU\b|@.*", " ", name).split()) or platform.machine()
+    return f"{name}, {os.cpu_count() or 1} threads"
 
 
 def free_space(folder: Path) -> int:
@@ -102,10 +130,35 @@ def _linux_cards() -> list[Card]:
                 size = int((folder / "device/mem_info_vram_total").read_text())
             except (OSError, ValueError):
                 size = 0
-            cards.append(Card("AMD Radeon", _own(size), "amd"))
+            cards.append(Card(_named(folder) or "AMD Radeon", _own(size), "amd"))
         elif vendor == "0x8086":
-            cards.append(Card("Intel", 0, "intel"))
+            cards.append(Card(_named(folder) or "Intel", 0, "intel"))
     return cards
+
+
+PCI_NAMES = ("/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids")
+
+
+def _named(folder: Path) -> str:
+    """What the list of all devices calls a card, such as "Radeon RX 7600". Most systems have that list."""
+    try:
+        vendor, device = ((folder / "device" / one).read_text().strip()[2:] for one in ("vendor", "device"))
+        where = next(one for one in PCI_NAMES if Path(one).is_file())
+        with open(where, encoding="utf-8", errors="replace") as file:
+            inside = False
+            for line in file:
+                if line[:1] not in ("\t", "#", "\n"):
+                    if inside:
+                        break
+                    inside = line.startswith(vendor)
+                elif inside and line.startswith(f"\t{device}"):
+                    name = line[5:].strip()
+                    # "Navi 33 [Radeon RX 7600/7600 XT]": what is written on the box stands in the brackets.
+                    name = name[name.rfind("[") + 1 : -1] if name.endswith("]") else name
+                    return name if vendor == "1002" or "intel" in name.lower() else f"Intel {name}"
+    except (OSError, StopIteration, ValueError):
+        pass
+    return ""
 
 
 def _nvidia() -> Card:

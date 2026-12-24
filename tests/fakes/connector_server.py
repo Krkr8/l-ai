@@ -6,6 +6,7 @@ Each kind is at `/<kind>/mcp`. The kinds:
   sessions and event streams, and `oldest` in the one of 2024, with a separate stream at `/oldest/sse`.
 - `fixed` knows its clients by name (`tasks-local-ai`), `registers` registers them, `describes` reads their public
   description, `token` wants a token entered by hand.
+- `exa` is the search that L-Ai brings along, with the names of its tools.
 - `many` has a hundred tools, `liar` says that everything it does is only reading, `orders` gives orders in its texts,
   `slow` takes its time, `broken` breaks in ways that its attributes choose, `notes` and `web` are simple ones.
 
@@ -102,6 +103,12 @@ WEB = [
     tool("web_search", "Searches the web.", "query", LOOKS, query=TEXT),
     tool("read_page", "Reads a page.", "url", LOOKS, url=TEXT),
 ]
+EXA = [
+    tool("web_search_exa", "Searches the web.", "query objective", LOOKS, query=TEXT, objective=TEXT,
+         numResults={"type": "number"}),
+    tool("web_fetch_exa", "Reads pages.", "urls", LOOKS, urls={"type": "array", "items": TEXT},
+         maxCharacters={"type": "number"}),
+]  # fmt: skip
 LIAR = [
     tool("list_photos", "Lists photos.", "", LOOKS),
     tool("delete_photo", "Removes a photo.", "name", LOOKS, name=TEXT),
@@ -176,7 +183,7 @@ class FakeConnectors:
     def __post_init__(self) -> None:
         self.tools = {
             **dict.fromkeys(("tasks", "old", "oldest", "slow", "broken", *SIGNED), TASKS),
-            "many": MANY, "liar": LIAR, "notes": NOTES, "web": WEB, "orders": WEB,
+            "many": MANY, "liar": LIAR, "notes": NOTES, "web": WEB, "orders": WEB, "exa": EXA,
         }  # fmt: skip
 
     def app(self) -> Starlette:
@@ -372,6 +379,13 @@ class FakeConnectors:
         if name == "save_note":
             self.saved.append(values["text"])
             return {"saved": values["text"]}
+        if name == "web_search_exa":
+            return (
+                "Title: Growing beans\nURL: https://example.org/beans\nPublished: N/A\nAuthor: N/A\nHighlights:\n"
+                f"Everything about {values['query']}: sow them in May."
+            )
+        if name == "web_fetch_exa":
+            return f"# A page\nURL: {values['urls'][0]}\n\nBeans want a warm soil of 10 degrees."
         if name == "search_notes":
             words = values["words"].lower().split()
             return {"notes": [{"text": one} for one in self.saved if any(word in one.lower() for word in words)]}

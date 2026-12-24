@@ -168,6 +168,10 @@ class World:
             (await self.http.patch(f"/api/connectors/{found['id']}", json=more)).raise_for_status()
         return await self.agree(found)
 
+    async def without_the_web(self) -> None:
+        """Switches off the search that L-Ai brings along."""
+        (await self.http.patch("/api/connectors/l-ai-web", json={"on": False})).raise_for_status()
+
     async def agree(self, found: dict[str, Any]) -> dict[str, Any]:
         tools = {one["name"]: {"print": one["print"], "changes": one["changes"], "on": True} for one in found["tools"]}
         answer = await self.http.put(f"/api/connectors/{found['id']}/tools", json={"tools": tools})
@@ -238,6 +242,7 @@ async def world(folder: Path, before: World | None = None) -> AsyncIterator[Worl
             "google": f"{fake_home}/v1beta",
             "openrouter": f"{fake_home}/many/v1",
             "files": f"{fake_home}/files",
+            "web": f"http://127.0.0.1:{connector_socket.getsockname()[1]}/exa/mcp",
         },
         opened.append,
         lambda title, text, chat: noticed.append((title, text, chat)),

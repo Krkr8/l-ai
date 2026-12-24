@@ -13,6 +13,7 @@ from typing import Any, Protocol
 
 from . import circles, dates, titles
 from .actions import Actions
+from .builtin import COMPUTER, FILES, IDS, WEB
 from .chats import Chats, NotFound
 from .connectors import Connectors
 from .context import Memory, Said, shorten, tokens, weight, with_summary
@@ -26,7 +27,7 @@ from .models import Ended, Image, Model, ModelProblem, Request, Text, Thought, T
 from .models.base import PICTURE, whole
 from .projects import Projects
 from .settings import Settings
-from .words import MARKS
+from .words import MARKS, plain
 
 log = logging.getLogger(__name__)
 
@@ -102,11 +103,27 @@ NO_SEARCH = (
     "time: results, winners, prices, news, who holds an office. If it is about that, say in one or two sentences that "
     "you can't know it without a search, and give no name and no number."
 )
-NO_TOOLS_YET = (
-    "The person hasn't connected any tools to this app. So you can't search the web, open files on their computer, set "
-    "reminders or change anything outside of this chat. When they ask for such a thing, or what tools you have, say so "
-    "in one or two sentences, and that they can connect tools in the settings of this app under Connectors. Then help "
-    "with what you can do right here. Otherwise don't mention it."
+BUILT_IN = (
+    "You have tools that are built into this app: {what}. Use one only when the question can't be answered well "
+    "without it, and never for a greeting or small talk."
+)
+CAN = {
+    WEB: "you can search the web and read pages there (the app may ask the person first)",
+    FILES: 'you can look into the folder "{folder}" on the person\'s computer and read the files in it',
+    COMPUTER: "you can see what the person's computer has, such as its processor, memory and graphics card",
+}
+CANT = (
+    "What you can't do right now: {what}. When the person asks for that, or what you have access to, say so in one or "
+    "two sentences and where they can change it, and go on with what you can do. Otherwise don't mention it."
+)
+NO_WEB = "search the web (the person can switch that on in the settings of this app, under Connectors)"
+NO_FILES = "open files on their computer (they can choose a folder for you in the settings, under Connectors)"
+NO_COMPUTER = "see what their computer has (they can switch that on in the settings, under Connectors)"
+NO_APPS = "reach their calendar, tasks, mail or other apps (they can connect those in the settings, under Connectors)"
+NO_TOOLS = "search the web, open files on their computer or reach other apps, because this model can't use tools"
+CLOCK = "It is {time} now, on the clock of the person's computer."
+ASKS_THE_TIME = re.compile(
+    r"\b(?:time|clock|hours?|minutes?|uhr\w*|spat|stunden?|minuten?)\b|ساعه|الوقت|دقيقه|دقايق|دقائق"
 )
 IN_CIRCLES = (
     "[From the app, not from the person: you began to repeat the same words without end, so that was stopped. Answer "
@@ -583,12 +600,16 @@ class Replies:
 
     # --- what the model gets
 
-    def _system(self, chat: str, model: str | None, limit: int, notes: list[dict[str, Any]], dealing: Dealing) -> str:
+    def _system(self, chat: str, model: str | None, limit: int, notes: list[dict[str, Any]], dealing: Dealing,
+                knows_tools: bool) -> str:  # fmt: skip
         parts = [SYSTEM.format(name=self.settings["name"], today=dates.named(datetime.now().date()))]
+        if ASKS_THE_TIME.search(plain(dealing.said)):
+            parts.append(CLOCK.format(time=datetime.now().strftime("%H:%M")))
+        if dealing.names:
+            parts.append(TOOLS.format(names=dealing.names))
+        parts += self._built_in(dealing, knows_tools)
         if dealing.offer.by_name:
-            parts += [TOOLS.format(names=dealing.names), RESULTS]
-        elif not self.connectors.all():
-            parts.append(NO_TOOLS_YET)
+            parts.append(RESULTS)
         for what, told in (("is_off", OFF), ("waits", WAITING), ("not_here", NOT_HERE)):
             if names := [name for why, _, name in dealing.silent() if why == what]:
                 parts.append(told.format(names=_quoted(names)))
@@ -618,6 +639,25 @@ class Replies:
             parts.append(PROJECT.format(name=project["name"], text=fitting))
             dealing.origins.notes.append(project["instructions"])
         return "\n\n".join(parts)
+
+    def _built_in(self, dealing: Dealing, knows_tools: bool) -> list[str]:
+        """What the tools of the app itself can do for this answer, and what is missing."""
+        if not knows_tools:
+            return [CANT.format(what=NO_TOOLS)]
+        there = dealing.built_in
+        folder = self.connectors.own.folder() if self.connectors.own else None
+        can = [CAN[id].format(folder=folder.name if folder else "") for id in CAN if id in there]
+        found = [BUILT_IN.format(what="; ".join(can))] if can else []
+        usable = {one.connector for one in self.connectors.usable(dealing.allowed, dealing.away)}
+        search = dealing.can_search()
+        cant = [
+            words
+            for id, words in ((WEB, NO_WEB), (FILES, NO_FILES), (COMPUTER, NO_COMPUTER))
+            if id not in usable and not (id == WEB and search)
+        ]
+        if not self.connectors.theirs():
+            cant.append(NO_APPS)
+        return [*found, *([CANT.format(what="; ".join(cant))] if cant else [])]
 
     def _dealing(self, chat: str, message: str, away: bool) -> Dealing:
         """Everything this reply needs to know for using connectors."""
@@ -722,9 +762,9 @@ class Replies:
                     self.connectors.look_soon(
                         self.connectors.old({one.connector for one in dealing.offer.by_name.values()})
                     )
-                elif self.connectors.usable(dealing.allowed, away):
+                elif any(one.connector not in IDS for one in self.connectors.usable(dealing.allowed, away)):
                     notes.append({"what": "no_tools"})
-                system = self._system(chat, name, limit, notes, dealing)
+                system = self._system(chat, name, limit, notes, dealing, bool(knows_tools))
                 said = await self._said(chat, message, model, limit, notes, dealing)
                 if any("<file " in one.turn.text for one in said):
                     system += f"\n\n{MATERIAL}"
@@ -744,9 +784,7 @@ class Replies:
             if fitted.summed_up:
                 self._end_step(chat, message)
             whole = with_summary(system, fitted.summary)
-            request = Request(
-                whole, (*fitted.turns, *turns), tools, writing, think, careful=bool(dealing.offer.by_name)
-            )
+            request = Request(whole, (*fitted.turns, *turns), tools, writing, think, careful=bool(dealing.names))
             text, thought, calls, ended = "", "", [], None
             looked, kept = 0, None  # what is left of it when it only repeats itself
             marks = Marks()

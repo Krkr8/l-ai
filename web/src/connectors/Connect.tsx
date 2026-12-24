@@ -1,4 +1,4 @@
-import { ChevronRight, Globe, Link as LinkIcon } from "lucide-react";
+import { ChevronRight, Link as LinkIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Toggle } from "../models/Picker";
 import { CopyText } from "../pieces/Copy";
@@ -11,8 +11,8 @@ import type { Connector } from "../state/types";
 import { problem, t, type Word } from "../words";
 import { type Choice, Tools } from "./Tools";
 
-/** Where a search of the web is free and needs no account. Nothing is sent there until somebody adds it. */
-export const EXA = { address: "https://mcp.exa.ai/mcp", host: "mcp.exa.ai" };
+/** Where L-Ai searches the web by itself. Somebody can also add it with an account of their own. */
+const EXA = "mcp.exa.ai";
 /** Where a server has to send people back to, when its client was made by hand. */
 const CALLBACK = "http://127.0.0.1:8750/callback";
 
@@ -141,7 +141,6 @@ export const Field = ({ name, value, change, secret, hint, first, own, most }: F
 type AddressProps = { first: { address: string; name: string }; done: (id: string) => void };
 
 function Address({ first, done }: AddressProps) {
-  const connectors = useKnown((known) => known.connectors);
   const [address, setAddress] = useState(first.address);
   const [name, setName] = useState(first.name);
   const [client, setClient] = useState("");
@@ -149,8 +148,7 @@ function Address({ first, done }: AddressProps) {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState("");
-  const exa = address.includes(EXA.host);
-  const offered = !exa && !connectors.some((one) => one.address.includes(EXA.host));
+  const exa = address.includes(EXA);
   const form = useRef<HTMLFormElement>(null);
   const connect = async () => {
     const missing = address.trim() ? (name.trim() ? "" : "name") : "address";
@@ -226,29 +224,6 @@ function Address({ first, done }: AddressProps) {
           {t(busy ? "connect.asking" : "add.connect")}
         </button>
       </div>
-      {offered && (
-        <>
-          <h3>{t("connect.suggested")}</h3>
-          <ul className="rows">
-            <li>
-              <button
-                type="button"
-                onClick={() => {
-                  setAddress(EXA.address);
-                  setName(t("connect.exa_name"));
-                }}
-              >
-                <Globe size={18} />
-                <span className="two">
-                  {t("connect.exa")}
-                  <small>{t("connect.exa_why")}</small>
-                </span>
-                <ChevronRight size={16} className="turns" />
-              </button>
-            </li>
-          </ul>
-        </>
-      )}
     </form>
   );
 }

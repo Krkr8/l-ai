@@ -30,7 +30,7 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./L-Ai_*.AppImage
 
 **Ollama or LM Studio isn't found.** The program has to be running. In LM Studio, its server has to be switched on under **Developer**.
 
-**The answer is wrong.** Small models make mistakes and sound sure about them. Try a larger one, or give it something to look things up with, such as a [connector for web search](connectors.md#web-search).
+**The answer is wrong.** Small models make mistakes and sound sure about them. Try a larger one, or ask it to [search the web](connectors.md#what-comes-with-l-ai).
 
 **The assistant doesn't use my connectors.** Some models can't, and L-Ai says so below the reply. The smallest suggested model that works well with connectors is Qwen3.5 4B. It also helps to name the connector: "Look in Tasks what is due tomorrow".
 

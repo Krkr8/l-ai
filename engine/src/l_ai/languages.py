@@ -48,6 +48,10 @@ TEXTS: dict[str, tuple[str, str]] = {
         "You can close this tab and go back to L-Ai.",
         "يمكنك إغلاق هذه الصفحة والعودة إلى L-Ai.",
     ),
+    # The tools that L-Ai brings along, among the connectors.
+    "l-ai-web": ("Web", "الويب"),
+    "l-ai-files": ("Files", "الملفات"),
+    "l-ai-computer": ("Computer specs", "مواصفات الحاسوب"),
     # What a browser shows instead of the page.
     "door.used": (
         "This link was already used. Open L-Ai from its window or its tray icon.",

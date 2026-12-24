@@ -10,6 +10,7 @@ A calm home for your AI chats, on your own computer. You bring the model and the
 L-Ai is a desktop app for Windows and Linux. It is for people who want one quiet place for their AI chats and who want to know where their words go. There are no accounts, and there is no server of ours.
 
 - **Your model.** Use a model file, [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), or a key for OpenAI, Anthropic, Google, DeepSeek or OpenRouter. If you have none, L-Ai suggests a free one that fits your computer. Models that run elsewhere are always marked.
+- **It can look things up.** It searches the web, reads files in a folder you choose, and knows what your computer has. No account and no setup.
 - **Your tools.** Paste the address of any app that speaks [MCP](https://modelcontextprotocol.io), such as a task list, and your assistant can look things up there. It asks before every change and shows the exact values.
 - **One main file.** Write down what every chat should know. It is a plain Markdown file.
 - **The rest of it.** Projects, search in all chats, attached files, messages that come by themselves at a time you choose, a quick box over any window, backups, and an interface in English and Arabic.
@@ -80,8 +81,10 @@ Details, and which models suit which computer: [Models](docs/models.md).
 
 ## Add a connector
 
+Searching the web, reading a folder and looking at the computer [come with L-Ai](docs/connectors.md#what-comes-with-l-ai). For everything else:
+
 1. Open **Settings**, scroll to **Connectors** and click **Add a connector**.
-2. Paste the MCP address of the app, give it a name and click **Connect**. For web search, click **Web search with Exa**: it is free and needs no account.
+2. Paste the MCP address of the app, give it a name and click **Connect**.
 3. Sign in on the app's own page if it asks.
 4. Look at what it can do. Everything under **Looks things up** is used without asking, except [in some cases](docs/connectors.md#why-a-lookup-sometimes-asks), such as a web search you didn't ask for. Everything under **Can change things** asks you every time. Click **Use it like this**.
 
@@ -93,12 +96,13 @@ L-Ai can open the same chats on your iPhone and on another computer, through you
 
 ## What leaves your computer
 
-With a model on your computer and no connectors, your chats don't leave it. This is what can:
+With a model on your computer, your chats don't leave it. This is what can:
 
 | What                                                                                                                                         | Where to                            | When                                                            |
 | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------- |
 | Your chat with its files, project instructions and what connectors answered in it, for a chat with a model in a cloud or on another computer | The provider or computer you chose  | With every message. The chat says so above the box              |
 | Your main file, for the same                                                                                                                 | The same                            | Only if you switch it on. It is off at first                    |
+| The words of a web search, or the address of a page to read                                                                                  | Exa, a search company               | When you ask for a search, or after your yes                    |
 | The values shown in the chat, when a connector is used                                                                                       | That connector                      | Lookups mostly at once, changes only after your yes             |
 | A request for its list of tools                                                                                                              | That connector                      | When you add it, and while you use it                           |
 | What your phone or laptop shows, if you turned that on                                                                                       | Your own devices, through Tailscale | While you use L-Ai there                                        |

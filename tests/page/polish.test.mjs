@@ -315,7 +315,7 @@ describe("polish", { concurrency: process.env.CI ? 2 : 6 }, () => {
 
     await to(page, "#/settings/connectors");
     await button(page, "Add a connector").first().click();
-    await sheet.getByRole("button", { name: /Web search with Exa/ }).waitFor();
+    await sheet.getByLabel("Address").waitFor();
     await page.waitForTimeout(400); // until it stands still
     const tall = (await sheet.boundingBox()).height;
     await sheet.getByLabel("Address").fill("http://local");

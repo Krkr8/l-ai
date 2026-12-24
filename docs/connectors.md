@@ -1,8 +1,22 @@
 # Connectors
 
-A connector lets your assistant look things up and do things in another app, such as a task list, a calendar or a web search. The app has to speak [MCP](https://modelcontextprotocol.io) and have an address. You find that address on the app's website, often under "MCP", "AI" or "Integrations".
+A connector lets your assistant look things up and do things. Three [come with L-Ai](#what-comes-with-l-ai); others you [add yourself](#add-one).
 
-## Add one
+## What comes with L-Ai
+
+You find them in **Settings**, under **Connectors**. All three only look, and none can change anything.
+
+- **Web** searches the web and reads pages. It is on. When you ask for a search, it searches; otherwise it asks first. The words of a search and the address of a page go to [Exa](https://exa.ai), a search company on the internet. No account is needed. Addresses in your own network are never sent.
+- **Files** reads in one folder that you choose, with everything in it: texts, tables, code and PDFs. It is off until you click **Choose a folder**. Nothing outside that folder can be opened, and hidden files are left out. What it reads stays with models on your computer, unless you switch off **Only with local models**.
+- **Computer specs** tells your assistant which processor, memory and graphics card you have, and which models run on them. It is on, and is used when you ask about your computer. The name of your computer isn't in it.
+
+If you add a web search of your own, L-Ai uses that one and not Exa's.
+
+## Your own
+
+A connector of your own leads to another app, such as a task list or a calendar. The app has to speak [MCP](https://modelcontextprotocol.io) and have an address. You find that address on the app's website, often under "MCP", "AI" or "Integrations".
+
+### Add one
 
 1. Open **Settings**, scroll to **Connectors** and click **Add a connector**.
 2. Paste the address, for example `https://example.org/mcp`, and give it a name. The assistant knows it by this name, so a plain one such as "Tasks" works best. Click **Connect**.
@@ -52,7 +66,7 @@ Afterwards the card says what happened. If the connection broke in the middle, i
 
 ## Why a lookup sometimes asks
 
-A lookup sends words to another app. A web page or a mail could try to talk the assistant into sending something private that way. So L-Ai asks first when the words of a lookup didn't come from you, and marks them. With **Ask before searching**, it also asks whenever you didn't ask for a search yourself. Only a clear order counts as asking for one, such as “Search the web for …”. If you write that you don't want a search, there is none. This is on for **Web search with Exa**, and you can switch it on or off for every connector. One **No** is enough: L-Ai then answers without looking anything up.
+A lookup sends words to another app. A web page or a mail could try to talk the assistant into sending something private that way. So L-Ai asks first when the words of a lookup didn't come from you, and marks them. With **Ask before searching**, it also asks whenever you didn't ask for a search yourself. Only a clear order counts as asking for one, such as “Search the web for …”. If you write that you don't want a search, there is none. This is on for **Web**, and you can switch it on or off for every connector. One **No** is enough: L-Ai then answers without looking anything up.
 
 This protection has limits. They are written down in [Privacy and security](privacy-and-security.md#what-this-cant-do).
 
@@ -60,17 +74,13 @@ This protection has limits. They are written down in [Privacy and security](priv
 
 With this switch, what a connector knows never reaches a model in a cloud. This also counts for older answers in the same chat, and it stays that way for them when you switch it off later. L-Ai switches it on by itself for connectors that look like mail.
 
-## Web search
-
-**Web search with Exa** needs no account. Exa is a company on the internet, and the words of every search go there.
-
 ## Projects
 
 In a project you can choose which connectors its chats may use.
 
 ## Remove one
 
-**On** switches a connector off without forgetting anything. **Remove** also deletes its sign-in from your computer. What it was used for stays in your chats.
+**On** switches a connector off without forgetting anything. **Remove** also deletes its sign-in from your computer. Those that come with L-Ai can be switched off, but not removed. What it was used for stays in your chats.
 
 ## For people who run their own server
 

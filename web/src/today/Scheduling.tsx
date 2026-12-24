@@ -95,7 +95,8 @@ function Form({ id, first, entered, kept }: FormProps) {
   const [more, setMore] = useState(false);
   const base = useId();
   const choices = useChoices();
-  const connectors = useKnown((known) => known.connectors);
+  const known = useKnown((known) => known.connectors);
+  const connectors = known.filter((one) => !one.built_in);
   const change = (values: Partial<Draft>) => setDraft((before) => ({ ...before, ...values }));
   const clock = readTime(time);
   const away = choices.find((one) => one.id === (draft.model ?? get().settings.model))?.model.away;

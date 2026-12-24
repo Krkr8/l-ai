@@ -74,7 +74,20 @@ class Files:
         )  # fmt: skip
         return self.brief(id)
 
-    async def _look(self, path: Path, size: int) -> tuple[str, str, str, dict[str, Any]]:
+    async def text_of(self, path: Path) -> str:
+        """What a file says that lies somewhere else. Nothing of it is kept."""
+        size = (await asyncio.to_thread(path.stat)).st_size
+        if size > LARGEST:
+            raise CantRead("file_too_big")
+        if not size:
+            raise CantRead("file_empty")
+        self.folder.mkdir(exist_ok=True)
+        kind, _, text, _ = await self._look(path, size, keep=False)
+        if kind == "image" or not text.strip():
+            raise CantRead("picture")
+        return text
+
+    async def _look(self, path: Path, size: int, keep: bool = True) -> tuple[str, str, str, dict[str, Any]]:
         with path.open("rb") as file:
             start = file.read(64 * 1024)
         if type := picture_type(start):
@@ -83,7 +96,7 @@ class Files:
             width, height = picture_size(await asyncio.to_thread(path.read_bytes))
             return "image", type, "", {"width": width, "height": height}
         if b"%PDF-" in start[:1024]:
-            text, about = await self._pdf(path)
+            text, about = await self._pdf(path, keep)
             return "pdf", "application/pdf", text, about
         if size > LARGEST_TEXT:
             raise CantRead("file_unknown" if b"\0" in start else "file_too_big")
@@ -94,7 +107,7 @@ class Files:
             raise CantRead("file_empty")
         return "text", "text/plain", found, {}
 
-    async def _pdf(self, path: Path) -> tuple[str, dict[str, Any]]:
+    async def _pdf(self, path: Path, keep: bool = True) -> tuple[str, dict[str, Any]]:
         with tempfile.TemporaryDirectory(prefix="l-ai-pdf-") as folder:
             process = await asyncio.create_subprocess_exec(
                 sys.executable, "-I", "-m", "l_ai.pdf", str(path), folder,
@@ -115,7 +128,7 @@ class Files:
                             count = said["pages"]
                             continue
                         pages.append(said["text"])
-                        if picture := said.get("picture"):
+                        if (picture := said.get("picture")) and keep:
                             pictures.append(self._keep((Path(folder) / picture).read_bytes()))
             except TimeoutError:
                 cut = True
