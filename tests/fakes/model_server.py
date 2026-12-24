@@ -221,7 +221,8 @@ def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
             return Script(f"That is all. I was told: {asked}" if done else f"Nothing to do. You said: {asked}")
         case "speaks":  # says what it was given to say, one piece for each time it is asked again
             pieces = orders.split("\n---\n")
-            return Script(pieces[min(sum(one["role"] == "assistant" for one in messages), len(pieces) - 1)])
+            piece = pieces[min(sum(one["role"] == "assistant" for one in messages), len(pieces) - 1)]
+            return Script(piece.removeprefix("[wait]"), wait=5 if piece.startswith("[wait]") else 0)
         case "ponders":  # the same, but it only thinks the first piece
             pieces = orders.split("\n---\n")
             if any(one["role"] == "assistant" for one in messages):

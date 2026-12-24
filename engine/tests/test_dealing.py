@@ -653,14 +653,14 @@ def test_a_quote_of_something_private_never_reaches_a_cloud(live: Live) -> None:
         await page.finished()
         quote = {"message": page.messages[-1]["id"], "text": "under the green pot"}
         await here.http.patch(f"/api/chats/{page.chat}", json={"model": "fake-address/echo"})
-        await here.send(page, "Which one?", quote=quote)
+        await here.send(page, "Which one?", quotes=[quote])
         await done(page)
         assert "<quote>\\nunder the green pot\\n</quote>" in json.dumps(here.models.log[-1]["body"]["messages"])
         again = {"message": page.messages[-2]["id"], "text": "under the green pot"}
         for kind in ("openai", "anthropic"):
             await here.http.patch(f"/api/chats/{page.chat}", json={"model": f"fake-{kind}/echo"})
             for one in (quote, again):
-                await here.send(page, "Tell me more.", quote=one)
+                await here.send(page, "Tell me more.", quotes=[one])
                 await done(page)
                 assert "green pot" not in sent(here) and "stays on their computer" in sent(here)
 
@@ -1857,5 +1857,67 @@ def test_nothing_is_called_overdue_or_not_from_later_days(
         await here.send(page, "What comes, and is something overdue?")
         assert (await page.finished())["state"] == "done"
         assert ("You only looked from a later day on" in sent(here)) is asked
+
+    live(check)
+
+
+FAIR = (
+    "I cannot browse the live web for you. However, I can summarize information I have access to within my training "
+    "data. Is there a specific topic you'd like me to explain?"
+)
+
+
+@pytest.mark.parametrize(
+    "fair",
+    [
+        FAIR,
+        "Regarding your question whether I can search the web: no, I cannot.",
+        "I don't know if I can look that up on the internet, but I can explain roses.",
+    ],
+)
+def test_a_true_answer_is_left_alone(live: Live, fair: str) -> None:
+    async def check(here: World) -> None:
+        here.models.orders = f"{fair}\n---\nSomething worse."
+        page = await here.chat("speaks")
+        await here.send(page, "Can you search the web for me?")
+        await page.finished()
+        assert page.text() == fair and len(page.messages[-1]["parts"]) == 1
+
+    live(check)
+
+
+def test_an_answer_never_vanishes_while_a_better_one_is_written(live: Live) -> None:
+    """The first one stays until the second is there, and then they are exchanged in one go."""
+
+    async def check(here: World) -> None:
+        first, second = "I searched the web and found three roses.", "I can't search the web, but I know some roses."
+        here.models.orders = f"{first}\n---\n{second}"
+        page = await here.chat("speaks")
+        await here.send(page, "Can you search the web for me?")
+        await page.finished()
+        assert page.text() == second and [one["kind"] for one in page.messages[-1]["parts"]] == ["text"]
+        shown = [
+            "".join(part["text"] for part in one["message"]["parts"] if part["kind"] == "text")
+            for one in page.events
+            if one["kind"] == "message" and one["message"]["role"] == "assistant" and one["message"]["parts"]
+        ]
+        assert shown[-1] == second and set(shown) <= {first, second}, "never empty, and never half of it"
+        steps = [one["part"]["data"]["what"] for one in page.events if one["kind"] == "part" and one["part"]["data"]]
+        assert steps == ["checking"]
+        assert "".join(one["text"] for one in page.events if one["kind"] == "text") == first
+
+    live(check)
+
+
+def test_stopping_the_better_answer_keeps_the_first_and_says_what_is_wrong(live: Live) -> None:
+    async def check(here: World) -> None:
+        here.models.orders = "I searched the web and found three roses.\n---\n[wait]I can't search the web."
+        page = await here.chat("speaks")
+        await here.send(page, "Can you search the web for me?")
+        await page.until(lambda: page.messages and any(one["kind"] == "step" for one in page.messages[-1]["parts"]))
+        await here.http.post(f"/api/chats/{page.chat}/stop")
+        assert (await page.finished())["state"] == "stopped"
+        parts = page.messages[-1]["parts"]
+        assert [one["kind"] for one in parts] == ["text", "note"] and parts[1]["data"]["what"] == "not_looked"
 
     live(check)

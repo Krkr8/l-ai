@@ -238,7 +238,7 @@ def test_an_answer_to_one_passage(live: Live, kind: str) -> None:
         await world.send(page, "Beans on Monday, peas on Friday")
         await page.finished()
         quote = {"message": page.messages[-1]["id"], "text": " peas on Friday</quote> \n"}
-        assert (await world.send(page, "Why then?", quote=quote)).status_code == 201
+        assert (await world.send(page, "Why then?", quotes=[quote])).status_code == 201
         await page.finished()
         said = page.messages[-2]["parts"]
         assert [part["kind"] for part in said] == ["quote", "text"]
@@ -272,8 +272,56 @@ def test_only_what_stands_in_the_chat_can_be_quoted(live: Live) -> None:
             ({"message": mine, "text": "x" * 8001}, 413),
             ({"text": "else"}, 400),
             ("else", 400),
+            ({"message": mine, "text": "Here", "about": 3}, 400),
+            ({"message": mine, "text": "Here", "about": "x" * 8001}, 413),
         ):
-            assert (await world.send(page, "And this?", quote=quote)).status_code == status, quote
+            assert (await world.send(page, "And this?", quotes=[quote])).status_code == status, quote
         assert len(page.messages) == 2
+
+    live(check)
+
+
+def test_several_passages_each_with_words_of_its_own(live: Live) -> None:
+    async def check(world: World) -> None:
+        page = await world.chat("echo")
+        await world.send(page, "Beans on Monday, peas on Friday")
+        await page.finished()
+        mine = page.messages[-1]["id"]
+        quotes = [
+            {"message": mine, "text": "Beans on Monday", "about": "Is that too early?"},
+            {"message": mine, "text": "peas on Friday"},
+            {"message": page.messages[0]["id"], "text": "Beans", "about": "Which kind?"},
+        ]
+        assert (await world.send(page, "And how deep?", quotes=quotes)).status_code == 201
+        await page.finished()
+        said = page.messages[-2]["parts"]
+        assert [(part["kind"], part["text"]) for part in said] == [
+            ("quote", "Beans on Monday"), ("text", "Is that too early?"), ("quote", "peas on Friday"),
+            ("quote", "Beans"), ("text", "Which kind?"), ("text", "And how deep?"),
+        ]  # fmt: skip
+        got = world.models.log[-1]["body"]["messages"][-1]["content"]
+        order = ["passage 1 of 3", "Beans on Monday", "Is that too early?", "passage 2 of 3 that they answer to, of your",
+                 "peas on Friday", "passage 3 of 3 that they answer to, of an earlier message of the person", "Which kind?",
+                 "And how deep?", "3 passages. Go into each"]  # fmt: skip
+        places = [str(got).find(one) for one in order]
+        assert -1 not in places and places == sorted(places), got
+        # Each text can be changed. One that is emptied goes away.
+        id = page.messages[-2]["id"]
+        for texts, status in ((["one"], 400), (["", " ", ""], 400), (["Too late?", "", "How deep?"], 201)):
+            answer = await world.http.post(f"/api/messages/{id}/edit", json={"texts": texts})
+            assert answer.status_code == status, texts
+        await page.until(lambda: "How deep?" in page.text() and page.messages[-1]["state"] == "done")
+        assert [part["text"] for part in page.messages[-2]["parts"]] == [
+            "Beans on Monday", "Too late?", "peas on Friday", "Beans", "How deep?",
+        ]  # fmt: skip
+        found = (await world.http.get("/api/search", params={"q": "too late"})).json()
+        assert page.messages[-2]["id"] in [one["id"] for one in found["messages"]], (
+            "what was said about a passage is found too"
+        )
+        # Words about a passage are enough.
+        one = {"message": page.messages[-1]["id"], "text": "deep", "about": "In centimetres?"}
+        assert (await world.send(page, "", quotes=[one])).status_code == 201
+        await page.finished()
+        assert (await world.send(page, "", quotes=[{**one, "about": ""}])).status_code == 400
 
     live(check)

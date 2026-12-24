@@ -267,6 +267,7 @@ CAN_SEARCH = re.compile(
 IF_THEY_LIKE = re.compile(
     r"\bif (?:you|that|it)(?: d| would|ll)? (?:like|want|wish|need|prefer|helps?)\b|\bwenn du \w+\b"
 )
+WHETHER = re.compile(r"\b(?:whether|if) (?:i|we) can\b|\bob ich\b.{0,80}\bkann\b|(?:اذا كان بامكاني|هل يمكنني)")
 IF_IT_WERE_ON = re.compile(  # and not "unless you give me a topic", as if that were enough
     r"\b(?:if|once|when|after|as soon as|until|unless|before|wenn|sobald|nachdem|bis)\b"
     r".{0,60}\b(?:on|enabled?|activ\w*|"
@@ -375,7 +376,8 @@ CANT = re.compile(  # or it says that this is from before
 )
 LOOKED = re.compile(
     r"\bi (?:(?:was|am|m|ve|have|just|now|still|could|can|did|also|already|been|successfully) )*(?:able to )?"
-    r"(?:retrieved?|fetch(?:ed)?|look(?:ed)? (?:it |that |this |them )?up|access(?:ed)?|pull(?:ed)?|got the list|"
+    r"(?:retrieved?|fetch(?:ed)?|look(?:ed)? (?:it |that |this |them )?up|"
+    r"(?<!have )access(?! to\b)|accessed|pull(?:ed)?|got the list|"
     r"check(?:ed)? (?:it|the list|your (?:list|tasks)))\b|"
     r"\b(?:habe|konnte)\b.{0,80}\b(?:abgerufen|abrufen|nachgesehen|nachgeschaut)\b|"
     r"\b(?:تمكنت من|استطعت|استرجعت|جلبت|بحثت في)"
@@ -491,7 +493,10 @@ def claims_it_can_search(text: str) -> bool:
             (CAN_SEARCH.search(one) and not NEGATION.search(one))
             or (NEEDS_A_TOPIC.search(one) and re.search(r"\b(?:search|browse|web|internet|online)\b|بحث", one))
         )
-        for one in (IF_THEY_LIKE.sub(" ", plain(part)) for part in re.split(r"[.!?؟:;\n]+", text.replace(",", "")))
+        for one in (
+            WHETHER.sub(" ", IF_THEY_LIKE.sub(" ", plain(part)))
+            for part in re.split(r"[.!?؟:;\n]+", text.replace(",", ""))
+        )
     )
 
 

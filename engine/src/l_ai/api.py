@@ -33,7 +33,8 @@ THIS_COMPUTER = {  # settings that are about the computer L-Ai runs on
     "backup_folder", "weekly_backups",
 }  # fmt: skip
 LONGEST = 1_000_000  # letters in one message
-LONGEST_QUOTE = 8000  # letters
+LONGEST_QUOTE = 8000  # letters, also for what is said about it
+MOST_QUOTES = 20
 MOST_FILES = 20
 Handler = Callable[[Request], Awaitable[Response]]
 
@@ -84,19 +85,24 @@ def said(values: dict[str, Any]) -> tuple[str, list[str]]:
     files = values.get("files") or []
     if not isinstance(files, list) or len(files) > MOST_FILES or not all(isinstance(one, str) for one in files):
         raise Refused("not_understood")
-    if files and not values.get("text"):
+    if not values.get("text") and (files or any(one["about"] for one in quoted(values))):
         return "", files
     return words(values, "text", LONGEST), files
 
 
-def quoted(values: dict[str, Any]) -> dict[str, str] | None:
-    """The passage that a new message answers to: which message it is from, and its words."""
-    quote = values.get("quote")
-    if quote is None:
-        return None
-    if not isinstance(quote, dict):
+def quoted(values: dict[str, Any]) -> list[dict[str, str]]:
+    """The passages that a new message answers to: which message each is from, its words, and what is said about it."""
+    quotes = values.get("quotes") or []
+    if not isinstance(quotes, list) or len(quotes) > MOST_QUOTES or not all(isinstance(one, dict) for one in quotes):
         raise Refused("not_understood")
-    return {"message": words(quote, "message"), "text": words(quote, "text", LONGEST_QUOTE).strip()}
+    return [
+        {
+            "message": words(one, "message"),
+            "text": words(one, "text", LONGEST_QUOTE).strip(),
+            "about": words(one, "about", LONGEST_QUOTE).strip() if one.get("about") else "",
+        }
+        for one in quotes
+    ]
 
 
 def yes_no_or_nothing(values: dict[str, Any], name: str) -> bool | None:
@@ -319,13 +325,21 @@ class Api:
     async def send(self, request: Request) -> Response:
         values = await body(request)
         text, files = said(values)
-        key, quote = words(values, "key"), quoted(values)
-        message = self.replies.send(request.path_params["chat"], text, key, files, quote)
+        key, quotes = words(values, "key"), quoted(values)
+        message = self.replies.send(request.path_params["chat"], text, key, files, quotes)
         return JSONResponse({"message": message}, 201)
 
     async def edit(self, request: Request) -> Response:
         values = await body(request)
-        message = self.replies.edit(request.path_params["message"], words(values, "text", LONGEST))
+        texts = values.get("texts") or [words(values, "text", LONGEST)]
+        if not isinstance(texts, list) or not all(isinstance(one, str) for one in texts) or not "".join(texts).strip():
+            raise Refused("not_understood")
+        if sum(map(len, texts)) > LONGEST:
+            raise Refused("too_long", 413)
+        try:
+            message = self.replies.edit(request.path_params["message"], texts)
+        except ValueError as error:
+            raise Refused("not_understood") from error
         return JSONResponse({"message": message}, 201)
 
     async def retry(self, request: Request) -> Response:

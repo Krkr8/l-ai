@@ -116,7 +116,8 @@ ASKED, NO = (
     "Shall I do this? {what}",
     "No. [From the app: they only pressed the button No on the card, and wrote nothing.]",
 )
-QUOTE = "[From the app: the person answers to this passage of {whose}:]\n<quote>\n{text}\n</quote>"
+QUOTE = "[From the app: {which} {whose}. Their words about it follow.]\n<quote>\n{text}\n</quote>"
+ANSWER_ALL = "[From the app: they answer to {count} passages. Go into each of them, one after the other.]"
 QUOTE_STAYS = "[From the app: the person answers to a passage that stays on their computer, so it isn't shown to you.]"
 AFTER_NO = "All right. You said no, so I left everything as it was."
 ASKED_TO_LOOK = "May I look this up? {what}"
@@ -149,6 +150,16 @@ class Job:
     model: str | None
     task: asyncio.Task[None]
     by_itself: bool = False  # a scheduled message, which can do without the model
+
+
+@dataclass(frozen=True)
+class Draft:
+    """An answer that can't stay as it is, while the model looks for better words."""
+
+    part: int
+    checking: int  # the line below it that says so
+    text: str
+    then: str
 
 
 class Writer:
@@ -270,7 +281,7 @@ class Replies:
         text: str,
         sent_key: str,
         files: list[str] | None = None,
-        quote: dict[str, str] | None = None,
+        quotes: list[dict[str, str]] | None = None,
     ) -> str:
         """Adds what the person wrote and starts the reply. The same [sent_key] never counts twice."""
         known = self.chats.store.one("SELECT id FROM messages WHERE sent_key = ?", sent_key)
@@ -279,11 +290,15 @@ class Replies:
         self._must_be_free(chat)
         self.models.find(self.chats.row(chat)["model"])  # complains before anything is written
         parts = self._parts(text, files)
-        if quote:
-            if not any(one["id"] == quote["message"] for one in self.chats.path(chat)):
+        about: list[tuple[str, str, Any]] = []
+        here = {one["id"] for one in self.chats.path(chat)} if quotes else set()
+        for quote in quotes or []:
+            if quote["message"] not in here:
                 raise NotFound(quote["message"])  # it has to be known whether a cloud may see it
-            parts.insert(0, ("quote", quote["text"], {"message": quote["message"]}))
-        return self._send(chat, text, sent_key, parts)
+            about.append(("quote", quote["text"], {"message": quote["message"]}))
+            if quote["about"]:
+                about.append(("text", quote["about"], None))
+        return self._send(chat, text, sent_key, [*about, *parts])
 
     def _parts(self, text: str, files: list[str] | None) -> list[tuple[str, str, Any]]:
         found = [self.files.brief(file) for file in files or []]
@@ -299,20 +314,25 @@ class Replies:
         self._start(chat, message)
         return message
 
-    def edit(self, message: str, text: str) -> str:
-        """A new version of something the person wrote, with a new reply. The old ones stay."""
+    def edit(self, message: str, texts: list[str]) -> str:
+        """A new version of something the person wrote, with a new reply. The old ones stay. [texts] are its own words:
+        one text, or with quotes what stands below each of them, in the same order."""
         row = self.chats.message_row(message)
         if row["role"] != "person":
             raise ValueError("only what the person wrote can be edited")
         self._must_be_free(row["chat"])
         self.models.find(self.chats.row(row["chat"])["model"])
+        before = self.chats.message(message)["parts"]
+        if len(texts) != max(1, len([part for part in before if part["kind"] == "text"])):
+            raise ValueError("a text for each one that is there")
         self.actions.drop(row["chat"])
-        others = [
-            (part["kind"], part["text"], part["data"])
-            for part in self.chats.message(message)["parts"]
-            if part["kind"] != "text"
+        left = iter(texts)
+        parts = [
+            (part["kind"], next(left) if part["kind"] == "text" else part["text"], part["data"]) for part in before
         ]
-        new = self.chats.add(row["chat"], row["parent"], "person", "done", [*others, ("text", text, None)])
+        parts += [("text", text, None) for text in left]  # there were only files
+        parts = [part for part in parts if part[0] != "text" or part[1].strip()]
+        new = self.chats.add(row["chat"], row["parent"], "person", "done", parts)
         self.chats.tell_path(row["chat"])
         self._start(row["chat"], new)
         return new
@@ -635,21 +655,28 @@ class Replies:
                 found.add(one["id"])
         return found
 
-    def _quote(self, message: dict[str, Any], path: list[dict[str, Any]], hidden: set[str], away: bool) -> str:
-        """The passage that a message answers to, as the model gets it. A cloud sees it only if it may see all of the
-        message it is from."""
-        quote = _quote_in(message)
-        if not quote:
-            return ""
+    def _with_quotes(self, message: dict[str, Any], path: list[dict[str, Any]], hidden: set[str], away: bool) -> str:
+        """What the person wrote, with the passages it answers to, in the order in which they wrote it."""
+        count = len(_quotes_in(message))
+        said, number = [], 0
+        for part in message["parts"]:
+            if part["kind"] == "quote":
+                number += 1
+                which = f"passage {number} of {count} that they answer to, of" if count > 1 else "this passage of"
+                said.append(self._quote(part, which, path, hidden, away))
+            elif part["kind"] == "text" and part["text"].strip():
+                said.append(part["text"])
+        if count > 1:
+            said.append(ANSWER_ALL.format(count=count))
+        return "\n\n".join(said)
+
+    def _quote(self, quote: Any, which: str, path: list[dict[str, Any]], hidden: set[str], away: bool) -> str:
         by_id = {one["id"]: one for one in path}
         source = by_id.get(quote["data"]["message"])
-        whose = "an earlier message of the person" if source and source["role"] == "person" else "your earlier reply"
-        while away and source and source["role"] == "person" and (inner := _quote_in(source)):
-            del by_id[source["id"]]  # never the same one twice, whatever a backup says
-            source = by_id.get(inner["data"]["message"])  # what was quoted there may be quoted here once more
-        if away and (not source or source["id"] in hidden):
+        if away and not _may_be_seen(quote["data"]["message"], by_id, hidden):
             return QUOTE_STAYS
-        return QUOTE.format(whose=whose, text=_inside(quote["text"]))
+        whose = "an earlier message of the person" if source and source["role"] == "person" else "your earlier reply"
+        return QUOTE.format(which=which, whose=whose, text=_inside(quote["text"]))
 
     async def _rounds(self, chat: str, message: str, name: str | None, writer: Writer) -> bool:
         """Asks the model, as often as it wants to use tools. True when the reply has to wait for the person."""
@@ -669,6 +696,9 @@ class Replies:
         smaller_once = False
         nudge: tuple[Turn, ...] = ()
         nudged = 0  # what had been looked up by then. What came after it is the answer to the nudge
+        # What isn't true stays in sight until something better is there. Nobody likes to see an answer vanish and grow
+        # once more, with other words.
+        draft: Draft | None = None
         prepared = 0
         idle, most_idle = 0, 1 if dealing.no_to_looking() else MOST_IDLE
         for round in range(len([one for one in self.turns.of(message) if one.turn.calls]), MOST_ROUNDS + 1):
@@ -719,10 +749,12 @@ class Replies:
                             case Text(words):
                                 if words := marks.without(words):
                                     text += words
-                                    writer.add("text", words)
+                                    if not draft:
+                                        writer.add("text", words)
                             case Thought(words):
                                 thought += words
-                                writer.add("thought", words)
+                                if not draft:
+                                    writer.add("thought", words)
                             case ToolCall():
                                 calls.append(piece)
                             case Ended():
@@ -746,10 +778,19 @@ class Replies:
                     self.no_tools.add(model.name)
                     prepared = 0
                     continue
+                if not draft:
+                    raise
+                text, calls, ended = draft.text, [], Ended("done")  # then it is said below what is wrong with it
+            except asyncio.CancelledError:
+                if draft:  # the person didn't want to wait for a better one
+                    self._settle(message, draft, draft.text)
+                    if what := {"note": "nothing_changed", "cut": "not_looked", "unseen": "not_looked"}.get(draft.then):
+                        self.chats.new_part(chat, message, "note", data={"what": what})
                 raise
             if rest := marks.end():
                 text += rest
-                writer.add("text", rest)
+                if not draft:
+                    writer.add("text", rest)
             written = writer.end()
             if kept is not None:
                 if written:
@@ -760,8 +801,9 @@ class Replies:
                     self.chats.new_part(chat, message, "note", data={"what": "began_again"})
                     continue
                 text, ended = kept, Ended("done")
-                writer.add("text", text)
-                writer.end()
+                if not draft:
+                    writer.add("text", text)
+                    written = writer.end()
                 self.chats.new_part(chat, message, "note", data={"what": "in_circles"})
             assert ended is not None
             if ended.why == "length":
@@ -771,7 +813,12 @@ class Replies:
                 if not nudge:
                     # What isn't true doesn't stay. The model gets one more chance to do it, or to say it right.
                     nudge, nudged = (Turn("assistant", text), Turn("person", untrue)), len(extra)
-                    if written:
+                    if written and then != "broken":
+                        checking = self.chats.new_part(
+                            chat, message, "step", data={"what": "checking", "state": "busy"}
+                        )
+                        draft = Draft(written, checking, text, then)
+                    elif written:
                         self.chats.drop_part(message, written)
                     continue
                 if then == "note":
@@ -780,13 +827,17 @@ class Replies:
                     self.chats.new_part(chat, message, "note", data={"what": "found_nothing"})
                 elif then == "unseen" and not dealing.tells_why():
                     self.chats.new_part(chat, message, "note", data={"what": "not_looked"})
-                elif then == "cut" and written:
-                    self.chats.drop_part(message, written)
+                elif then == "cut" and (written or draft):
+                    if written:
+                        self.chats.drop_part(message, written)
                     in_part = tells_a_number(text) and dealing.saw_only_a_part()
                     text = dealing.without_groundless(text)
                     if count := dealing.counts_itself(text):  # what is left doesn't tell the number that was asked for
                         text = "" if tells_a_number(text) else text
-                    if text:
+                    if draft:
+                        self._settle(message, draft, text)
+                        draft = None
+                    elif text:
                         writer.add("text", text)
                         writer.end()
                     if count:
@@ -796,18 +847,29 @@ class Replies:
                     elif not dealing.tells_why():
                         self.chats.new_part(chat, message, "note", data={"what": "not_looked"})
                 elif then == "count":
-                    if written and dealing.count:
-                        self.chats.drop_part(message, written)
+                    if (written or draft) and dealing.count:
+                        if written:
+                            self.chats.drop_part(message, written)
                         text = ""
+                        if draft:
+                            self._settle(message, draft, text)
+                            draft = None
                     elif not text.strip() and not dealing.count:
                         raise ModelProblem("broken", "The answer was empty.")
                     if dealing.count:  # the app has counted, so nobody needs the model for that
                         self.chats.new_part(chat, message, "note", data=dealing.count)
-                elif then in ("drop", "broken") and written:
-                    self.chats.drop_part(message, written)
+                elif then in ("drop", "broken") and (written or draft):
+                    if written:
+                        self.chats.drop_part(message, written)
                     text = ""
+                if draft:
+                    self._settle(message, draft, text)
+                    draft = None
                 if then == "broken":
                     raise ModelProblem("broken", "The answer was raw data.")
+            if draft:
+                self._settle(message, draft, text)
+                draft = None
             if not calls:
                 if not text.strip() and then not in ("cut", "count") and not any(turn.role == "tool" for turn in extra):
                     raise ModelProblem("broken", "The answer was empty.")
@@ -825,6 +887,10 @@ class Replies:
                 return True
             idle = idle + 1 if len(self.actions.of(message)) == before else 0
         raise ModelProblem("broken", "The model kept asking for tools.")
+
+    def _settle(self, message: str, draft: Draft, text: str) -> None:
+        """Puts the better words in the place of those that weren't true, in one go."""
+        self.chats.settle(message, draft.part, text.strip(), draft.checking)
 
     def _suggest(self, chat: str, message: str, values: dict[str, Any], dealing: Dealing) -> tuple[str, bool]:
         """Shows a card with the exact line. Only a click of the person puts it into the file."""
@@ -979,8 +1045,7 @@ class Replies:
             images: list[Image] = []
             files = [part["data"] for part in message["parts"] if part["kind"] == "file"]
             if message["role"] == "person":
-                quote = self._quote(message, whole, hidden, dealing.away)
-                question = f"{quote}\n{text}" if quote else text  # "Explain this" alone finds nothing in a long file
+                question = self._with_quotes(message, whole, hidden, dealing.away)  # "explain this" alone finds nothing
                 first: list[str] = []  # small models forget a picture that comes after other files
                 materials = await self._long_files(given, question, limit * 12 // 100)
                 for number, about in enumerate(files):
@@ -999,7 +1064,7 @@ class Replies:
                         images += pictures
                 images = seen + images
                 worked_out = dates.note(text, datetime.fromtimestamp(message["created"]))
-                text = "\n\n".join(one for one in (*first, *materials, quote, text, worked_out) if one.strip())
+                text = "\n\n".join(one for one in (*first, *materials, question, worked_out) if one.strip())
             if text.strip() or images:
                 role: Any = message["role"]
                 found.append(Said(message["id"], Turn(role, text, images=tuple(images)), private))
@@ -1102,8 +1167,21 @@ def _newest(path: list[dict[str, Any]], until: str) -> list[dict[str, Any]]:
     return [one for one in path if not (about := _scheduled(one)) or one["id"] in (last.get(about["scheduled"]), until)]
 
 
-def _quote_in(message: dict[str, Any]) -> dict[str, Any] | None:
-    return next((part for part in message["parts"] if part["kind"] == "quote"), None)
+def _quotes_in(message: dict[str, Any]) -> list[dict[str, Any]]:
+    return [part for part in message["parts"] if part["kind"] == "quote"]
+
+
+def _may_be_seen(message: str, by_id: dict[str, dict[str, Any]], hidden: set[str]) -> bool:
+    """Whether a cloud may see all of a message: also what is quoted in it, and in what was quoted there."""
+    left, seen = [message], set()
+    while left:
+        one = by_id.get(id := left.pop())
+        if not one or id in hidden:
+            return False
+        if id not in seen and one["role"] == "person":
+            left += [quote["data"]["message"] for quote in _quotes_in(one)]
+        seen.add(id)  # never the same one twice, whatever a backup says
+    return True
 
 
 def _text(message: dict[str, Any]) -> str:

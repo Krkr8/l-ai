@@ -291,6 +291,17 @@ class Chats:
         self.store.run("DELETE FROM parts WHERE id = ? AND message = ?", part, message)
         self.tell_message(message)
 
+    def settle(self, message: str, part: int, text: str, step: int) -> None:
+        """Exchanges the words of a part, or takes it out when there are none, and takes out [step]. All at once, so
+        that nobody sees anything in between."""
+        with self.store.together():
+            if text:
+                self.store.run("UPDATE parts SET text = ? WHERE id = ? AND message = ?", text, part, message)
+            else:
+                self.store.run("DELETE FROM parts WHERE id = ? AND message = ?", part, message)
+            self.store.run("DELETE FROM parts WHERE id = ? AND message = ?", step, message)
+        self.tell_message(message)
+
     def empty(self, message: str, keep: str) -> None:
         """Takes everything out of a message except parts of the kind [keep], to write it once more."""
         with self.store.together():

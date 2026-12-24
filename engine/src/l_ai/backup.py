@@ -44,7 +44,7 @@ ROOM = 200_000_000  # bytes that stay free on the disk
 # go to clouds stay as they are here.
 SETTINGS = ("name", "language", "style", "mode", "notify", "rest_after", "weekly_backups", "welcomed")
 TYPES = {"image/png": "image", "image/jpeg": "image", "application/pdf": "pdf", "text/plain": "text"}
-STEPS = ("summing_up", "fetching_program", "starting_model")
+STEPS = ("summing_up", "fetching_program", "starting_model", "checking")
 NOTES = ("main_in_part", "file_in_part", "cant_see", "no_tools", "nothing_changed", "left_out", "too_long_to_finish",
          "switched_off", "out_of_reach", "from_before", "in_circles", "began_again", "waits", "is_off", "not_here",
          "not_looked", "counted", "found_nothing",
