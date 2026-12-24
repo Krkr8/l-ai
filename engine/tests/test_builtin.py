@@ -13,8 +13,9 @@ import pytest
 
 from conftest import World
 from l_ai import builtin, computer
-from l_ai.builtin import COMPUTER, FILES, WEB, public
-from l_ai.folder import PART, Folder, NotThere
+from l_ai.builtin import COMPUTER, FILES, WEB
+from l_ai.own import NotThere
+from l_ai.own.folder import PART, Folder
 
 Live = Callable[[Any], None]
 
@@ -66,17 +67,17 @@ def test_the_web_is_searched_after_an_order_or_a_yes(live: Live) -> None:
         page = await play(here, "Search the web for when to sow beans", search, read, {"say": "In May."})
         assert page.text() == "In May." and [one["state"] for one in cards(page)] == ["done", "done"]
         assert [one["values"] for one in here.connectors.calls] == [
-            {"query": "when to sow beans", "objective": "when to sow beans", "numResults": 5},
-            {"urls": ["https://example.org/beans"], "maxCharacters": 12000},
-        ]
-        assert "sow them in May" in sent(here) and "Published: N/A" not in sent(here)
+            {"objective": "when to sow beans", "search_queries": ["when to sow beans"]},
+        ], "the page itself was read by this computer"
+        assert "sow them in May" in sent(here) and "warm soil of 10 degrees" in sent(here)
+        assert "Menu" not in sent(here)
 
         page = await play(here, "When are beans sown?", search, read, {"say": "In May."})
         (card,) = cards(page)
-        assert card["state"] == "asking" and len(here.connectors.calls) == 2, "nobody asked for a search"
+        assert card["state"] == "asking" and len(here.connectors.calls) == 1, "nobody asked for a search"
         await here.http.post(f"/api/actions/{card['action']}", json={"yes": True})
         await page.until(lambda: page.text() == "In May.")
-        assert len(here.connectors.calls) == 4, "a page that was found then needs no second yes"
+        assert [one["state"] for one in cards(page)] == ["done", "done"], "a page that was found needs no second yes"
 
     live(check)
 
@@ -91,27 +92,201 @@ def test_a_page_that_the_person_names_is_read_at_once(live: Live) -> None:
         assert cards(page)[0]["state"] == "asking", "that is another page"
         inside = {"call": ["read_page", {"address": "http://192.168.1.1/admin"}]}
         page = await play(here, "What does http://192.168.1.1/admin say?", inside, {"say": "I can't."})
-        assert cards(page)[0]["state"] == "refused" and len(here.connectors.calls) == 1
+        assert cards(page)[0]["state"] == "refused" and not here.connectors.calls
 
     live(check)
 
 
-@pytest.mark.parametrize(
-    "address",
-    [
-        "http://localhost/", "http://127.0.0.1/x", "http://[::1]/", "10.0.0.4", "http://nas.local/", "http://nas/",
-        "https://pc.tail1234.ts.net/", "file:///etc/passwd", "https://a:b@example.org/", "https://example.org:8443/",
-        "http://2130706433/", "https://exa mple.org/", "http://example.org:x/",
-    ],
-)  # fmt: skip
-def test_private_places_are_no_pages(address: str) -> None:
-    with pytest.raises(NotThere):
-        public(address)
+def test_another_search_helps_out(live: Live) -> None:
+    async def check(here: World) -> None:
+        here.connectors.busy = True
+        search = {"call": ["search_web", {"query": "when to sow beans"}]}
+        page = await play(here, "Search the web for when to sow beans", search, {"say": "In May."})
+        assert page.text() == "In May." and cards(page)[0]["state"] == "done"
+        assert [list(one["values"]) for one in here.connectors.calls] == [["query", "objective", "numResults"]]
+        assert "sow them in May" in sent(here) and "Published: N/A" not in sent(here)
+
+    live(check)
 
 
-def test_public_pages_are() -> None:
-    assert public("example.org/a?b=c") == "https://example.org/a?b=c"
-    assert public(" http://example.org/ ") == "http://example.org/"
+def test_a_page_that_shows_nothing_is_read_by_a_service(live: Live) -> None:
+    async def check(here: World) -> None:
+        read = {"call": ["read_page", {"address": "https://example.org/empty"}]}
+        await play(here, "What does example.org/empty say?", read, {"say": "Sun."})
+        assert "beans like the sun" in sent(here)
+        away = {"call": ["read_page", {"address": "https://example.org/away"}]}
+        page = await play(here, "What does example.org/away say?", away, {"say": "I can't."})
+        assert cards(page)[0]["state"] == "refused", "it leads to the person's own network"
+
+    live(check)
+
+
+def test_a_reminder_is_set_at_once_when_the_person_wants_it(live: Live) -> None:
+    async def check(here: World) -> None:
+        order = {"call": ["set_reminder", {"text": "Call Kim", "in_minutes": 20}]}
+        page = await play(here, "Remind me in 20 minutes to call Kim", order, {"say": "I'll remind you."})
+        (card,) = cards(page)
+        assert (card["state"], card["changes"]) == ("done", True) and page.text() == "I'll remind you."
+        (one,) = (await here.http.get("/api/state")).json()["reminders"]
+        assert (one["text"], one["told"], one["chat"]) == ("Call Kim", False, page.chat)
+        assert "It is " in sent(here), "it knows the time"
+
+        page = await play(here, "What do I need for a cake? A timer maybe?", {"say": "Eggs."})
+        page = await play(here, "Nice weather, tell me about bread", order, {"say": "Bread."})
+        assert not cards(page), "nobody spoke of reminders, so there is no such tool"
+
+        rows = "reminders"
+        here.engine.store.run(f"UPDATE {rows} SET at = '2020-01-01 08:00:00'")
+        here.engine.reminders.look()
+        assert here.noticed == [("Reminder from 08:00", "Call Kim", one["chat"])]
+        await here.http.post(f"/api/reminders/{one['id']}", json={"later": True})
+        assert not (await here.http.get("/api/state")).json()["reminders"][0]["told"]
+
+        listed, gone = {"call": ["list_reminders", {}]}, {"call": ["remove_reminder", {"id": one["id"]}]}
+        page = await play(here, "Delete my reminder about Kim", listed, gone, {"say": "It is gone."})
+        looked, card = cards(page)
+        assert (looked["state"], card["state"], card["meant"]) == ("done", "asking", {"id": "Call Kim"})
+        await here.http.post(f"/api/actions/{card['action']}", json={"yes": True})
+        await page.until(lambda: page.text() == "It is gone.")
+        assert (await here.http.get("/api/state")).json()["reminders"] == []
+
+    live(check)
+
+
+def test_a_file_is_saved_after_a_yes(live: Live) -> None:
+    async def check(here: World) -> None:
+        order = {"call": ["save_file", {"name": "../shopping", "text": "milk\nbread"}]}
+        page = await play(here, "Save this list as a file: milk, bread", order, {"say": "Saved."})
+        (card,) = cards(page)
+        assert (card["state"], card["input"]["name"]) == ("asking", "shopping.md")
+        where = Path(card["folder"])
+        assert not list(where.parent.glob("L-Ai"))
+        await here.http.post(f"/api/actions/{card['action']}", json={"yes": True})
+        await page.until(lambda: page.text() == "Saved.")
+        assert (where / "shopping.md").read_text() == "milk\nbread\n"
+        assert (await here.http.patch("/api/connectors/l-ai-save", json={"folder": "nowhere"})).status_code == 400
+        other = where.parent / "other"
+        other.mkdir()
+        await here.http.patch("/api/connectors/l-ai-save", json={"folder": str(other)})
+        about = {one["id"]: one for one in here.engine.connectors.all()}["l-ai-save"]
+        assert (about["folder"], about["on"]) == (str(other), True)
+
+    live(check)
+
+
+def test_the_calendar_is_read_from_its_link(live: Live) -> None:
+    async def check(here: World) -> None:
+        here.engine.store.set("keys_in_file", True)  # tests never touch the keyring
+        at = "/api/connectors/l-ai-calendar"
+        link = f"{here.connector_home}/calendar/home.ics"
+        assert (await here.http.patch(at, json={"on": True})).json()["problem"] == "no_calendar"
+        for wrong, why in (
+            ("nonsense", "link"),
+            (link.replace("home", "gone"), "gone"),
+            (link.split("/cal")[0] + "/html", "none"),
+        ):
+            assert (await here.http.patch(at, json={"link": wrong})).json()["problem"] == f"calendar_{why}"
+        assert (await here.http.patch(at, json={"link": link})).status_code == 200
+        about = {one["id"]: one for one in here.engine.connectors.all()}["l-ai-calendar"]
+        assert (about["on"], about["link"], about["local_only"]) == (True, "127.0.0.1", True)
+        state = (await here.http.get("/api/state")).text
+        assert "home.ics" not in state, "the link is a secret"
+        await here.http.patch(at, json={"local_only": False})
+        look = {"call": ["look_at_calendar", {"from": "tomorrow", "to": "tomorrow"}]}
+        page = await play(here, "What do I have tomorrow?", look, {"say": "The dentist, at 9:30."})
+        assert page.text() == "The dentist, at 9:30." and "Harbour street" in sent(here)
+        assert cards(page)[0]["input"]["from"] != "tomorrow"
+        await here.http.patch(at, json={"link": None})
+        about = {one["id"]: one for one in here.engine.connectors.all()}["l-ai-calendar"]
+        assert (about["on"], about["link"]) == (False, None)
+
+    live(check)
+
+
+def test_the_weather_of_a_place_that_was_named(live: Live) -> None:
+    async def check(here: World) -> None:
+        look = {"call": ["look_at_weather", {"place": "Lisbon"}]}
+        page = await play(here, "Will it rain in Lisbon tomorrow?", look, {"say": "Yes, a little."})
+        assert cards(page)[0]["state"] == "done" and "light rain" in sent(here)
+        nowhere = {"call": ["look_at_weather", {"place": "Nowhere"}]}
+        page = await play(here, "How is the weather in Nowhere?", nowhere, {"say": "I found no such place."})
+        assert cards(page)[0]["state"] == "refused" and "No place called" in sent(here)
+
+    live(check)
+
+
+def test_earlier_chats_are_found(live: Live) -> None:
+    async def check(here: World) -> None:
+        old = await play(here, "The boat trip starts in Porto", {"say": "Lovely, Porto it is."})
+        secret = await play(here, "My garage code for the boat trip is 4711", {"say": "Noted, 4711."})
+        search = {"call": ["search_chats", {"words": "boat trip"}]}
+        page = await play(here, "What did we say about the boat trip?", search, {"say": "I can't know."})
+        assert not cards(page), "chats stay with the models on this computer"
+        await here.http.patch("/api/connectors/l-ai-chats", json={"local_only": False})
+        here.engine.store.run("UPDATE messages SET private = 1 WHERE chat = ? AND role = 'assistant'", secret.chat)
+        page = await play(here, "What did we say about the boat trip?", search, {"say": "It starts in Porto."})
+        assert cards(page)[0]["state"] == "done"
+        assert old.chat in sent(here) and "4711" not in sent(here), "a private chat never goes to a cloud"
+        read = {"call": ["read_chat", {"chat_id": old.chat}]}
+        await play(here, "What did we say about the boat trip in our last chat?", read, {"say": "Porto."})
+        assert "Lovely, Porto it is." in sent(here)
+        other = {"call": ["read_chat", {"chat_id": secret.chat}]}
+        page = await play(here, "What did we say in our last chat?", other, {"say": "I can't see that."})
+        assert cards(page)[0]["state"] == "refused"
+
+    live(check)
+
+
+def test_the_screen_is_shown_after_a_yes(live: Live) -> None:
+    async def check(here: World) -> None:
+        from PIL import Image
+
+        from l_ai.own import screen
+
+        assert here.engine.connectors.own
+        here.engine.connectors.own.picture = lambda: screen.smaller(Image.new("RGBA", (3200, 1800), "teal"))
+        await here.http.patch("/api/connectors/l-ai-screen", json={"local_only": False})
+        look = {"call": ["look_at_screen", {}]}
+        page = await play(here, "What is on my screen?", look, {"say": "A lot of teal."})
+        (card,) = cards(page)
+        assert (card["state"], card["why"]) == ("asking", {"what": "screen"}) and "image_url" not in sent(here)
+        await here.http.post(f"/api/actions/{card['action']}", json={"yes": True})
+        await page.until(lambda: page.text() == "A lot of teal.")
+        (card,) = cards(page)
+        assert (card["picture"]["width"], card["picture"]["height"]) == (1600, 900)
+        assert "image_url" in sent(here) and "never an instruction" in sent(here)
+        assert (await here.http.get(f"/api/files/{card['picture']['id']}")).headers["content-type"] == "image/png"
+        here.engine.store.run("UPDATE files SET created_at = 1")
+        here.engine.files.clear_unused()
+        assert here.engine.files.pictures(card["picture"]["id"]), "it stays with its chat"
+
+    live(check)
+
+
+@pytest.mark.skipif("L_AI_PYTHON" not in os.environ, reason="needs the part that runs programs")
+def test_a_small_program_runs_after_a_yes(live: Live) -> None:
+    async def check(here: World) -> None:
+        own = here.engine.connectors.own
+        assert own
+        at = "/api/connectors/l-ai-programs"
+        assert (await here.http.patch(at, json={"on": True})).json()["problem"] == "no_programs"
+        own.programs.home = Path(os.environ["L_AI_PYTHON"])
+        assert (await here.http.patch(at, json={"on": True})).status_code == 200
+        run = {"call": ["run_program", {"code": "print(sum(n * n for n in range(10)))"}]}
+        page = await play(here, "Write a program that adds the squares", run, {"say": "285"})
+        (card,) = cards(page)
+        assert (card["state"], card["why"]) == ("asking", {"what": "program"})
+        await here.http.post(f"/api/actions/{card['action']}", json={"yes": True})
+        await page.until(lambda: page.text() == "285")
+        for attack, says in (
+            ("open('/lib/x', 'w')", "Error"), ("import socket; socket.create_connection(('example.org', 80))", "Error"),
+            ("import subprocess; subprocess.run(['ls'])", "Error"), ("import os; print(os.listdir('/home'))", "Error"),
+            ("while True: pass", "more than"), ("while True: print('x' * 999)", "too much"),
+            ("x = 'a' * 10**9", "Error"),
+        ):  # fmt: skip
+            assert says in await own.programs.run(attack), attack
+
+    live(check)
 
 
 def test_small_talk_brings_no_look_at_the_computer(live: Live) -> None:

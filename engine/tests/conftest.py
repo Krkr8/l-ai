@@ -231,6 +231,7 @@ async def world(folder: Path, before: World | None = None) -> AsyncIterator[Worl
     fake_home = f"http://127.0.0.1:{fake_socket.getsockname()[1]}"
     connectors = before.connectors if before else FakeConnectors()
     connector_socket = listen(int(before.connector_home.rsplit(":")[-1]) if before else 0)
+    others = f"http://127.0.0.1:{connector_socket.getsockname()[1]}"
     opened: list[str] = []
     noticed: list[tuple[str, str, str]] = []
     shell: list[dict[str, Any]] = []
@@ -242,7 +243,10 @@ async def world(folder: Path, before: World | None = None) -> AsyncIterator[Worl
             "google": f"{fake_home}/v1beta",
             "openrouter": f"{fake_home}/many/v1",
             "files": f"{fake_home}/files",
-            "web": f"http://127.0.0.1:{connector_socket.getsockname()[1]}/exa/mcp",
+            "web": f"{others}/exa/mcp",
+            "parallel": f"{others}/parallel/mcp",
+            "pages": f"{others}/pages",
+            "weather": f"{others}/weather",
         },
         opened.append,
         lambda title, text, chat: noticed.append((title, text, chat)),

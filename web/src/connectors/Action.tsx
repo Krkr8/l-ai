@@ -6,7 +6,9 @@ import { attempt, connecting } from "../state/page";
 import { go } from "../state/route";
 import { useHere, useKnown } from "../state/store";
 import type { ActionData, ActionState, Part } from "../state/types";
+import { Sent } from "../talk/Files";
 import { t, type Word, when } from "../words";
+import { isOwn, ownIcon, ownInput, ownOutcome, ownTitle, ownYes } from "./own";
 import { day, inOneLine, label, labels, pieces, plain, seen } from "./values";
 
 /** What was looked up or changed at a connector, or what waits for a yes. */
@@ -19,20 +21,8 @@ export function Action({ part }: { part: Part }) {
   );
 }
 
-/** The names of the tools that L-Ai brings along, in the language of the person. */
-const OWN: Record<string, Word> = {
-  search_web: "own.search_web",
-  read_page: "own.read_page",
-  list_files: "own.list_files",
-  search_files: "own.search_files",
-  read_file: "own.read_file",
-  look_at_computer: "own.look_at_computer",
-};
-
-export const titleOfTool = (one: { title: string; tool: string; connector?: string }) => {
-  const own = one.connector?.startsWith("l-ai-") && OWN[one.tool];
-  return own ? t(own) : seen(one.title) || label(one.tool);
-};
+export const titleOfTool = (one: { title: string; tool: string; connector?: string }) =>
+  ownTitle(one) ?? (seen(one.title) || label(one.tool));
 
 // --- looking something up: one line, with exactly what was sent
 
@@ -40,7 +30,8 @@ function Lookup({ data, answer }: { data: ActionData; answer: string }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const busy = data.state === "running";
-  const sent = inOneLine(data.input);
+  const input = isOwn(data) ? ownInput(data) : data.input;
+  const sent = inOneLine(input);
   const what = busy ? "action.looking" : data.state === "done" ? "action.looked" : "action.tried";
   return (
     <div className="steps lookup" data-busy={busy || undefined} data-state={data.state}>
@@ -55,7 +46,7 @@ function Lookup({ data, answer }: { data: ActionData; answer: string }) {
       <SignInAgain data={data} />
       {open && (
         <div id={id} className="unfolded">
-          <Values input={data.input} />
+          {(sent || !isOwn(data)) && <Values input={input} />}
           {answer && <Answer text={answer} where={data.where} />}
         </div>
       )}
@@ -75,7 +66,9 @@ const ICONS: Partial<Record<ActionState, ReactNode>> = {
   stopped: <X size={16} />,
 };
 
-function waiting({ changes, removes }: ActionData) {
+function waiting(data: ActionData) {
+  const { changes, removes } = data;
+  if (isOwn(data) && !removes) return ownIcon(data, 16);
   const Icon = removes ? Trash2 : changes ? PencilLine : Search;
   return <Icon size={16} />;
 }
@@ -87,6 +80,8 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
   // What it said about an error is the only hint whether something was changed.
   const open = chosen ?? data.problem === "said_error";
   const asking = state === "asking";
+  const own = isOwn(data);
+  const input = own ? ownInput(data) : data.input;
   const decide = async (yes: boolean, event: MouseEvent) => {
     if (!meant(event)) return;
     setBusy(true);
@@ -97,6 +92,7 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
     <section
       className="suggestion action"
       data-state={state}
+      data-tool={own ? data.tool : undefined}
       data-removes={data.removes || undefined}
       aria-label={t("action.label", { where, title: titleOfTool(data) })}
       onMouseDown={(event) => {
@@ -109,13 +105,19 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
         {ICONS[state] ?? waiting(data)}
         <span>{outcome(data)}</span>
       </p>
-      <h3 dir="auto">{titleOfTool(data)}</h3>
-      {asking && data.about && (
+      {!ownOutcome(data) && <h3 dir="auto">{titleOfTool(data)}</h3>}
+      {asking && data.about && !own && (
         <p className="soft about" dir="auto">
           {t("action.about", { where, text: seen(data.about) })}
         </p>
       )}
-      <Values input={data.input} meant={data.meant} strange={why?.words} />
+      {own ? (
+        Object.keys(input).length > 0 && <Values input={input} strange={why?.words} />
+      ) : (
+        <Values input={input} meant={data.meant} strange={why?.words} />
+      )}
+      {asking && data.folder && <p className="soft">{t("own.goes_to", { folder: data.folder })}</p>}
+      {data.picture && <Sent files={[data.picture]} />}
       {asking && why && (
         <p className={["unknown", "unnamed", "signs"].includes(why.what) ? "careful" : "soft"}>
           {t(`action.why_${why.what}`, { where, from: source(why.from) })}
@@ -132,7 +134,10 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
             disabled={busy}
             onClick={(event) => decide(true, event)}
           >
-            {t(data.removes ? "action.yes_remove" : changes ? "action.yes" : "action.yes_look")}
+            {t(
+              ownYes(data) ??
+                (data.removes ? "action.yes_remove" : changes ? "action.yes" : "action.yes_look"),
+            )}
           </button>
           <button type="button" className="button" disabled={busy} onClick={(event) => decide(false, event)}>
             {t("action.no")}
@@ -143,7 +148,7 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
       {answer && state !== "asking" && (
         <div className="steps">
           <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-            <span>{t("action.answer", { where })}</span>
+            <span>{own ? t("own.answer") : t("action.answer", { where })}</span>
             <ChevronDown size={15} />
           </button>
           {open && <Answer text={answer} where={where} />}
@@ -157,7 +162,10 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
 export const source = (name: string | undefined) => name || t("action.a_file");
 
 /** How it stands, in words. */
-function outcome({ state, where, changes, removes, problem }: ActionData): string {
+function outcome(data: ActionData): string {
+  const { state, where, changes, removes, problem } = data;
+  const own = ownOutcome(data);
+  if (own) return own;
   const what = changes ? "change" : "look";
   const words: Record<ActionState, Word> = {
     asking: removes ? "action.ask_remove" : `action.ask_${what}`,

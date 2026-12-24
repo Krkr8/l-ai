@@ -1,10 +1,11 @@
-import { ChevronRight, CircleAlert, Cpu, Folder, Globe, History, MonitorCog, Plug, Plus } from "lucide-react";
+import { ChevronRight, CircleAlert, Cpu, History, Plug, Plus } from "lucide-react";
 import { connecting } from "../state/page";
 import { go } from "../state/route";
 import { useHere, useKnown } from "../state/store";
 import type { Connector } from "../state/types";
 import { t } from "../words";
 import { stateOf } from "./ConnectorPage";
+import { iconOf } from "./own";
 
 /** The connectors in Settings. */
 export function ConnectorList() {
@@ -36,8 +37,6 @@ export function ConnectorList() {
   );
 }
 
-const ICONS = { web: <Globe size={19} />, files: <Folder size={19} />, computer: <MonitorCog size={19} /> };
-
 function Rows({ connectors }: { connectors: Connector[] }) {
   if (!connectors.length) return null;
   return (
@@ -52,7 +51,7 @@ function Rows({ connectors }: { connectors: Connector[] }) {
               onClick={() => go({ at: "connector", connector: one.id })}
             >
               {one.built_in ? (
-                ICONS[one.built_in]
+                iconOf(one.built_in, 19)
               ) : stuck ? (
                 <CircleAlert size={19} className="stuck" />
               ) : (

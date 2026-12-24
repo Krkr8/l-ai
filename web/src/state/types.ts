@@ -48,9 +48,13 @@ export type ActionData = {
   removes?: boolean;
   /** What the connector says about the tool. */
   about?: string;
+  /** Where a file is saved. */
+  folder?: string;
+  /** What the screen looked like. */
+  picture?: FileBrief;
   /** Why a lookup doesn't just happen. */
   why?: {
-    what: "not_asked" | "words" | "signs" | "elsewhere" | "unknown" | "unnamed";
+    what: "not_asked" | "words" | "signs" | "elsewhere" | "unknown" | "unnamed" | "screen" | "program";
     words?: string[];
     from?: string;
   };
@@ -108,7 +112,7 @@ export type Schedule = {
   next: string | null;
 };
 
-export type Activity = Omit<ActionData, "action" | "connector" | "why" | "again" | "problem"> & {
+export type Activity = Omit<ActionData, "action" | "why" | "again" | "problem"> & {
   id: string;
   created: number;
   chat: string | null;
@@ -134,9 +138,27 @@ export type Connector = {
   server: string;
   mail: boolean;
   /** One of the tools that L-Ai brings along. */
-  built_in: "web" | "files" | "computer" | null;
-  /** Where the files are that a model may read. */
-  folder: string | null;
+  built_in:
+    | "web"
+    | "files"
+    | "save"
+    | "reminders"
+    | "calendar"
+    | "chats"
+    | "weather"
+    | "sums"
+    | "computer"
+    | "screen"
+    | "apps"
+    | "programs"
+    | null;
+  /** Where the files are that a model may read, or where it saves new ones. */
+  folder?: string | null;
+  /** Where the calendar comes from. The rest of its link is a secret. */
+  link?: string | null;
+  /** Whether what runs small programs is there, and how large it is. */
+  ready?: boolean;
+  size?: number;
   /** The search that the person added, which is used in the place of the built-in one. */
   instead?: string;
   count: number;
@@ -397,6 +419,18 @@ export type Computer = {
   running: string[];
 };
 
+/** A reminder of the person. */
+export type Reminder = {
+  id: number;
+  text: string;
+  /** As on the clock of the computer. */
+  at: string;
+  again: "" | "day" | "weekday" | "week";
+  chat: string | null;
+  /** Its time has come, and nobody has said yet that they read it. */
+  told: boolean;
+};
+
 export type State = {
   version: string;
   /** Whether this page is on the computer that L-Ai runs on. */
@@ -408,6 +442,7 @@ export type State = {
   main: MainFile;
   connectors: Connector[];
   scheduled: Schedule[];
+  reminders: Reminder[];
   desktop: Desktop;
   settings: Settings;
   sources: Source[];
@@ -433,6 +468,7 @@ export type Event =
   | { kind: "sources"; sources: Source[] }
   | { kind: "connectors"; connectors: Connector[] }
   | { kind: "scheduled"; scheduled: Schedule[] }
+  | { kind: "reminders"; reminders: Reminder[] }
   | { kind: "desktop"; desktop: Desktop }
   | { kind: "remote"; remote: Remote }
   | { kind: "backup"; backup: Backup }

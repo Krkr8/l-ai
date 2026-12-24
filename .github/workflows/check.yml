@@ -39,6 +39,10 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npm run build
+      - name: Get what small programs run in, so their closed box is tested too
+        run: |
+          uv run --project engine python scripts/fetch-python.py python-wasi
+          echo "L_AI_PYTHON=$PWD/python-wasi" >> "$GITHUB_ENV"
       - run: node scripts/check.mjs repo web engine
 
   page:

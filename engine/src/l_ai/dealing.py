@@ -12,15 +12,30 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from . import dates, facts, toolbox
+from . import dates, facts, toolbox, topics
 from .actions import Actions, meant
-from .builtin import COMPUTER, IDS, ONLY_HERE, WEB
+from .builtin import (
+    APPS,
+    CALENDAR,
+    CHATS,
+    COMPUTER,
+    FILES,
+    IDS,
+    ONLY_HERE,
+    PROGRAMS,
+    REMINDERS,
+    SCREEN,
+    SUMS,
+    WEB,
+    Asker,
+)  # fmt: skip
 from .chats import Chats
 from .connectors import Connectors
 from .connectors import is_the_web as _is_the_web
 from .context import shorten, tokens
 from .models import Tool, ToolCall, Turn
 from .origins import Origins, asks_for_search, forbids_search, names_the_web, only_asks_if_it_can, words_of
+from .own import NotThere
 from .store import Store
 from .toolbox import FIND, Usable, stems
 from .words import COUNTS, HOW_MANY, LATE, MARKS, NONE, is_about_their_day, names_it, plain
@@ -41,8 +56,11 @@ NOT_LATE = (
     "[From the app, not from the person: that isn't right. Overdue is only what was due before today: {late}. These "
     "are due today or later, so they aren't overdue: {ahead}. Answer once more, and say it right.]"
 )
+ASKS = {SCREEN: "screen", PROGRAMS: "program"}  # each time, whoever wants it
 STAYS = "What came back stays on the person's computer. You can't see it."
 MOST_CARDS = 10  # in one reply
+QUIET = (COMPUTER, SUMS, SCREEN, APPS, PROGRAMS)  # nobody's memory: nothing that the person wants to know stands there
+BY_NAME = (WEB, FILES, CHATS, CALENDAR)  # of L-Ai's own tools, those that people speak of as places
 MOST_WORDS = 300  # that are marked on a card
 TOOLS = (
     "You have tools of these connectors of the person: {names}. Use them when the person asks for something they hold "
@@ -344,18 +362,6 @@ DENIES = re.compile(
     r"\bwithout (?:making |sending |doing )?(?:any |a )?(?:\w+ )?(?:search|request|lookup)|"
     r"\bnothing (?:was|has been|went) .{0,20}\b(?:looked|searched|sent|web)\b|\bhabe .{0,30}nichts .{0,20}gesucht\b|"
     r"لم (?:ابحث|ارسل|اقم)"
-)
-THE_COMPUTER = re.compile(  # as people write it, also in a hurry
-    r"\b(?:pc|computer\w*|laptop\w*|notebook|macbook|desktop|machine|device|rechner\w*|specs?|spics?|specifications?|"
-    r"hardware|gpus?|v?ram|cpus?|processors?|prozessor\w*|graphics?|grafik\w*|nvidia|geforce|rtx|radeon|"
-    r"(?:disk|free|hard) (?:space|drives?)|ssd|speicher\w*|(?:operating )?system|windows|linux|"
-    r"(?:llms?|ai|local|language|other|better|bigger|larger|powerful|new) models?|models? .{0,40}\brun|"
-    r"run .{0,40}\bmodels?)\b|"
-    r"حاسوب|كمبيوتر|كومبيوتر|لابتوب|حاسبت|جهازي|الجهاز|مواصفات|معالج|كرت الشاشه|بطاقه الرسوم|الرام|النماذج|نموذج"
-)
-WHAT_IT_CAN = re.compile(
-    r"\b(?:access|tools?|abilit\w*|capab\w*|what (?:\w+ )?can you|what (?:are|else) you able|zugriff|werkzeuge?|"
-    r"was kannst du)\b|ادوات|صلاحي|ماذا (?:يمكنك|تستطيع)|تصل الي"
 )
 STAYS_HERE = "something that stays on the person's computer"
 NOT_NOTHING = (
@@ -796,6 +802,7 @@ class Dealing:
         self.chat = chat
         self.message = message
         self.away = True
+        self.sees = False  # whether the model can look at pictures
         self.allowed: list[str] | None = None
         self.said = ""  # the newest message of the person
         self.reminded = False  # once in a reply, that a change was asked for
@@ -836,14 +843,19 @@ class Dealing:
         if self.with_files and not asks_for_search(self.said) and not names_the_web(self.said):
             # What somebody asks about a file stands in the file. Each of these would bring a card for nothing.
             usable = [one for one in usable if one.changes or not one.only_asked]
-        if not self.is_about_the_computer():  # a small model would look at it after every "hello"
-            usable = [one for one in usable if one.connector != COMPUTER]
+        usable = [one for one in usable if self.fits(one.connector)]
         self.offer = toolbox.offer(usable, room, self.said, self.sticky)
 
-    def is_about_the_computer(self) -> bool:
-        """Or about what this app can do, where that belongs too."""
-        about = any(THE_COMPUTER.search(plain(one)) for one in self.origins.person[-3:])
-        return about or WHAT_IT_CAN.search(plain(self.said)) is not None
+    def fits(self, connector: str) -> bool:
+        """Whether one of L-Ai's own tools has to do with what the person says. A small model would look at the computer
+        after every "hello"."""
+        if connector == SCREEN and not self.sees:
+            return False
+        if connector == CALENDAR and self.asks_for_their_day():
+            return True
+        if connector == COMPUTER and topics.asks_what_it_can(self.said):
+            return True
+        return topics.about(connector, self.origins.person)
 
     def tools(self) -> tuple[Tool, ...]:
         return self.offer.tools
@@ -1045,6 +1057,12 @@ class Dealing:
             return self._answer(call, f"Nothing was sent, because the values don't fit: {wrong}", True)
         if doubt := self._guessed(usable, values) or self._odd_date(usable, values) or self._made_up(usable, values):
             return self._answer(call, doubt, True)
+        more: dict[str, Any] = {}
+        if usable.connector in IDS and self.connectors.own:
+            try:
+                values, more = await self.connectors.own.before(usable.name, values)
+            except NotThere as problem:
+                return self._answer(call, f"Nothing was done. {problem}", True)
         mine = [row for row in self.actions.of(self.message) if row["connector"] == usable.connector]
         # After a change, the same list is another one. The change itself stays where it is, so nothing is done twice.
         changed = max((n for n, row in enumerate(mine) if row["changes"] and row["state"] == "done"), default=-1)
@@ -1057,11 +1075,14 @@ class Dealing:
                 return self._answer(call, ONLY_ASKED, True)
             if sum(row["changes"] for row in mine) >= MOST_CARDS:
                 return self._answer(call, "That is enough for one reply. Tell the person what is left.", True)
+            if usable.connector in IDS and topics.orders(usable.name, self.origins.person):
+                return await self._look_up(call, usable, values, 0)  # it is what they just said, so a card adds nothing
             names = meant(values, reversed(own))
             names |= self._seen_elsewhere(usable, {name: values[name] for name in values if name not in names}, own)
             self.actions.add(
                 usable, values, self.chat, self.message, call.id, "asking",
                 meant=names, **self._about(usable, values, names), **self._worth_knowing(usable, values, names),
+                **more,
             )  # fmt: skip
             return None
         why, spent = self._reason_to_ask(usable, values)
@@ -1077,7 +1098,7 @@ class Dealing:
     async def _look_up(self, call: ToolCall, usable: Usable, values: dict[str, Any], spent: float) -> None:
         id = self.actions.add(usable, values, self.chat, self.message, call.id, "running", spent)
         try:
-            outcome: Outcome = await self.connectors.call(usable, values)
+            outcome: Outcome = await self.connectors.call(usable, values, Asker(self.chat, self.away))
         except asyncio.CancelledError:
             self.actions.save(id, "stopped")
             raise
@@ -1103,6 +1124,8 @@ class Dealing:
         """A lookup sends words away. When the person can't know which ones, they see them first.
 
         Also how much it may say that nobody sees."""
+        if usable.connector in ASKS:
+            return {"what": ASKS[usable.connector]}, 0
         if usable.connector in ONLY_HERE:
             return None, 0  # these words go nowhere
         if usable.only_asked and not self._wants_search(usable) and not self._follows(usable, values):
@@ -1130,7 +1153,7 @@ class Dealing:
         """Whether "don't search the web" is about this connector."""
         web = _is_the_web(usable.connector_name)
         named = any(names_it(words, word) for word in _own_words(usable.connector_name))
-        others = {one.connector_name for one in self.connectors.usable(self.allowed, self.away)}
+        others = self._places()
         if (
             not named
             and not names_the_web(words)
@@ -1139,6 +1162,11 @@ class Dealing:
             return False
         return named or web or usable.only_asked
 
+    def _places(self) -> set[str]:
+        """The names of what a search can be about: the person's connectors, their files, their calendar."""
+        usable = self.connectors.usable(self.allowed, self.away)
+        return {one.connector_name for one in usable if one.connector in BY_NAME or one.connector not in IDS}
+
     def _wants_search(self, usable: Usable) -> bool:
         """Whether the person told it to search there. "Search my tasks" is no order to send that to the web."""
         if not asks_for_search(self.said):
@@ -1146,7 +1174,7 @@ class Dealing:
         own = _own_words(usable.connector_name)
         if any(names_it(self.said, word) for word in own) or names_the_web(self.said):
             return True
-        others = {one.connector_name for one in self.connectors.usable(self.allowed, self.away)}
+        others = self._places()
         return not any(names_it(self.said, name) for name in others - {usable.connector_name})
 
     def _hides_what_is_late(self, row: Any) -> str:
@@ -1259,7 +1287,7 @@ class Dealing:
             return NOT_NOTHING.format(done=done), ""
         if wrong := self._wrongly_late(text):
             return wrong, ""
-        if promises_more(text):
+        if promises_more(text) and not self._reminds():
             return NOT_LATER, ""
         if says_none_is_late(text) and self._only_ahead():
             return NOT_OVERDUE, ""
@@ -1443,7 +1471,9 @@ class Dealing:
         web = names_the_web(self.said)
         return _quoted(dict.fromkeys(
             one.connector_name for one in self.connectors.usable(self.allowed, self.away)
-            if names_it(self.said, one.connector_name) or (web and (one.only_asked or _is_the_web(one.connector_name)))
+            if (one.connector in BY_NAME or one.connector not in IDS)
+            and (names_it(self.said, one.connector_name)
+                 or (web and (one.only_asked or _is_the_web(one.connector_name))))
         ))  # fmt: skip
 
     def can_search(self) -> bool:
@@ -1470,6 +1500,11 @@ class Dealing:
     def _changes(self) -> list[Any]:
         return [row for row in self.actions.of(self.message) if row["changes"]]
 
+    def _reminds(self) -> bool:
+        """Whether a reminder was set in this chat, or could be. Then "I'll remind you" is true."""
+        rows = [row for one in self.chats.path(self.chat) for row in self.actions.of(one["id"])]
+        return any(row["connector"] == REMINDERS and row["state"] == "done" for row in rows)
+
     def _refused(self) -> bool:
         """Whether the person said no to every change of this reply."""
         return bool(self._changes()) and all(row["state"] == "no" for row in self._changes())
@@ -1481,7 +1516,8 @@ class Dealing:
         """What the model hears when it could have looked, or that it can't."""
         can = [
             one for one in self.offer.by_name.values()
-            if not one.changes and one.connector != COMPUTER and not (days and one.connector in IDS)
+            if not one.changes and one.connector not in QUIET
+            and not (days and one.connector in IDS and one.connector not in self._about_days())
             and (one.connector != WEB or self._wants_search(one))
         ]  # fmt: skip
         names = _quoted(dict.fromkeys(one.connector_name for one in can))
@@ -1494,7 +1530,7 @@ class Dealing:
         if self._lookups() or self.origins.files or self.wants_no_search() or not re.search(r"[?؟]", self.said):
             return False
         can = any(
-            not one.changes and not one.only_asked and one.connector != COMPUTER for one in self.offer.by_name.values()
+            not one.changes and not one.only_asked and one.connector not in QUIET for one in self.offer.by_name.values()
         )
         return can and bool(MINE.search(plain(self.said)) and DOESNT_KNOW.search(plain(text)))
 
@@ -1573,7 +1609,8 @@ class Dealing:
             one.connector for one in self.connectors.usable(self.allowed, self.away)
             if names_it(self.said, one.connector_name)
         }  # fmt: skip
-        return self.connectors.with_days() | named
+        reminders = {one.connector for one in self.offer.by_name.values()} & {REMINDERS}
+        return self.connectors.with_days() | named | reminders
 
     def _seen_today(self) -> list[Any]:
         """What was looked up in this chat since the day began."""

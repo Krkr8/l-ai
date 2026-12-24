@@ -4,7 +4,7 @@ import { Toggle } from "../models/Picker";
 import * as actions from "../state/actions";
 import { attempt, say, scheduling } from "../state/page";
 import { get, useKnown } from "../state/store";
-import type { Schedule, WhatToLookUp } from "../state/types";
+import type { Connector, Schedule, WhatToLookUp } from "../state/types";
 import { t } from "../words";
 import { EXAMPLES, type Example, wishOf } from "./examples";
 import { clock, daysInWords, nextTime } from "./times";
@@ -103,10 +103,13 @@ async function turn(row: Row, on: boolean) {
     say(t("schedule.is_on", { name: wish.name, names: lookups.map((one) => one.name).join(", ") }));
 }
 
+/** Of L-Ai's own tools, only the calendar knows about days. */
+export const canBeAsked = (one: Connector) => !one.built_in || (one.built_in === "calendar" && !!one.link);
+
 /** The connectors that have a tool for what is due on a day. */
 export async function whereItFits(ahead: number): Promise<WhatToLookUp[]> {
   const ready = get().connectors.filter(
-    (one) => one.on && one.state === "ready" && !one.mail && !one.built_in,
+    (one) => one.on && one.state === "ready" && !one.mail && canBeAsked(one),
   );
   const found = await Promise.all(ready.map((one) => actions.previewLookup(one.id, ahead).catch(() => null)));
   return ready

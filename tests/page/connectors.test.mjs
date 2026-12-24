@@ -287,7 +287,7 @@ describe("connectors", { concurrency: process.env.CI ? 2 : 7 }, () => {
     assert.match(await chosen.innerText(), /All of them/);
     await chosen.click();
     await page.getByRole("switch", { name: "Notes" }).click();
-    await chosen.getByText("4 of 5").waitFor();
+    await chosen.getByText("13 of 14").waitFor();
     await w.say('call notes_search_notes {"words": "x"}');
     await w.finished();
     assert.deepEqual((await w.connectors.log()).calls, []);

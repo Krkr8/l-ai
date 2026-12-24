@@ -170,8 +170,13 @@ export const changeConnector = (
   id: string,
   changes: Partial<Pick<Connector, "name" | "on" | "local_only" | "only_asked" | "folder">> & {
     token?: string;
+    link?: string | null;
   },
 ) => ask("PATCH", `/connectors/${id}`, changes);
+/** Downloads what one of L-Ai's own tools needs. */
+export const fetchFor = (id: string) => ask("POST", `/connectors/${id}/fetch`, {});
+export const readReminder = (id: number, later: boolean) => ask("POST", `/reminders/${id}`, { later });
+export const removeReminder = (id: number) => ask("DELETE", `/reminders/${id}`);
 export const removeConnector = (id: string) => ask("DELETE", `/connectors/${id}`);
 export const lookAtConnector = (id: string) => one(ask("POST", `/connectors/${id}/look`, {}));
 /** Only what the person saw is agreed to, so every tool comes with its print. */

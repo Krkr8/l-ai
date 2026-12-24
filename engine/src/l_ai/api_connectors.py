@@ -40,6 +40,9 @@ class ConnectorsApi:
             route("/connectors/{id}", self.change, "PATCH"),
             route("/connectors/{id}", self.remove, "DELETE"),
             route("/connectors/{id}/look", self.look, "POST"),
+            route("/connectors/{id}/fetch", self.fetch, "POST", here=True),
+            route("/reminders/{id:int}", self.seen, "POST"),
+            route("/reminders/{id:int}", self.drop, "DELETE"),
             route("/connectors/{id}/tools", self.confirm, "PUT", here=True),
             route("/connectors/{id}/sign-in", self.sign_in, "POST", here=True),
             route("/connectors/{id}/sign-out", self.sign_out, "POST"),
@@ -66,7 +69,7 @@ class ConnectorsApi:
 
     async def change(self, request: Request) -> Response:
         values = await body(request)
-        if values.keys() & {"token", "folder"}:
+        if values.keys() & {"token", "folder", "link"}:
             only_here(request)
         await self.connectors.change(request.path_params["id"], values)
         return JSONResponse({})
@@ -80,6 +83,23 @@ class ConnectorsApi:
         id = request.path_params["id"]
         await self.connectors.look(id)
         return JSONResponse({"connector": self.connectors.get(id)})
+
+    async def fetch(self, request: Request) -> Response:
+        """Downloads what one of L-Ai's own tools needs, after a click."""
+        self.connectors.fetch(request.path_params["id"])
+        return JSONResponse({}, 202)
+
+    async def seen(self, request: Request) -> Response:
+        """The person read a reminder. With `later` it comes once more in a while."""
+        later = yes_no_or_nothing(await body(request), "later")
+        if self.connectors.own:
+            self.connectors.own.reminders.seen(request.path_params["id"], bool(later))
+        return JSONResponse({})
+
+    async def drop(self, request: Request) -> Response:
+        if self.connectors.own:
+            self.connectors.own.reminders.drop(request.path_params["id"])
+        return JSONResponse({})
 
     async def confirm(self, request: Request) -> Response:
         values = await body(request)

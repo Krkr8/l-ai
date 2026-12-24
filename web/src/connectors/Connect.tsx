@@ -87,7 +87,7 @@ function Refused({ code, name, children }: { code: string; name?: string; childr
 }
 
 /** Without a keyring, the person decides whether a secret may lie in a file. */
-function NoKeyring({ again }: { again: () => void }) {
+export function NoKeyring({ again }: { again: () => void }) {
   return (
     <div className="form">
       <p>{t("connect.no_keyring")}</p>

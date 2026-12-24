@@ -72,6 +72,7 @@ let known: Known = {
   },
   connectors: [],
   scheduled: [],
+  reminders: [],
   sources: [],
   places: [],
   local: { state: "off", model: null, paused: false, on_card: "", limit: 0, answering: null },
@@ -190,6 +191,8 @@ function take(number: number, event: Event) {
       return set({ connectors: event.connectors });
     case "scheduled":
       return set({ scheduled: event.scheduled });
+    case "reminders":
+      return set({ reminders: event.reminders });
     case "desktop":
       return set({ desktop: event.desktop });
     case "remote":

@@ -158,6 +158,20 @@ class Files:
             unfinished.replace(path)
         return hash
 
+    def keep_picture(self, name: str, content: bytes) -> dict[str, Any]:
+        """One that L-Ai made itself."""
+        self.folder.mkdir(exist_ok=True)
+        hash, id = self._keep(content), new_id()
+        width, height = picture_size(content)
+        type = picture_type(content) or "image/png"
+        ending = "jpg" if type == "image/jpeg" else "png"
+        self.store.run(
+            "INSERT INTO files (id, name, type, size, hash, text, about, created_at) VALUES (?, ?, ?, ?, ?, '', ?, ?)",
+            id, f"{name}.{ending}", type, len(content), hash,
+            json.dumps({"kind": "image", "width": width, "height": height}), time.time(),
+        )  # fmt: skip
+        return self.brief(id)
+
     # --- what is there
 
     def row(self, id: str) -> Any:
@@ -190,7 +204,8 @@ class Files:
         """Files whose chats are gone for good, and those that were never sent."""
         self.store.run(
             "DELETE FROM files WHERE created_at < ? AND id NOT IN "
-            "(SELECT json_extract(data, '$.id') FROM parts WHERE kind = 'file')",
+            "(SELECT json_extract(data, '$.id') FROM parts WHERE kind = 'file') AND id NOT IN (SELECT "
+            "json_extract(data, '$.picture.id') FROM parts WHERE kind = 'action' AND data LIKE '%\"picture\"%')",
             time.time() - UNUSED,
         )
         if not self.folder.is_dir():

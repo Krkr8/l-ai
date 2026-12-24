@@ -1,6 +1,5 @@
 import { ChevronLeft, KeyRound, LogOut, RotateCw, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { Files } from "../models/Files";
 import { Toggle } from "../models/Picker";
 import { Sheet } from "../pieces/Sheet";
 import * as actions from "../state/actions";
@@ -12,6 +11,7 @@ import type { Connector } from "../state/types";
 import { Top } from "../Top";
 import { moment, t, type Word } from "../words";
 import { connectProblem, Field } from "./Connect";
+import { Own, waitsFor } from "./OwnPage";
 import { Tools } from "./Tools";
 
 /** Everything about one connector. After months, this has to say what it is and what it may do. */
@@ -45,9 +45,11 @@ export function ConnectorPage({ id }: { id: string }) {
 
 /** How it stands, in a few words, also for the list in Settings. */
 export function stateOf(one: Connector): string {
-  if (one.built_in === "files" && !one.folder) return t("own.no_folder");
+  const waits = waitsFor(one);
+  if (waits) return t(waits);
   if (one.instead) return t("own.instead", { name: one.instead });
   if (!one.on) return t("connector.off");
+  if (one.built_in === "calendar") return t("own.link_from", { host: one.link ?? "" });
   if (one.built_in) return one.folder ?? t(`own.${one.built_in}_short` as Word);
   if (one.state === "sign_in")
     return t(one.problem === "sign_in_ended" ? "connector.state_ended" : "connector.state_sign_in");
@@ -96,51 +98,6 @@ function Shown({ connector }: { connector: Connector }) {
           {t("connector.activity")}
         </button>
       </p>
-    </>
-  );
-}
-
-/** One of the tools that L-Ai brings along. */
-function Own({ connector }: { connector: Connector }) {
-  const { id, name, built_in, folder, used, instead } = connector;
-  const [choosing, setChoosing] = useState(false);
-  const here = useHere();
-  return (
-    <>
-      <h1>{name}</h1>
-      <p>{t(`own.${built_in}_why` as Word)}</p>
-      {instead && <p className="told">{t("own.instead", { name: instead })}</p>}
-      {built_in === "files" && (
-        <div className="setting">
-          <span>
-            {t("own.folder")}
-            <small>{folder ? <bdi>{folder}</bdi> : t("own.no_folder")}</small>
-          </span>
-          {here && (
-            <button type="button" className="button" onClick={() => setChoosing(true)}>
-              {t(folder ? "settings.folder_change" : "own.choose")}
-            </button>
-          )}
-        </div>
-      )}
-      {(built_in !== "files" || folder) && <Switches connector={connector} />}
-      <dl className="facts">
-        <Fact name={t("connector.used")}>{used ? moment(used) : t("connector.never")}</Fact>
-      </dl>
-      {!here && built_in === "files" && <p className="soft">{t("devices.there")}</p>}
-      <p className="soft">
-        <button type="button" className="link" onClick={() => go({ at: "activity" })}>
-          {t("own.activity")}
-        </button>
-      </p>
-      <Sheet open={choosing} close={() => setChoosing(false)} title={t("own.choose")}>
-        <Files
-          want="folder"
-          pick={async (path) => {
-            if (await attempt(actions.changeConnector(id, { folder: path }))) setChoosing(false);
-          }}
-        />
-      </Sheet>
     </>
   );
 }
@@ -229,7 +186,10 @@ function Todo({ connector }: { connector: Connector }) {
   );
 }
 
-function Switches({ connector }: { connector: Connector }) {
+/** Those of L-Ai's own tools that see nothing about the person. */
+const NOTHING_OF_THEIRS = ["weather", "sums", "apps", "save"];
+
+export function Switches({ connector }: { connector: Connector }) {
   const { id, on, local_only, only_asked, mail, built_in } = connector;
   const base = useId();
   const change = (changes: Parameters<typeof actions.changeConnector>[1]) =>
@@ -243,13 +203,15 @@ function Switches({ connector }: { connector: Connector }) {
         </label>
         <Toggle id={`${base}-on`} on={on} change={(value) => change({ on: value })} />
       </div>
-      <div className="setting">
-        <label htmlFor={`${base}-local`}>
-          {t("connector.local_only")}
-          <small>{t(mail ? "connector.local_only_mail" : "connector.local_only_why")}</small>
-        </label>
-        <Toggle id={`${base}-local`} on={local_only} change={(value) => change({ local_only: value })} />
-      </div>
+      {!NOTHING_OF_THEIRS.includes(built_in ?? "") && (
+        <div className="setting">
+          <label htmlFor={`${base}-local`}>
+            {t("connector.local_only")}
+            <small>{t(mail ? "connector.local_only_mail" : "connector.local_only_why")}</small>
+          </label>
+          <Toggle id={`${base}-local`} on={local_only} change={(value) => change({ local_only: value })} />
+        </div>
+      )}
       {(!built_in || built_in === "web") && (
         <div className="setting">
           <label htmlFor={`${base}-asked`}>

@@ -49,9 +49,17 @@ export async function choose(page, list, name) {
   await page.getByRole("option", { name, exact: true }).click();
 }
 
+/** What L-Ai's own tools ask. Never the real ones, also when a test has no server for them. */
+const outside = (others = "http://127.0.0.1:9") => ({
+  web: `${others}/exa/mcp`,
+  parallel: `${others}/parallel/mcp`,
+  pages: `${others}/pages`,
+  weather: `${others}/weather`,
+});
+
 /** The fake model server, in the place of every program and cloud. */
 const places = (address, others) => ({
-  web: others ? `${others}/exa/mcp` : "http://127.0.0.1:9/mcp", // never the real one
+  ...outside(others),
   ollama: address,
   lmstudio: address,
   openai: `${address}/v1`,
@@ -84,9 +92,7 @@ export class Engine {
         L_AI_PAGE: join(root, "web/dist"),
         DBUS_SESSION_BUS_ADDRESS: "unix:path=/nowhere/at/all", // never the keyring of whoever runs this
         L_AI_TAILSCALE: "/nowhere/at/all", // never the one of whoever runs this
-        L_AI_PROVIDERS: JSON.stringify(
-          this.models ? places(this.models, this.others) : { web: "http://127.0.0.1:9/mcp" },
-        ),
+        L_AI_PROVIDERS: JSON.stringify(this.models ? places(this.models, this.others) : outside()),
         ...this.env,
       },
       "pipe",
@@ -168,8 +174,10 @@ async function connect(engine, address, name) {
 }
 
 /**
- * Ends by itself with the test. `fresh` shows the first start. plan: { fresh, model, settings, chats: [number of messages, …], browser: "chromium" | "webkit", page: options,
- * env: more for the engine, connectors: { name: kind } } - those are added and all their tools are agreed to. An empty object only starts their server.
+ * Ends by itself with the test. `fresh` shows the first start. plan: { fresh, model, settings, chats: [number of
+ * messages, …], browser: "chromium" | "webkit", page: options, reminders: [[text, seconds from now], …], programs:
+ * whether small ones can be run, env: more for the engine, connectors: { name: kind } } - those are added and all their
+ * tools are agreed to. An empty object only starts their server.
  */
 export async function world(test, plan = {}) {
   if (arabic)

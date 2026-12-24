@@ -9,10 +9,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .words import plain
+from ..words import plain
+from . import NotThere
 
 if TYPE_CHECKING:
-    from .files import Files
+    from ..files import Files
 
 MOST_LISTED = 200
 MOST_LOOKED_AT = 20_000  # files in one search
@@ -22,10 +23,6 @@ SEARCHED = 2_000_000  # bytes. Larger files are found only by their name
 PART = 12_000  # letters
 HIDDEN = 0x2  # what Windows calls hidden
 CLOUD_ONLY = 0x1000 | 0x40000 | 0x400000  # OneDrive and the like: reading such a file would fetch it first
-
-
-class NotThere(Exception):
-    """What the model hears when something can't be read."""
 
 
 class Folder:
@@ -112,7 +109,7 @@ class Folder:
                     yield path, about
 
     def search(self, words: str) -> str:
-        from .files import as_text
+        from ..files import as_text
 
         wanted = [one for one in plain(words).split() if one]
         if not wanted:
@@ -149,7 +146,7 @@ class Folder:
         return "\n".join(line for _, _, line in found[:MOST_FOUND]) + more + rest
 
     async def read(self, files: "Files", name: str, part: int = 1) -> str:
-        from .files import CantRead
+        from ..files import CantRead
 
         path = self._inside(name)
         if path.is_dir():

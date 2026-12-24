@@ -10,6 +10,7 @@ import { Palette } from "./palette/Palette";
 import { keepFocus } from "./pieces/focus";
 import { Mark } from "./pieces/Mark";
 import { tellColours } from "./pieces/phone";
+import { Reminded } from "./pieces/Reminded";
 import { Tips } from "./pieces/Tips";
 import { Founding } from "./projects/Founding";
 import { ProjectPage } from "./projects/ProjectPage";
@@ -119,6 +120,7 @@ export function App() {
       <AddToMain />
       <Founding />
       <Damaged />
+      <Reminded />
       <Notice />
       <Tips />
     </div>

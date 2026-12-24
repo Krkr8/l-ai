@@ -581,7 +581,8 @@ def _action(data: Fields) -> dict[str, Any]:
     found: dict[str, Any] = {
         "action": "", "connector": data.id("connector"), "where": data.text("where", 80),
         "tool": data.words("tool", 200),
-        "title": data.text("title", 300), "changes": data.flag("changes", False), "input": data.json("input", 20_000),
+        "title": data.text("title", 300), "changes": data.flag("changes", False),
+        "input": data.json("input", 1_000_000),
         "state": "dropped" if state in ("asking", "running") else state,
     }  # fmt: skip
     if not isinstance(found["input"], dict):
@@ -776,7 +777,7 @@ def _part_out(row: sqlite3.Row, kept: dict[str, Any], used: set[str]) -> dict[st
             return None  # what was only meant for the moment
         data = {"what": data["what"], "state": "done"}
     elif kind == "action" and data:
-        data = {key: value for key, value in data.items() if key not in ("action", "why", "again")}
+        data = {key: value for key, value in data.items() if key not in ("action", "why", "again", "picture", "folder")}
     elif kind == "note" and (not data or data.get("what") not in NOTES):
         return None
     return {"kind": kind, "text": row["text"], "data": data}

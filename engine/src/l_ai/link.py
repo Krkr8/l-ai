@@ -79,6 +79,7 @@ class Outcome:
     state: Literal["done", "refused", "unsure", "not_sent"]
     text: str = ""
     problem: LinkProblem | None = None
+    picture: bytes = b""  # what a look at the screen brought
 
 
 @dataclass

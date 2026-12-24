@@ -13,12 +13,12 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit, urlunsplit
 
 from . import toolbox
-from .builtin import COMPUTER, FILES, SCHEME, WEB
+from .builtin import CALENDAR, FILES, IDS, NOBODY, PROGRAMS, SAVE, SCHEME, WEB, Asker
 from .chats import NotFound
 from .hub import Hub
 from .models.base import is_this_computer
 from .store import Store, new_id
-from .toolbox import Usable
+from .toolbox import BUILT_IN, Usable
 from .vault import Vault
 from .words import plain
 
@@ -70,7 +70,9 @@ class Connectors:
             )
         }
         return [
-            _brief(row, counts.get(row["id"])) | ({"instead": self.own_search()} if row["id"] == WEB else {})
+            _brief(row, counts.get(row["id"]))
+            | ({"instead": self.own_search()} if row["id"] == WEB else {})
+            | (self.own.more_about(row["id"]) if self.own and is_built_in(row) else {})
             for row in self.store.all("SELECT * FROM connectors ORDER BY created_at")
         ]
 
@@ -141,10 +143,12 @@ class Connectors:
         new: dict[str, Any] = {}
         if "folder" in values:
             new |= self._folder(id, values["folder"])
+        if "link" in values:
+            new |= await self._calendar(id, values["link"])
         if is_built_in(row) and values.keys() & {"name", "token"}:
             raise CantConnect("not_understood")
-        if id == FILES and values.get("on") and not (new.get("server") or json.loads(row["server"]).get("folder")):
-            raise CantConnect("no_folder")
+        if values.get("on") and not new and (missing := self._missing(id, json.loads(row["server"]))):
+            raise CantConnect(missing)
         if token := values.get("token"):
             if not isinstance(token, str) or not row["token"]:
                 raise CantConnect("not_understood")
@@ -170,13 +174,50 @@ class Connectors:
 
     def _folder(self, id: str, folder: Any) -> dict[str, Any]:
         """The folder that a model may look into. None: no longer any."""
-        if id != FILES or not (folder is None or isinstance(folder, str)):
+        if id not in (FILES, SAVE) or not (folder is None or isinstance(folder, str)):
             raise CantConnect("not_understood")
         if folder is None:
-            return {"server": "{}", "enabled": 0}
+            return {"server": "{}"} if id == SAVE else {"server": "{}", "enabled": 0}
         if not Path(folder).is_absolute() or not Path(folder).is_dir():
             raise CantConnect("no_folder")
-        return {"server": json.dumps({"folder": folder}), "enabled": 1}
+        return {"server": json.dumps({"folder": folder})} | ({"enabled": 1} if id == FILES else {})
+
+    async def _calendar(self, id: str, link: Any) -> dict[str, Any]:
+        """The private link of a calendar. It is tried before it is kept, and it lies with the keys. None: forget it."""
+        from .own import agenda
+
+        if id != CALENDAR or not (link is None or isinstance(link, str)) or not self.own:
+            raise CantConnect("not_understood")
+        self.own.agenda.forget()
+        if link is None:
+            self.vault.forget(agenda.SECRET)
+            return {"server": "{}", "enabled": 0}
+        try:
+            link = agenda.tidy(link)
+            await self.own.agenda.fetch(link, fresh=True)
+        except agenda.BadLink as problem:
+            raise CantConnect(problem.code) from problem
+        await self.vault.keep(agenda.SECRET, link)
+        return {"server": json.dumps({"host": urlsplit(link).hostname}), "enabled": 1}
+
+    def _missing(self, id: str, about: dict[str, Any]) -> str:
+        """What a tool of L-Ai's own needs before it can be switched on, as a word for the page."""
+        if id == FILES and not about.get("folder"):
+            return "no_folder"
+        if id == CALENDAR and not about.get("host"):
+            return "no_calendar"
+        return "no_programs" if id == PROGRAMS and not (self.own and self.own.programs.ready()) else ""
+
+    def fetch(self, id: str) -> None:
+        """What the small programs run in. They are switched on once it is there."""
+        if id != PROGRAMS or not self.own:
+            raise CantConnect("not_understood")
+
+        def there() -> None:
+            self._set(id, enabled=1)
+            self.tell()
+
+        self.own.programs.fetch(there)
 
     async def remove(self, id: str) -> None:
         row = self.row(id)
@@ -352,7 +393,10 @@ class Connectors:
 
     def with_days(self) -> set[str]:
         """The connectors that hold what is due or planned, as far as their tools tell: a task list, a calendar."""
-        rows = self.store.all("SELECT connector, name, inputs FROM tools WHERE NOT gone")
+        rows = self.store.all(
+            "SELECT connector, tools.name AS name, inputs FROM tools JOIN connectors ON connectors.id = connector "
+            f"WHERE NOT gone AND ({THEIRS} OR (connector = ? AND connectors.enabled))", CALENDAR,
+        )  # fmt: skip
         found = {row["connector"] for row in rows if _speaks_of_days(row["name"], *_names(row["inputs"]))}
         # After a restore nobody has asked for the tools yet. Its name and what was done with it say something too.
         for row in self.store.all("SELECT id, name FROM connectors WHERE id NOT IN (SELECT connector FROM tools)"):
@@ -380,6 +424,11 @@ class Connectors:
     def private(self) -> set[str]:
         """The connectors whose words stay with the models on this computer."""
         return {row["id"] for row in self.store.all("SELECT id FROM connectors WHERE local_only")}
+
+    def kept_from_clouds(self, allowed: list[str] | None) -> set[str]:
+        """Those that work, but only with the models on this computer."""
+        there = {one.connector for one in self.usable(allowed, False)}
+        return there - {one.connector for one in self.usable(allowed, True)}
 
     def old(self, ids: set[str]) -> list[str]:
         """Those whose tools weren't asked for in a while."""
@@ -450,14 +499,14 @@ class Connectors:
 
     # --- using them
 
-    async def call(self, usable: Usable, values: dict[str, Any]) -> "Outcome":
+    async def call(self, usable: Usable, values: dict[str, Any], asker: Asker = NOBODY) -> "Outcome":
         """Sends exactly these values, once."""
         from .link import LinkProblem, Outcome, call
 
         row = self.row(usable.connector)
         if is_built_in(row):
             assert self.own
-            outcome = await self.own.call(usable.name, values, LOOKUP)
+            outcome = await self.own.call(usable.name, values, LOOKUP, asker)
             self._set(usable.connector, used_at=time.time())
             self.tell()
             return outcome
@@ -548,8 +597,7 @@ def _brief(row: sqlite3.Row, counts: sqlite3.Row | None) -> dict[str, Any]:
         "signed": "token" if row["token"] else "yes" if row["signed"] else "no",
         "own_id": bool(row["client_id"]),
         "server": server.get("title") or server.get("name") or "",
-        "built_in": {WEB: "web", FILES: "files", COMPUTER: "computer"}.get(row["id"]),
-        "folder": server.get("folder") if row["id"] == FILES else None,
+        "built_in": row["id"].removeprefix(BUILT_IN) if row["id"] in IDS else None,
         "mail": _is_mail(row, counts["names"] if counts else ""),
         "count": counts["tools"] if counts else 0,
         "changing": counts["changes"] if counts else 0,

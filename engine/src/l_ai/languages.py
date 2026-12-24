@@ -52,6 +52,18 @@ TEXTS: dict[str, tuple[str, str]] = {
     "l-ai-web": ("Web", "الويب"),
     "l-ai-files": ("Files", "الملفات"),
     "l-ai-computer": ("Computer specs", "مواصفات الحاسوب"),
+    "l-ai-sums": ("Calculator", "الحاسبة"),
+    "l-ai-reminders": ("Reminders", "التذكيرات"),
+    "l-ai-chats": ("Earlier chats", "المحادثات السابقة"),
+    "l-ai-weather": ("Weather", "الطقس"),
+    "l-ai-calendar": ("Calendar", "التقويم"),
+    "l-ai-save": ("Save files", "حفظ الملفات"),
+    "l-ai-screen": ("Screen", "الشاشة"),
+    "l-ai-apps": ("Apps and media", "البرامج والوسائط"),
+    "l-ai-programs": ("Small programs", "برامج صغيرة"),
+    # On the desktop, when the time of a reminder has come.
+    "reminder.now": ("Reminder", "تذكير"),
+    "reminder.late": ("Reminder from {when}", "تذكير من الساعة {when}"),
     # What a browser shows instead of the page.
     "door.used": (
         "This link was already used. Open L-Ai from its window or its tray icon.",

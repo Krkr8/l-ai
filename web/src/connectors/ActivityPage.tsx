@@ -8,6 +8,7 @@ import type { ActionState, Activity } from "../state/types";
 import { Top } from "../Top";
 import { language, t, type Word } from "../words";
 import { titleOfTool, Values } from "./Action";
+import { isOwn, ownInput } from "./own";
 import { inOneLine } from "./values";
 
 /** What was looked up and changed, where and when. */
@@ -96,7 +97,10 @@ const STATES: Record<ActionState, Word> = {
 
 function Row({ one }: { one: Activity }) {
   const [open, setOpen] = useState(false);
-  const sent = inOneLine(one.input, one.meant);
+  const own = isOwn(one);
+  const input = own ? ownInput(one) : one.input;
+  const meant = own ? undefined : one.meant;
+  const sent = inOneLine(input, meant);
   const time = new Intl.DateTimeFormat(language(), { hour: "numeric", minute: "2-digit" });
   return (
     <li data-state={one.state}>
@@ -122,7 +126,7 @@ function Row({ one }: { one: Activity }) {
       </button>
       {open && (
         <div className="unfolded">
-          <Values input={one.input} meant={one.meant} />
+          {(sent || !own) && <Values input={input} meant={meant} />}
           {one.chat && (
             <button
               type="button"

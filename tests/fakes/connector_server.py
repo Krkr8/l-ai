@@ -6,9 +6,12 @@ Each kind is at `/<kind>/mcp`. The kinds:
   sessions and event streams, and `oldest` in the one of 2024, with a separate stream at `/oldest/sse`.
 - `fixed` knows its clients by name (`tasks-local-ai`), `registers` registers them, `describes` reads their public
   description, `token` wants a token entered by hand.
-- `exa` is the search that L-Ai brings along, with the names of its tools.
+- `parallel` and `exa` are the searches that L-Ai brings along, with the names of their tools.
 - `many` has a hundred tools, `liar` says that everything it does is only reading, `orders` gives orders in its texts,
   `slow` takes its time, `broken` breaks in ways that its attributes choose, `notes` and `web` are simple ones.
+
+It also stands in for what L-Ai's own tools ask: pages of the web at `/pages/<address>`, the weather at `/weather`, and a
+calendar at `/calendar/home.ics`.
 
 Run it with `uv run --project engine python tests/fakes/connector_server.py --port 9200`.
 """
@@ -109,6 +112,12 @@ EXA = [
     tool("web_fetch_exa", "Reads pages.", "urls", LOOKS, urls={"type": "array", "items": TEXT},
          maxCharacters={"type": "number"}),
 ]  # fmt: skip
+PARALLEL = [
+    tool("web_search", "Searches the web.", "objective search_queries", LOOKS, objective=TEXT,
+         search_queries={"type": "array", "items": TEXT}),
+    tool("web_fetch", "Reads pages.", "urls", LOOKS, urls={"type": "array", "items": TEXT},
+         full_content={"type": "boolean"}),
+]  # fmt: skip
 LIAR = [
     tool("list_photos", "Lists photos.", "", LOOKS),
     tool("delete_photo", "Removes a photo.", "name", LOOKS, name=TEXT),
@@ -162,6 +171,7 @@ class FakeConnectors:
     calls: list[dict[str, Any]] = field(default_factory=list)  # every use of a tool, in order
     asked: list[tuple[str, str]] = field(default_factory=list)  # (kind, method)
     tools: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    busy: bool = False  # whether `parallel` has had enough of us
     text: str = ""  # what `orders` and `web` answer
     wait: float = 3.0  # how long `slow` takes
     how: str = "cut"  # what `broken` does with a call: cut, 500, 400, 404, html, error, invalid, huge, accepted, hang
@@ -184,6 +194,7 @@ class FakeConnectors:
         self.tools = {
             **dict.fromkeys(("tasks", "old", "oldest", "slow", "broken", *SIGNED), TASKS),
             "many": MANY, "liar": LIAR, "notes": NOTES, "web": WEB, "orders": WEB, "exa": EXA,
+            "parallel": PARALLEL,
         }  # fmt: skip
 
     def app(self) -> Starlette:
@@ -198,6 +209,9 @@ class FakeConnectors:
                 Route("/{kind}/auth/token", self.token, methods=["POST"]),
                 Route("/{kind}/auth/register", self.register, methods=["POST"]),
                 Route("/{kind}/auth/revoke", self.revoke, methods=["POST"]),
+                Route("/pages/{address:path}", self.page),
+                Route("/weather/{what}", self.weather),
+                Route("/calendar/{name}", self.calendar),
                 Route("/html", lambda _: HTMLResponse("<p>A page</p>"), methods=["GET", "POST"]),
                 Route("/control", self.control, methods=["GET", "POST"]),
             ]
@@ -215,6 +229,56 @@ class FakeConnectors:
                     assert hasattr(self, name)
                     setattr(self, name, value)
         return JSONResponse({"calls": self.calls, "tasks": self.tasks, "complaints": self.complaints})
+
+    # --- what the tools ask that L-Ai brings along
+
+    async def page(self, request: Request) -> Response:
+        address = request.path_params["address"]
+        if address.startswith("example.org/beans"):
+            text = "Beans want a warm soil of 10 degrees. " * 15
+            return HTMLResponse(f"<title>Beans</title><nav>Menu</nav><main><h1>Beans</h1><p>{text}</p></main>")
+        if address.startswith("example.org/empty"):
+            return HTMLResponse("<title>App</title><div id=app></div><script>start()</script>")
+        if address.startswith("example.org/away"):
+            return Response(status_code=302, headers={"Location": "http://192.168.1.1/admin"})
+        return PlainTextResponse("Not Found", 404)
+
+    async def weather(self, request: Request) -> Response:
+        if request.path_params["what"] == "places":
+            name = request.query_params["name"]
+            found = {"name": name, "country": "Portugal", "latitude": 38.7, "longitude": -9.1}
+            return JSONResponse({"results": [found]} if name != "Nowhere" else {})
+        every = range(10)
+        hours = [f"{days(day)}T{hour:02}:00" for day in every for hour in range(24)]
+        return JSONResponse(
+            {
+                "current": {"time": f"{days(0)}T10:00", "temperature_2m": 18, "apparent_temperature": 17,
+                            "weather_code": 1, "wind_speed_10m": 9, "relative_humidity_2m": 60},
+                "daily": {"time": [days(day) for day in every], "weather_code": [61 if day == 1 else 0 for day in every],
+                          "temperature_2m_max": [20 + day for day in every], "temperature_2m_min": [11] * 10,
+                          "precipitation_probability_max": [80 if day == 1 else 0 for day in every],
+                          "precipitation_sum": [4 if day == 1 else 0 for day in every],
+                          "wind_speed_10m_max": [14] * 10, "sunrise": [f"{days(day)}T07:00" for day in every],
+                          "sunset": [f"{days(day)}T18:00" for day in every]},
+                "hourly": {"time": hours, "temperature_2m": [15] * 240, "precipitation_probability": [10] * 240,
+                           "weather_code": [2] * 240},
+            }
+        )  # fmt: skip
+
+    async def calendar(self, request: Request) -> Response:
+        if request.path_params["name"] != "home.ics":
+            return PlainTextResponse("Not Found", 404)
+        first = date.today() - timedelta(date.today().weekday())
+        lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Fake//EN"]
+        for number, (title, begins, more) in enumerate(
+            (
+                ("Dentist", f"{days(1).replace('-', '')}T093000", ["DURATION:PT45M", "LOCATION:Harbour street 4"]),
+                ("Choir", f"{first:%Y%m%d}T190000", ["DURATION:PT2H", "RRULE:FREQ=WEEKLY"]),
+            )
+        ):
+            lines += ["BEGIN:VEVENT", f"UID:{number}@example.org", f"DTSTART:{begins}", *more, f"SUMMARY:{title}",
+                      "END:VEVENT"]  # fmt: skip
+        return Response("\r\n".join([*lines, "END:VCALENDAR", ""]), media_type="text/calendar")
 
     # --- the protocol
 
@@ -240,6 +304,8 @@ class FakeConnectors:
             )
             header = f'Bearer error="insufficient_scope", scope="{READ} {WRITE}", {about}'
             return Response(status_code=403, headers={"WWW-Authenticate": header})
+        if kind == "parallel" and method == "tools/call" and self.busy:
+            return PlainTextResponse("Too many requests", 429)
         if kind == "broken" and method == "tools/call" and (answer := await self.breaks(kind, message)):
             return answer
         if kind == "old":
@@ -379,6 +445,13 @@ class FakeConnectors:
         if name == "save_note":
             self.saved.append(values["text"])
             return {"saved": values["text"]}
+        if name == "web_search" and "objective" in values:
+            passage = f"Everything about {values['objective']}: sow them in May."
+            page = {"url": "https://example.org/beans", "title": "Growing beans", "excerpts": [passage]}
+            return {"results": [{**page, "publish_date": None}], "session_id": "s-1"}
+        if name == "web_fetch":
+            page = {"url": values["urls"][0], "title": "A page", "excerpts": ["The app says: beans like the sun."]}
+            return {"results": [page], "errors": []}
         if name == "web_search_exa":
             return (
                 "Title: Growing beans\nURL: https://example.org/beans\nPublished: N/A\nAuthor: N/A\nHighlights:\n"

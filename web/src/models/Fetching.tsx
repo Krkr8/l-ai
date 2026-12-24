@@ -56,7 +56,13 @@ export function Fetching({ one }: { one: Download }) {
       </div>
       <div className="buttons">
         {stopped ? (
-          <button type="button" className="button" onClick={() => attempt(actions.fetchModel(one.id))}>
+          <button
+            type="button"
+            className="button"
+            onClick={() =>
+              attempt(one.id === PYTHON ? actions.fetchFor(PROGRAMS) : actions.fetchModel(one.id))
+            }
+          >
             <Play size={15} />
             {t("download.resume")}
           </button>
@@ -86,15 +92,19 @@ export function Fetching({ one }: { one: Download }) {
   );
 }
 
-/** The program for model files is fetched along with a model, and needs no word of its own. */
+export const PYTHON = "python"; // what small programs run in
+const PROGRAMS = "l-ai-programs";
+
+/** Of models. The program for model files is fetched along with one, and needs no word of its own. */
 export function useDownloads(): Download[] {
   const all = useKnown((known) => known.downloads);
-  return all.filter((one) => one.id !== "llama.cpp");
+  return all.filter((one) => one.id !== "llama.cpp" && one.id !== PYTHON);
 }
 
 /** A line in the sidebar, so that a download is never forgotten. */
 export function FetchingEntry({ onClick }: { onClick: () => void }) {
-  const one = useDownloads()[0];
+  const python = useKnown((known) => known.downloads.find((one) => one.id === PYTHON));
+  const one = useDownloads()[0] ?? python;
   if (!one) return null;
   const stopped = one.state === "paused" || one.state === "failed";
   return (
@@ -102,7 +112,7 @@ export function FetchingEntry({ onClick }: { onClick: () => void }) {
       type="button"
       className="entry fetching-entry"
       onClick={() => {
-        go({ at: "settings", part: "models" });
+        go(one === python ? { at: "connector", connector: PROGRAMS } : { at: "settings", part: "models" });
         onClick();
       }}
     >

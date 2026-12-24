@@ -678,6 +678,21 @@ def test_a_message_comes_once_with_exact_facts(live: Live) -> None:
     live(check)
 
 
+def test_the_calendar_of_the_person_is_looked_into(live: Live) -> None:
+    async def check(here: World) -> None:
+        here.engine.store.set("keys_in_file", True)  # tests never touch the keyring
+        link = f"{here.connector_home}/calendar/home.ics"
+        await here.http.patch("/api/connectors/l-ai-calendar", json={"link": link, "local_only": False})
+        at(here, "07:30")
+        here.models.orders = "Tomorrow at 9:30: [1]."
+        await add(here, morning({"id": "l-ai-calendar"}, ahead=1))
+        groups = part(await today(here), "facts")["data"]["groups"]
+        found = [(one["title"], one["time"]) for group in groups for one in group["entries"]]
+        assert ("Dentist", "09:30") in found
+
+    live(check)
+
+
 def test_made_up_words_never_arrive(live: Live) -> None:
     async def check(here: World) -> None:
         found = await here.connect("tasks")
@@ -797,11 +812,11 @@ def test_a_connector_that_is_away_for_a_moment(live: Live) -> None:
         here.models.orders = "Start with [1]."
         usual, tries = here.engine.connectors.call, []
 
-        async def call(usable: Any, values: Any) -> Any:
+        async def call(usable: Any, values: Any, *_: Any) -> Any:
             tries.append(1)
             return await usual(usable, values) if len(tries) > 2 else Outcome("not_sent", "", LinkProblem("unreachable"))  # fmt: skip
 
-        here.engine.connectors.call = call  # type: ignore[method-assign]
+        here.engine.connectors.call = call  # type: ignore[method-assign,assignment]
         await add(here, morning(found))
         page = await today(here)
         assert len(tries) == 3 and part(page, "text") and part(page, "facts")["data"]["trouble"] == []

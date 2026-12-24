@@ -15,7 +15,7 @@ from .api_models import ModelsApi
 from .api_notes import NotesApi
 from .api_scheduled import ScheduledApi
 from .backups import Backups
-from .builtin import EXA, BuiltIn
+from .builtin import BuiltIn
 from .chats import Chats
 from .connectors import Connectors
 from .context import Memory
@@ -26,10 +26,12 @@ from .guard import Keys
 from .hub import Hub
 from .local import LocalServer
 from .mainfile import MainFile
+from .own.programs import Programs
+from .own.reminders import Reminders
 from .projects import Projects
 from .remote import Remote
 from .replies import Replies
-from .scheduled import Scheduled
+from .scheduled import Scheduled, local_now
 from .search import Search
 from .server import build
 from .settings import Settings
@@ -70,11 +72,15 @@ class Engine:
         self.sources = Sources(self.store, self.hub, self.settings, vault, self.server, self.downloads, addresses)
         self.sources.unfinished()
         self.connectors = Connectors(self.store, self.hub, vault, open_page)
+        self.reminders = Reminders(self.store, self.hub, self.settings.say, notify, local_now)
         self.connectors.own = BuiltIn(
-            self.store, self.files, self.settings.say, self.sources.models_folder, addresses.get("web", EXA)
+            self.store, self.files, self.chats, self.reminders, Programs(folder, self.downloads),
+            self.settings.say, self.sources.models_folder, addresses,
         )  # fmt: skip
+        self.connectors.own.secret = vault.get
         self.connectors.own.prepare()
         self.actions = Actions(self.store, self.chats, self.connectors)
+        self.actions.files = self.files
         self.actions.recover()
         self.replies = Replies(
             self.chats, Memory(self.store), self.settings, self.sources, self.main, self.projects, self.files,
@@ -87,7 +93,7 @@ class Engine:
         self.window = Window(self.store, self.hub, self.settings, lambda: self.desktop.as_data())
         self.desktop = Desktop(self.store, self.hub, self.settings, self.server, self._pause, shell, self.window)
         self.window.changed = self.desktop.tell
-        self.scheduled.asleep = lambda: self.window.to is not None
+        self.scheduled.asleep = self.reminders.asleep = lambda: self.window.to is not None
         self.remote = Remote(self.store, self.hub, open_page)
         self.scheduled_api = ScheduledApi(self.scheduled)
         self.api = Api(
@@ -126,7 +132,8 @@ class Engine:
 
     async def start(self) -> None:
         watching = (
-            self.main.watch(), self.scheduled.watch(), self.desktop.watch(), self.remote.watch(), self.backups.watch()
+            self.main.watch(), self.scheduled.watch(), self.desktop.watch(), self.remote.watch(), self.backups.watch(),
+            self.reminders.watch(),
         )  # fmt: skip
         self._watching = [asyncio.create_task(one) for one in watching]
 

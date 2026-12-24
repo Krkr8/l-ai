@@ -11,6 +11,7 @@ import time
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
+from .builtin import Asker
 from .chats import Chats, NotFound
 from .connectors import Connectors
 from .origins import BUDGET, REFILL
@@ -18,6 +19,7 @@ from .store import Store, new_id
 from .toolbox import Usable
 
 if TYPE_CHECKING:
+    from .files import Files
     from .link import Outcome
 
 SHOWN = 30_000  # letters of a result that are kept
@@ -31,6 +33,7 @@ class Actions:
         self.store = store
         self.chats = chats
         self.connectors = connectors
+        self.files: Files | None = None
 
     def recover(self) -> None:
         """After a crash, nobody knows how a change ended that was on its way. It must not simply be done again."""
@@ -63,7 +66,7 @@ class Actions:
     ) -> str:
         """Writes down what is about to happen, or to be asked, and shows it."""
         id, now, text = new_id(), time.time(), _json(values)
-        if usable.changes and (at := self._done_before(usable.connector, usable.name, values)):
+        if usable.changes and state == "asking" and (at := self._done_before(usable.connector, usable.name, values)):
             more["again"] = at
         data = {
             "action": id, "connector": usable.connector, "where": usable.connector_name, "tool": usable.name,
@@ -116,6 +119,8 @@ class Actions:
         self.chats.set_part(row["chat"], row["message"], row["part"], data)
 
     def finish(self, id: str, outcome: "Outcome") -> None:
+        if outcome.picture:
+            self._keep_picture(id, outcome.picture)
         self.save(id, outcome.state, outcome.text, outcome.problem.code if outcome.problem else None)
 
     def result(self, row: Any) -> str:
@@ -156,6 +161,24 @@ class Actions:
         self.save(id, "running" if yes else "no")
         return True
 
+    def _keep_picture(self, id: str, picture: bytes) -> None:
+        """What was on the screen, for the card and for the model."""
+        row = self.row(id)
+        part = self.store.one("SELECT data FROM parts WHERE id = ? AND message = ?", row["part"], row["message"])
+        if part is not None and self.files:
+            about = self.files.keep_picture("screen", picture)
+            self.store.run(
+                "UPDATE parts SET data = ? WHERE id = ?",
+                _json({**json.loads(part["data"]), "picture": about}),
+                row["part"],
+            )
+
+    def picture(self, row: Any) -> str | None:
+        """The id of the picture that a lookup brought."""
+        part = self.store.one("SELECT data FROM parts WHERE id = ? AND message = ?", row["part"], row["message"])
+        found = json.loads(part["data"]).get("picture") if part else None
+        return found["id"] if found else None
+
     async def carry_out(self, id: str) -> None:
         """After a yes. Everything is checked once more, because much can have happened since the card was shown."""
         from .link import LinkProblem, Outcome
@@ -169,7 +192,7 @@ class Actions:
             if usable is None or usable.print != row["print"]:
                 self.save(id, "not_sent", problem=self.connectors.why_not(row["connector"], row["tool"]))
                 return
-            outcome = await self.connectors.call(usable, json.loads(row["input"]))
+            outcome = await self.connectors.call(usable, json.loads(row["input"]), Asker(row["chat"], away=False))
         except NotFound:
             self.save(id, "not_sent", problem="removed")
             return
@@ -200,7 +223,8 @@ class Actions:
         )  # fmt: skip
         return [
             {
-                "id": row["id"], "where": row["connector_name"], "tool": row["tool"], "title": row["title"],
+                "id": row["id"], "connector": row["connector"], "where": row["connector_name"], "tool": row["tool"],
+                "title": row["title"],
                 "changes": bool(row["changes"]), "input": exact(json.loads(row["input"])), "state": row["state"],
                 "created": row["created_at"], "message": row["message"],
                 "chat": None if row["deleted_at"] else row["chat"], "chat_title": row["chat_title"],

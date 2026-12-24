@@ -198,6 +198,7 @@ class Api:
                 "sources": self.sources.as_data(),
                 "connectors": self.connectors.all(),
                 "scheduled": self.scheduled(),
+                "reminders": self.connectors.own.reminders.all() if self.connectors.own else [],
                 "desktop": self.desktop.as_data(),
                 "remote": self.remote.as_data(),
                 "window": self.window.as_data(),

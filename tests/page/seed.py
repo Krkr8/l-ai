@@ -3,10 +3,12 @@
 import json
 import sys
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from l_ai.chats import Chats
 from l_ai.hub import Hub
+from l_ai.own.programs import PYTHON
 from l_ai.store import Store
 
 KINDS = ["echo", "slow", "steady", "fast", "bursts", "rich", "thinking", "waits", "patient", "tools", "suggests", "doer", "speaks", "plays", "broken-json", "cut-off",
@@ -65,6 +67,15 @@ def main() -> None:
                 parent = chats.add(chat, parent, "person" if person else "assistant", "done", [("text", text, None)])
             when = time.time() - (len(plan["chats"]) - number) * 3600
             store.run("UPDATE chats SET title = ?, updated_at = ? WHERE id = ?", TITLES[number % 9], when, chat)
+    for text, seconds in plan.get("reminders", []):
+        store.run(
+            "INSERT INTO reminders (text, at, again, chat, created_at) VALUES (?, ?, '', NULL, ?)",
+            text, f"{datetime.now() + timedelta(seconds=seconds):%Y-%m-%d %H:%M:%S}", time.time(),
+        )  # fmt: skip
+    if plan.get("programs"):  # as if what runs them had been downloaded. It isn't started
+        there = folder / "programs" / PYTHON.name.removesuffix(".zip")
+        there.mkdir(parents=True)
+        (there / "python.wasm").touch()
     store.close()
 
 
