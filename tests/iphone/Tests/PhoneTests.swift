@@ -32,9 +32,22 @@ final class PhoneTests: XCTestCase {
     XCTFail("\(what) isn't there")
   }
 
-  /// Taps until the next thing is there. The first tap may only close a tip of Safari's, and a new iPhone is slow.
+  /// The address with a code that nobody has used yet.
+  func address() throws -> URL {
+    let from = try XCTUnwrap(URL(string: try XCTUnwrap(ProcessInfo.processInfo.environment["L_AI_AT"])))
+    return try XCTUnwrap(URL(string: try String(contentsOf: from, encoding: .utf8)))
+  }
+
+  /// Safari explains its buttons once, in a bubble that keeps every tap from them.
+  func closeTip() {
+    let close = safari.buttons["xmark.circle.fill"].firstMatch
+    if close.exists { close.tap(); sleep(1) }
+  }
+
+  /// Taps until the next thing is there: a new iPhone is slow, and a tip may take the first tap.
   func tap(_ one: XCUIElement, until next: XCUIElement, _ what: String, in app: XCUIApplication) {
     for _ in 1...4 {
+      closeTip()
       if one.exists && one.isHittable { one.tap() }
       if next.waitForExistence(timeout: 12) { return }
     }
@@ -42,9 +55,8 @@ final class PhoneTests: XCTestCase {
   }
 
   func testHomeScreen() throws {
-    let address = try XCTUnwrap(ProcessInfo.processInfo.environment["L_AI_AT"])
     safari.launch()
-    safari.open(try XCTUnwrap(URL(string: address)))
+    safari.open(try address())
     wait(text("Put L-Ai on your Home Screen", in: safari), 60, "the offer", in: safari)
     picture("1 offer")
 
@@ -126,5 +138,35 @@ final class PhoneTests: XCTestCase {
     print("opened again in \(Date().timeIntervalSince(began)) s")
     sleep(1)
     picture("8 opened again")
+  }
+  func testInSafari() throws {
+    safari.launch()
+    safari.open(try address())
+    let page = safari.webViews.firstMatch
+    let here = page.buttons["Use it here in Safari"].firstMatch
+    wait(here, 60, "the offer", in: safari)
+    let box = page.textViews.firstMatch
+    tap(here, until: box, "the message box", in: safari)
+    sleep(1)
+    picture("s1 open")
+    closeTip()
+    box.tap()
+    box.typeText("Hello from Safari")
+    sleep(1)
+    picture("s2 keyboard")
+    page.buttons["Send"].firstMatch.tap()
+    let answer = page.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Hello from Safari'"))
+    expectation(for: NSPredicate(format: "count >= 2"), evaluatedWith: answer)
+    waitForExpectations(timeout: 30)
+    sleep(1)
+    picture("s3 answer")
+
+    XCUIDevice.shared.press(.home)
+    sleep(25)
+    safari.activate()
+    wait(answer.firstMatch, 30, "the chat after the pocket", in: safari)
+    sleep(3)
+    XCTAssertFalse(text("Connecting to L-Ai again", in: safari).exists)
+    picture("s4 back")
   }
 }

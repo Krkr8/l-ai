@@ -2,6 +2,7 @@
 // Only on a Mac with Xcode and XcodeGen: `node tests/iphone/run.mjs`. Pictures land in test-results/iphone.
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { link, ownRelay, phoneSite, withoutPhone } from "../page/link.mjs";
 import { root, world } from "../page/world.mjs";
@@ -26,7 +27,11 @@ try {
       values,
     );
   await ask({ do: "relay", relay });
-  const at = `${site}#${(await ask({ do: "code" })).code}`;
+  // Each test asks here for an address with a new code: one works only once, and not for long.
+  const codes = createServer(async (_, answer) => answer.end(`${site}#${(await ask({ do: "code" })).code}`));
+  await new Promise((ready) => codes.listen(0, "127.0.0.1", ready));
+  ending.push(() => codes.close());
+  const at = `http://127.0.0.1:${codes.address().port}/`;
 
   const { devices } = JSON.parse(
     execFileSync("xcrun", ["simctl", "list", "devices", "available", "-j"], { encoding: "utf8" }),
@@ -70,7 +75,7 @@ try {
   for (const { attachments } of JSON.parse(readFileSync(join(all, "manifest.json"), "utf8")))
     for (const one of attachments) {
       const name = one.suggestedHumanReadableName ?? one.exportedFileName;
-      if (/^(\d |missing|share)|\.mp4$/.test(name))
+      if (/^(s?\d |missing|share)|\.mp4$/.test(name))
         copyFileSync(join(all, one.exportedFileName), join(pictures, name.replaceAll("/", "-")));
     }
 } finally {
