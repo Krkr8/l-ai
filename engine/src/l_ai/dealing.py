@@ -768,6 +768,13 @@ class Turns:
         return found
 
 
+def _speaks_of(text: str, one: Usable) -> bool:
+    """Whether a text names this connector. "Your computer" alone isn't "Computer specs" yet."""
+    if one.connector in IDS:
+        return all(names_it(text, word) for word in one.connector_name.split())
+    return names_it(text, one.connector_name)
+
+
 class Dealing:
     """Belongs to one reply, from its first word to its last, also when days lie in between."""
 
@@ -855,7 +862,7 @@ class Dealing:
         misses what is due."""
         silent = self.silent()
         usable = self.connectors.usable(self.allowed, self.away) if silent else []
-        if any(names_it(self.said, one.connector_name) for one in usable):
+        if any(_speaks_of(self.said, one) for one in usable):
             return []
         if meant := [one for one in silent if names_it(self.said, one[2])]:
             return meant
@@ -1282,7 +1289,7 @@ class Dealing:
         said = [one for one in map(plain, re.split(r"[.!?؟\n]+", text)) if TURN_IT_ON.search(one)]
         return _quoted(dict.fromkeys(
             one.connector_name for one in self.connectors.usable(self.allowed, self.away)
-            if any(names_it(sentence, one.connector_name) for sentence in said)
+            if any(_speaks_of(sentence, one) for sentence in said)
         ))  # fmt: skip
 
     def _asks_for_all(self) -> bool:

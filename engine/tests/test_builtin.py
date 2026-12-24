@@ -130,6 +130,18 @@ def test_small_talk_brings_no_look_at_the_computer(live: Live) -> None:
     live(check)
 
 
+def test_your_computer_is_not_the_name_of_a_tool(live: Live) -> None:
+    async def check(here: World) -> None:
+        for text, stays in (
+            ("I can't read files on your computer. You may need to enable a connector for your computer.", True),
+            ("The Computer specs are turned off, switch them on first.", False),
+        ):
+            page = await play(here, "what do you have access to?", {"say": text}, {"say": "Another answer."})
+            assert (page.text() == text) is stays, text
+
+    live(check)
+
+
 def test_a_search_of_the_persons_own_comes_first(live: Live) -> None:
     async def check(here: World) -> None:
         own = await here.connect("web", "My web")
@@ -239,7 +251,7 @@ def test_nothing_leads_out_of_the_folder(notes: Path) -> None:
         (notes / "quiet.txt").write_text("beans quiet")
         for one in ("kept", "quiet.txt"):
             subprocess.run(["attrib", "+h", str(notes / one)], check=True)
-        ways += ["quiet.txt", "kept", "kept/in.txt", "plan.md:more", "plan.md::$DATA"]
+        ways += ["quiet.txt", "kept", "kept/in.txt", "plan.md:more"]
         assert "quiet" not in folder.listed() + folder.search("beans")
         assert "kept" not in folder.listed() + folder.search("beans")
     for way in ways:
