@@ -12,19 +12,22 @@ from . import catalog, computer, providers
 from .api import Refused, body, maybe, only_here, route, words
 from .replies import Replies
 from .sources import Sources, look_into, model_files
+from .usage import Usage
 
 LONGEST_KEY = 4000
 LONGEST_PATH = 4000
 
 
 class ModelsApi:
-    def __init__(self, sources: Sources, replies: Replies) -> None:
+    def __init__(self, sources: Sources, replies: Replies, usage: Usage) -> None:
         self.sources = sources
         self.replies = replies
+        self.usage = usage
 
     def routes(self) -> list[Route]:
         return [
             route("/computer", self.computer),
+            route("/usage", self.used),
             route("/folders", self.folders, here=True),
             route("/model-files", self.files, here=True),
             route("/model-files", self.add_file, "POST", here=True),
@@ -51,6 +54,10 @@ class ModelsApi:
         return JSONResponse(
             {**about, **catalog.offers(found, about["disk_free"]), "folder": str(folder), "running": running}
         )
+
+    async def used(self, _: Request) -> Response:
+        """What L-Ai itself takes of it right now."""
+        return JSONResponse(await self.usage.now())
 
     async def folders(self, request: Request) -> Response:
         return JSONResponse(await asyncio.to_thread(look_into, request.query_params.get("path")))

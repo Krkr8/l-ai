@@ -116,6 +116,10 @@ export function when(seconds: number, exact = false): string {
 /** A number as it is written in the language of the page. */
 export const number = (value: number) => new Intl.NumberFormat(locale).format(value);
 
+/** 0.43 as 43%. */
+export const percent = (part: number) =>
+  new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(part);
+
 /** The day and the time, however long ago. */
 export const moment = (seconds: number) =>
   new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(seconds * 1000);
@@ -138,3 +142,8 @@ export function size(bytes: number, exact = 1): string {
     .format(value)
     .replace(" ", "\u00a0"); // a number and its unit stay on one line
 }
+
+/** Memory is counted in powers of two: 16 GB of it are 17.2 as [size] counts. [whole] is for how much there is, of
+ * which the computer keeps a little for itself. */
+export const gigabytes = (bytes: number, whole = false) =>
+  size((whole ? Math.ceil(bytes / 2 ** 30 - 0.05) : bytes / 2 ** 30) * 1e9, whole ? 0 : 1);

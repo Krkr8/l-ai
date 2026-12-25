@@ -14,6 +14,7 @@ import { adding, attempt, say } from "../state/page";
 import { useHere, useKnown } from "../state/store";
 import type { Local, Model, Settings, Source } from "../state/types";
 import { problem, size, t, type Word } from "../words";
+import { Usage } from "./Usage";
 
 export function Models() {
   const sources = useKnown((known) => known.sources);
@@ -53,6 +54,7 @@ export function Models() {
         )}
       </section>
       {(local || downloads.length > 0) && <ThisComputer />}
+      <Usage />
     </>
   );
 }

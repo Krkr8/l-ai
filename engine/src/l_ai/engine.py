@@ -41,6 +41,7 @@ from .server import build
 from .settings import Settings
 from .sources import Sources
 from .store import Store
+from .usage import Usage
 from .vault import Vault
 from .window import Window
 
@@ -111,7 +112,7 @@ class Engine:
         self.connectors_api = ConnectorsApi(self.connectors, self.actions, self.replies, self.settings)
         search = Search(self.store, self.projects, self.main)
         self.notes_api = NotesApi(self.chats, self.main, self.projects, self.files, search)
-        self.models_api = ModelsApi(self.sources, self.replies)
+        self.models_api = ModelsApi(self.sources, self.replies, Usage(shell is not None))
         self.backups = Backups(
             self.store, self.hub, self.settings, self.chats, self.main, self.files, self.sources, folder
         )  # fmt: skip

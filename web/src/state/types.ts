@@ -452,6 +452,13 @@ export type Computer = {
   running: string[];
 };
 
+/** What L-Ai itself takes of the computer right now, in bytes, and how much of its card is at work, in percent. */
+export type Used = {
+  memory: { used: number; all: number };
+  /** Without memory of its own ([all] is 0), it shares the computer's. What can't be told is null. */
+  card: { name: string; used: number | null; all: number; load: number | null } | null;
+};
+
 /** A reminder of the person. */
 export type Reminder = {
   id: number;

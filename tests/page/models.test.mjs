@@ -242,6 +242,61 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await page.keyboard.press("Escape");
   });
 
+  it("shows what L-Ai uses, in the colour of the look, and asks only while somebody looks", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    const GB = 2 ** 30;
+    let asked = 0;
+    let used = {
+      memory: { used: 4 * GB, all: 15.9 * GB },
+      card: { name: "Example 9000", used: 3 * GB, all: 6 * GB, load: 40 },
+    };
+    await page.route("**/api/usage", (route) => {
+      asked += 1;
+      return route.fulfill({ json: used });
+    });
+    await page.evaluate(() => (location.hash = "#/settings/models"));
+    const bar = (name) => page.getByRole("meter", { name, exact: typeof name === "string" });
+    const says = (name, text) =>
+      until(async () => (await bar(name).getAttribute("aria-valuetext")) === text, `${name}: ${text}`);
+    await says("Memory", "4.0\u00a0GB of 16\u00a0GB");
+    await says("Graphics memory", "3.0\u00a0GB of 6\u00a0GB");
+    await says(/^Graphics card/, "40%");
+    assert.equal(await bar("Graphics memory").getAttribute("aria-valuenow"), "50");
+
+    // The bar has the colour of the look, also right after another one is chosen.
+    const colours = new Set();
+    for (const style of ["emerald", "burgundy"]) {
+      await page.evaluate((style) => {
+        fetch("/api/settings", { method: "PATCH", body: JSON.stringify({ style }) });
+      }, style);
+      await page.locator(`html[data-style=${style}]`).waitFor();
+      colours.add(await bar("Memory").evaluate((one) => getComputedStyle(one.firstChild).backgroundColor));
+    }
+    assert.equal(colours.size, 2);
+
+    // Graphics without memory of its own.
+    used = {
+      memory: { used: 1 * GB, all: 7.6 * GB },
+      card: { name: "Example", used: null, all: 0, load: null },
+    };
+    await says("Graphics memory", "Shares the computer's memory");
+    await says(/^Graphics card/, "Not known here");
+    used = { memory: used.memory, card: null };
+    await says(/^Graphics card/, "No graphics card found");
+
+    // All settings are one long page.
+    await page.evaluate(() => (location.hash = "#/settings/about"));
+    await until(
+      () => bar("Memory").evaluate((one) => Math.abs(one.getBoundingClientRect().top) > 1500),
+      "far",
+    );
+    await page.waitForTimeout(500);
+    const before = asked;
+    await page.waitForTimeout(3000);
+    assert.equal(asked, before, "nobody looks at it any more");
+  });
+
   it("a path typed while the first folder is still being read stays as it was typed", async (t) => {
     const w = await world(t, { model: "echo" });
     let answer;

@@ -20,6 +20,7 @@ import type {
   Schedule,
   Settings,
   Source,
+  Used,
 } from "./types";
 
 /** [key] makes sure that the same message is never sent twice. */
@@ -135,6 +136,7 @@ type Added = { source: Source; available: Model[] };
 type Wanted = { kind: string; key?: string; address?: string; name?: string };
 
 export const computer = () => ask<Computer>("GET", "/computer");
+export const used = () => ask<Used>("GET", "/usage");
 export const connect = (wanted: Wanted) => ask<Added>("POST", "/sources", wanted);
 export const available = (source: string) => ask<{ models: Model[] }>("GET", `/sources/${source}/models`);
 export const changeSource = (source: string, changes: { name?: string; key?: string; models?: string[] }) =>
