@@ -42,7 +42,9 @@ async def chat(request: Request) -> Response:
     body = await request.json()
     if "crash now" in str(body["messages"][-1]):
         asyncio.get_running_loop().call_later(0.2, os._exit, 1)
-    request._json = body | {"model": "slow" if "slowly" in str(body["messages"][-1]) else "echo"}
+    asked = str([one["content"] for one in body["messages"] if one["role"] == "user"][-1])
+    kind = "slow" if "slowly" in asked else "doer" if "call " in asked else "echo"
+    request._json = body | {"model": kind}
     return await fake.openai(request)
 
 

@@ -4,6 +4,15 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- **What L-Ai uses right now** in the settings, under the models: three bars for the memory, the graphics memory and the work of the graphics card, in the colour of your look.
+
+### Fixed
+
+- Two chats with different models on this computer no longer push each other out of the memory after every step. One answer is finished first, and the other chat says that it waits.
+- After you switch to another model, the title of a chat no longer brings the earlier one back into the memory.
+
 ## [0.3.1] - 2026-12-25
 
 ### Changed

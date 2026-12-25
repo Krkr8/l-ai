@@ -71,9 +71,11 @@ def test_what_a_program_we_started_takes_is_counted() -> None:
         assert child.stdout
         assert child.stdin
         child.stdout.readline()
-        ours = usage._look_on_linux(child.pid).memory
+        found = usage._look_on_linux(child.pid)
         child.stdin.write(b"\n")
-    assert 90e6 < ours < 150e6
+    assert 90e6 < found.memory < 150e6
+    if not Path("/proc/driver/nvidia/version").exists():
+        assert (found.card_memory, load(Look(0), found)) == (0, 0), "it does nothing with a card"
     assert usage._look_on_linux(child.pid, Path("/proc")).memory == 0, "it is gone"
 
 

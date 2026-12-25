@@ -33,7 +33,7 @@ from .connectors import Connectors
 from .context import Memory, Said, shorten, tokens, weight, with_summary
 from .dealing import RESULTS, TOOLS, Dealing, Turns, asks_beside_an_order, asks_to_remember, only_asks, tells_a_number
 from .files import Files
-from .local import ASKING
+from .local import ASKING, Step
 from .mainfile import MainFile
 from .marks import Marks
 from .material import choose
@@ -203,6 +203,8 @@ class NoModel(Exception):
 
 class Models(Protocol):
     def find(self, name: str | None) -> Model: ...
+
+    def at_hand(self, name: str | None) -> str | None: ...
 
     def called(self, name: str | None) -> str: ...
 
@@ -595,7 +597,10 @@ class Replies:
         del self.jobs[chat]
         self.chats.finish(chat, message, state, problem)  # type: ignore[arg-type]
         if state == "done":
-            self._find_title(chat, name)
+            if not self.models.is_away(name) and any(not self.models.is_away(job.model) for job in self.jobs.values()):
+                self.untitled[chat] = name  # another chat waits for its answer
+            else:
+                self._find_title(chat, name)
         self._find_waiting_titles()
 
     # --- titles
@@ -619,7 +624,7 @@ class Replies:
         async def find() -> None:
             ASKING.set(None)
             try:
-                model = self.models.find(name)
+                model = self.models.find(self.models.at_hand(name))
                 title = await titles.make(model, question, answer)
                 if title and unchanged and titles.claims_a_change(title):
                     title = None  # nothing of the kind happened: the first words of the chat stay
@@ -795,8 +800,11 @@ class Replies:
             self.chats.new_part(chat, message, "step", data={"what": what, "state": "busy"})
 
         model = self.models.find(name)
-        await model.prepare(step)
-        self._end_step(chat, message)
+        async with model.held(step):
+            self._end_step(chat, message)
+            return await self._ask(chat, message, name, writer, model, step)
+
+    async def _ask(self, chat: str, message: str, name: str | None, writer: Writer, model: Model, step: Step) -> bool:
         row = self.chats.row(chat)
         away = self.models.is_away(name)
         think = away if row["think"] is None else bool(row["think"])

@@ -8,7 +8,7 @@ import contextlib
 import os
 import sys
 import time
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -137,6 +137,12 @@ class Sources:
         except NoModel:
             return False
         return bool(name) and self.is_away(name)
+
+    def at_hand(self, name: str | None) -> str | None:
+        """[name], or the model that is in the memory instead of it. Small work isn't worth loading another one."""
+        source, _ = self._pick(name)
+        loaded = self.server.file
+        return f"{HERE}/{loaded.id}" if source["id"] == HERE and loaded else name
 
     def find(self, name: str | None) -> Model:
         source, one = self._pick(name)
@@ -368,6 +374,11 @@ class Remote:
             self._inner = OpenAI(address, name, self.limit, key, most_field="max_completion_tokens")
         else:
             self._inner = OpenAI(address, name, self.limit, key)
+
+    @contextlib.asynccontextmanager
+    async def held(self, step: Step) -> AsyncIterator[None]:
+        await self.prepare(step)
+        yield
 
     async def _load(self, step: Step) -> int:
         """Makes LM Studio hold more than the little it holds by itself."""

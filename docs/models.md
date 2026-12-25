@@ -30,6 +30,8 @@ Under **Settings**, then **AI on this computer**, you find:
 - **Free the memory when unused for**: 15 minutes at first.
 - **Runs on**: **Best choice** uses Vulkan, which works with nearly every graphics card. CUDA can be faster on NVIDIA cards but needs a download of up to 840 MB.
 
+Below that, **What L-Ai uses right now** shows the memory, the graphics memory and the work of the graphics card that L-Ai takes, together with the model it runs. Other programs aren't counted. On a phone or another computer, you see it for the computer that L-Ai runs on.
+
 ## Ollama and LM Studio
 
 Start the program, then choose its name. In LM Studio, also switch on its server under **Developer**. L-Ai shows the models that are there.

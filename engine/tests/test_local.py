@@ -28,14 +28,14 @@ def invented_computer(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(computer, "look", lambda: here)
 
 
-async def chat_with(world: World, folder: Path, name: str = "Robin") -> Page:
+async def chat_with(world: World, folder: Path, name: str = "Robin", tools: bool = False) -> Page:
     """A chat with a model file, and the program for it in its place."""
     world.engine.settings.change({"graphics": "cpu"})
     program = world.engine.store.folder / "programs" / f"llama-{catalog.BUILD}-cpu" / PROGRAM
     program.parent.mkdir(parents=True, exist_ok=True)
     program.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" "$@"\n')
     program.chmod(0o755)
-    path = gguf(folder / f"{name}.gguf", name)
+    path = gguf(folder / f"{name}.gguf", name, tools=tools)
     model = (await world.http.post("/api/model-files", json={"path": str(path)})).json()["model"]
     return await world.follow((await world.http.post("/api/chats", json={"model": model})).json()["chat"]["id"])
 
@@ -179,6 +179,74 @@ def test_two_chats_share_one_model(live: Live, tmp_path: Path) -> None:
         while world.engine.replies.titles:
             await asyncio.sleep(0.01)
         assert (await world.http.get("/api/state")).json()["local"]["answering"] is None
+
+    live(check)
+
+
+def loads(world: World) -> list[str]:
+    """Which models were put into the memory, one after the other."""
+    found: list[str] = []
+    really = world.engine.server._launch
+
+    async def launch(program: Path, file: Any) -> None:
+        found.append(file.path.stem)
+        await really(program, file)
+
+    world.engine.server._launch = launch  # type: ignore[method-assign]
+    return found
+
+
+def test_two_models_take_turns_and_not_after_every_step(live: Live, tmp_path: Path) -> None:
+    async def check(world: World) -> None:
+        first, second = [await chat_with(world, tmp_path, name, tools=True) for name in ("Robin", "Wren")]
+        loaded = loads(world)
+        await world.connect("tasks")
+        steps = "\n".join(["call tasks_list_tasks {}"] * 3)
+        await world.send(first, f"Which are open?\n{steps}")
+        await first.until(lambda: [one for one in first.messages[-1]["parts"] if one["kind"] == "action"])
+        await world.send(second, "And me")
+        local = (await world.http.get("/api/state")).json()["local"]
+        assert local["answering"] == first.messages[-1]["id"], "so the page can say who waits, also between two steps"
+        assert (await first.finished())["state"] == "done"
+        assert (await second.finished())["state"] == "done"
+        assert second.text() == "You said: And me"
+        while world.engine.replies.titles:
+            await asyncio.sleep(0.01)
+        assert loaded == ["Robin", "Wren"], "the title of the first chat is written by whoever is there"
+        for page in (first, second):
+            assert (await world.http.get(f"/api/chats/{page.chat}")).json()["chat"]["title"] != "What"
+        assert (await world.http.get("/api/state")).json()["local"]["answering"] is None
+
+    live(check)
+
+
+def test_another_model_goes_on_with_the_chat(live: Live, tmp_path: Path) -> None:
+    async def check(world: World) -> None:
+        page, other = [await chat_with(world, tmp_path, name) for name in ("Robin", "Wren")]
+        robin, wren = [
+            (await world.http.get(f"/api/chats/{one.chat}")).json()["chat"]["model"] for one in (page, other)
+        ]
+        loaded = loads(world)
+
+        async def switch(model: str) -> None:
+            (await world.http.patch(f"/api/chats/{page.chat}", json={"model": model})).raise_for_status()
+
+        await world.send(page, "One")
+        await page.finished()
+        await switch(wren)
+        await world.send(page, "Two")
+        reply = await page.finished()
+        assert (page.text(), reply["model"]) == ("You said: Two", wren)
+        # While it writes, the choice counts for the next answer.
+        await world.send(page, "Tell me slowly")
+        await page.until(page.text)
+        await switch(robin)
+        assert page.messages[-1]["model"] == wren
+        await world.http.post(f"/api/chats/{page.chat}/stop")
+        await page.finished()
+        await world.send(page, "Three")
+        assert (await page.finished())["model"] == robin
+        assert loaded == ["Robin", "Wren", "Robin"]
 
     live(check)
 

@@ -4,6 +4,7 @@ import ipaddress
 import json
 import math
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit
@@ -171,6 +172,10 @@ class Model(Protocol):
 
     async def prepare(self, step: Callable[[str], Awaitable[None]]) -> None:
         """Gets ready: starts it, or fetches its key. [step] is told about anything that takes a while."""
+        ...
+
+    def held(self, step: Callable[[str], Awaitable[None]]) -> AbstractAsyncContextManager[None]:
+        """Gets ready like [prepare], and stays so until the end, also while a tool works between two answers."""
         ...
 
     def answer(self, request: Request) -> AsyncGenerator[Piece]:

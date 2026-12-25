@@ -677,8 +677,10 @@
 }
 .used b {
   font-weight: 400;
-  font-variant-numeric: tabular-nums;
   color: var(--soft);
+}
+.soft + .used {
+  margin-block-start: 8px;
 }
 .used .progress {
   grid-column: 1 / -1;

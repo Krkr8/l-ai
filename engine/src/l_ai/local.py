@@ -66,6 +66,7 @@ class LocalServer:
         self.paused = False
         self.answering: str | None = None  # the message it writes now, or nothing for other work such as a title
         self.moved: Callable[[], None] = lambda: None  # told when a file is gone, or back
+        self._holders: list[str | None] = []  # the messages that keep the model until they are written
         self._turn = asyncio.Lock()
         self._change = asyncio.Condition()
         self._sleep: asyncio.TimerHandle | None = None
@@ -74,7 +75,8 @@ class LocalServer:
     def as_data(self) -> dict[str, Any]:
         return {
             "state": self.state, "model": self.file.id if self.file else None, "paused": self.paused,
-            "on_card": self.on_card, "limit": self.limit, "answering": self.answering,
+            "on_card": self.on_card, "limit": self.limit,
+            "answering": self.answering or next(iter(self._holders), None),
         }  # fmt: skip
 
     def _tell(self) -> None:
@@ -112,6 +114,19 @@ class LocalServer:
             self.users -= 1
             self.rest_later()
             self._later(self._wake_waiting())
+
+    @contextlib.asynccontextmanager
+    async def held(self) -> AsyncIterator[None]:
+        """Inside [using], for a whole reply with all its tools. Two chats with different models would otherwise throw
+        each other out of the memory after every step."""
+        message = ASKING.get()
+        self._holders.append(message)
+        self._tell()
+        try:
+            yield
+        finally:
+            self._holders.remove(message)
+            self._tell()
 
     @contextlib.asynccontextmanager
     async def turn(self) -> AsyncIterator[None]:
@@ -328,6 +343,12 @@ class LocalModel:
     async def prepare(self, step: Step) -> None:
         async with self.server.using(self.file, step) as model:
             self.limit = model.limit
+
+    @contextlib.asynccontextmanager
+    async def held(self, step: Step) -> AsyncIterator[None]:
+        async with self.server.using(self.file, step) as model, self.server.held():
+            self.limit = model.limit
+            yield
 
     async def answer(self, request: Request) -> AsyncGenerator[Piece]:
         async with (

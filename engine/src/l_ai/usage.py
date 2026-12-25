@@ -124,9 +124,12 @@ def _look_on_linux(root: int, proc: Path = Path("/proc")) -> Look:
             clocks |= ticks
     memory = sum(_memory_of(proc / str(process)) for process in ours)
     percent = None
-    if (proc / "driver/nvidia/version").exists() and (said := _nvidia()):
-        size, percent = read_pmon(said, ours)
-        card_memory, seen = card_memory + size, True
+    if (proc / "driver/nvidia/version").exists():  # it has a way of its own to tell
+        if said := _nvidia():
+            size, percent = read_pmon(said, ours)
+            card_memory, seen = card_memory + size, True
+    elif not clients:  # nothing of ours has a card open
+        seen, percent = True, 0.0
     return Look(time.monotonic(), memory, card_memory if seen else None, works, clocks, percent)
 
 
