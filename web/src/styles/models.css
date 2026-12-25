@@ -670,8 +670,13 @@
   gap: 7px 16px;
   padding-block: 9px;
 }
+.used span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
 .used bdi {
-  margin-inline-start: 8px;
   color: var(--soft);
   font-size: 13px;
 }
