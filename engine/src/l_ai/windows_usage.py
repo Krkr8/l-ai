@@ -106,13 +106,40 @@ if sys.platform == "win32":
     _pdh.PdhAddEnglishCounterW.argtypes = (
         wintypes.HANDLE, wintypes.LPCWSTR, ctypes.c_size_t, ctypes.POINTER(wintypes.HANDLE)
     )  # fmt: skip
-    _pdh.PdhCollectQueryData.argtypes = (wintypes.HANDLE,)
+    _pdh.PdhCollectQueryData.argtypes = _pdh.PdhCloseQuery.argtypes = (wintypes.HANDLE,)
     _pdh.PdhGetFormattedCounterArrayW.argtypes = (
         wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
         ctypes.c_void_p,
     )  # fmt: skip
     for _name in ("PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhCollectQueryData", "PdhGetFormattedCounterArrayW"):
         getattr(_pdh, _name).restype = wintypes.DWORD
+
+    def _values(counter: wintypes.HANDLE) -> list[tuple[str, float]] | None:
+        size, count = wintypes.DWORD(0), wintypes.DWORD(0)
+        for _ in range(3):  # there can be more of them a moment later
+            room = ctypes.create_string_buffer(size.value) if size.value else None
+            said = _pdh.PdhGetFormattedCounterArrayW(counter, AS_NUMBER, ctypes.byref(size), ctypes.byref(count), room)
+            if said == 0 and room is not None:
+                values = ctypes.cast(room, ctypes.POINTER(_Value))
+                return [(one.name, one.value) for one in values[: count.value] if one.status in (0, 1)]
+            if said != MORE:
+                return None
+        return None
+
+    def taken() -> int:
+        """Bytes of a card's own memory that all programs together hold now, on the card where that is most."""
+        query, counter = wintypes.HANDLE(), wintypes.HANDLE()
+        if _pdh.PdhOpenQueryW(None, 0, ctypes.byref(query)) != 0:
+            return 0
+        try:
+            path = r"\GPU Adapter Memory(*)\Dedicated Usage"
+            if _pdh.PdhAddEnglishCounterW(query, path, 0, ctypes.byref(counter)) != 0:
+                return 0
+            if _pdh.PdhCollectQueryData(query) != 0:
+                return 0
+            return int(max((value for _, value in _values(counter) or []), default=0))
+        finally:
+            _pdh.PdhCloseQuery(query)
 
     class _Counters:
         """Stays open, because the work of a card is told between two looks."""
@@ -131,7 +158,7 @@ if sys.platform == "win32":
         def look(self, ours: set[int]) -> tuple[int | None, float | None]:
             if not self.there or _pdh.PdhCollectQueryData(self.query) != 0:
                 return None, None
-            memory, work = self._values(self.memory), self._values(self.work)
+            memory, work = _values(self.memory), _values(self.work)
             size = sum(int(value) for name, value in memory if _whose(name) in ours) if memory is not None else None
             if work is None:
                 return size, None
@@ -141,20 +168,6 @@ if sys.platform == "win32":
                 if _whose(process) in ours:
                     parts[part] = parts.get(part, 0.0) + value
             return size, max(parts.values(), default=0.0)
-
-        def _values(self, counter: wintypes.HANDLE) -> list[tuple[str, float]] | None:
-            size, count = wintypes.DWORD(0), wintypes.DWORD(0)
-            for _ in range(3):  # there can be more of them a moment later
-                room = ctypes.create_string_buffer(size.value) if size.value else None
-                said = _pdh.PdhGetFormattedCounterArrayW(
-                    counter, AS_NUMBER, ctypes.byref(size), ctypes.byref(count), room
-                )
-                if said == 0 and room is not None:
-                    values = ctypes.cast(room, ctypes.POINTER(_Value))
-                    return [(one.name, one.value) for one in values[: count.value] if one.status in (0, 1)]
-                if said != MORE:
-                    return None
-            return None
 
     def _whose(name: str) -> int:
         found = re.match(r"pid_(\d+)", name)

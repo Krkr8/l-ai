@@ -51,6 +51,16 @@ def look() -> Computer:
     return Computer(total, free, tuple(cards))
 
 
+def card_taken() -> int:
+    """Bytes that all programs together hold of a card's own memory, where L-Ai has to look itself: on Windows,
+    llama.cpp is told that almost everything is free, even when a game holds half of it."""
+    if sys.platform == "win32":
+        from . import windows_usage
+
+        return windows_usage.taken()
+    return 0
+
+
 def system() -> str:
     if sys.platform == "win32":
         return f"Windows {platform.release()}"

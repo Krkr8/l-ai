@@ -20,8 +20,9 @@ from typing import Any
 
 import httpx2
 
-from . import catalog, computer
+from . import catalog, computer, gguf
 from .children import dependent, environment
+from .computer import GB
 from .downloads import Download, Downloads, Problem
 from .hub import Hub
 from .models import ModelProblem, Piece, Request
@@ -278,16 +279,15 @@ class LocalServer:
     async def _launch(self, program: Path, file: ModelFile) -> None:
         self.port, self.key = _free_port(), secrets.token_urlsafe(24)
         here = await asyncio.to_thread(computer.look)
-        room = min(file.limit, 8192 if here.memory < 12 * computer.GB else 16384)
+        room = min(file.limit, 8192 if here.memory < 12 * GB else 16384)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         # With more pieces a picture takes twice as long, and small models see things in it that aren't there.
         eyes = ["--mmproj", str(file.eyes), "--image-max-tokens", "1024"] if file.eyes else []
-        if file.eyes and _too_large_for_the_card(file, here.best_card):
-            eyes.append("--no-mmproj-offload")  # words come faster with the room, and pictures are rarer than words
         parts = [
             str(program), "--model", str(file.path), *eyes,
             "--host", "127.0.0.1", "--port", str(self.port), "--ctx-size", str(room), "--parallel", "1",
             "--cache-ram", "1024", "--no-ui", "--offline", "--jinja",
+            *await asyncio.to_thread(_for_the_card, file, here.best_card),
             "--verbosity", "4",  # says where the model was put; never what is written to it
         ]  # fmt: skip
         with self.log_path.open("wb") as out:
@@ -396,12 +396,24 @@ def unpack(archives: list[Path], folder: Path, program: str = PROGRAM) -> None:
         archive.unlink()
 
 
-def _too_large_for_the_card(file: ModelFile, card: computer.Card | None) -> bool:
-    """Whether the model and its eyes don't fit beside each other, with a chat and what the screen needs."""
-    if not card or not card.memory or not file.eyes:
-        return False
-    needed = sum(one.stat().st_size for one in (*parts_of(file.path), file.eyes))
-    return needed + 5 * computer.GB // 4 > card.memory
+USUAL = GB  # what the screen and other programs hold of a card
+MARGIN = 640 * 1024**2  # stays free on it
+
+
+def _for_the_card(file: ModelFile, card: computer.Card | None) -> list[str]:
+    """How a card with memory of its own holds as much of the model as it can: every layer that stays outside makes the
+    answers a lot slower. llama.cpp decides how many fit when it starts. Takes a moment, so call it in a thread."""
+    if not card or not card.memory:
+        return []
+    taken = max(USUAL, computer.card_taken())
+    # What lies on the card isn't kept in the computer's memory as well.
+    parts = ["--load-mode", "none", "--fit-target", str((MARGIN + taken - USUAL) // 1024**2)]
+    needed = sum(gguf.for_the_card(one) for one in (*parts_of(file.path), *([file.eyes] if file.eyes else [])))
+    if needed + 5 * GB // 4 > card.memory - taken:  # with a chat
+        parts += ["--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0"]
+        if file.eyes:
+            parts.append("--no-mmproj-offload")  # pictures take longer then, but they are rarer than words
+    return parts
 
 
 def _on_card(path: Path) -> str:

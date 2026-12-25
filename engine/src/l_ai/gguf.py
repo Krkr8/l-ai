@@ -45,6 +45,30 @@ def read(path: Path) -> About:
     return About(name, int(found.get(f"{kind}.context_length") or 4096), eyes, thinks, tools)
 
 
+def for_the_card(path: Path) -> int:
+    """Bytes of this file that a graphics card has to hold. The tables that turn words into numbers stay in the
+    computer's memory, and in some models they are a third of the file."""
+    whole = path.stat().st_size
+    try:
+        with path.open("rb") as file:
+            _, count, facts = struct.unpack("<IQQ", file.read(24)[4:])
+            for _ in range(facts):
+                _text(file)
+                _value(file, struct.unpack("<I", file.read(4))[0])
+            starts = {}
+            for _ in range(count):
+                name = _text(file)
+                file.seek(8 * struct.unpack("<I", file.read(4))[0] + 4, 1)
+                starts[name] = struct.unpack("<Q", file.read(8))[0]
+            end = whole - file.tell()
+    except (struct.error, NotAModel, KeyError):
+        return whole
+    places = [*sorted(starts.values()), end]
+    # Without a table of its own for the way back, a model uses the first one for that, on the card.
+    beside = {"per_layer_token_embd.weight"} | ({"token_embd.weight"} if "output.weight" in starts else set())
+    return whole - sum(places[places.index(starts[one]) + 1] - starts[one] for one in beside & starts.keys())
+
+
 def eyes_for(path: Path) -> Path | None:
     """The file that lets this model see, if it lies next to it."""
     names = sorted(path.parent.glob("*mmproj*.gguf"))

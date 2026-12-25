@@ -8,7 +8,7 @@ import pytest
 from files import gguf
 from l_ai import catalog
 from l_ai.computer import GB, Card, Computer
-from l_ai.gguf import NotAModel, eyes_for, is_first, read
+from l_ai.gguf import NotAModel, eyes_for, for_the_card, is_first, read
 from l_ai.sources import drives, look_into
 
 
@@ -91,3 +91,14 @@ def test_other_drives_are_found(tmp_path: Path) -> None:
         ("models", "/mnt/models"),
         ("Big disk", "/run/media/robin/Big disk"),
     ]
+
+
+def test_word_tables_need_no_room_on_a_card(tmp_path: Path) -> None:
+    layers, words = ("blk.0.ffn_up.weight", 5000), ("token_embd.weight", 700)
+    whole = gguf(tmp_path / "a.gguf", tables=(words, layers, ("per_layer_token_embd.weight", 3000)))
+    assert whole.stat().st_size - for_the_card(whole) == 3000, "the words are needed on the card for the way back"
+    apart = gguf(tmp_path / "b.gguf", tables=(words, layers, ("output.weight", 700)))
+    assert apart.stat().st_size - for_the_card(apart) == 700
+    broken = tmp_path / "c.gguf"
+    broken.write_bytes(whole.read_bytes()[:150])
+    assert for_the_card(broken) == 150

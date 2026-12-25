@@ -91,6 +91,7 @@ def test_windows_tells_what_a_program_we_started_takes() -> None:
         child.stdin.write(b"\n")
     assert 90e6 < first.memory < 1e9
     assert ours._look().memory < first.memory - 80e6, "it is gone"
+    assert 0 <= computer.card_taken() < 100 * GB
 
 
 @pytest.mark.parametrize(
