@@ -7,6 +7,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 ### Added
 
 - **What L-Ai uses right now** in the settings, under the models: three bars for the memory, the graphics memory and the work of the graphics card, in the colour of your look.
+- After you switch to another model in a chat, each answer says which model wrote it.
 
 ### Fixed
 

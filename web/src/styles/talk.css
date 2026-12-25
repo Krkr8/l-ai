@@ -237,6 +237,10 @@
     opacity: 1;
   }
 }
+.signature {
+  margin-inline-start: 8px;
+  font-size: 13px;
+}
 .versions {
   display: flex;
   align-items: center;

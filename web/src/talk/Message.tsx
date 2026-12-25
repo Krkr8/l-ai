@@ -30,12 +30,14 @@ const textOf = (parts: Part[]) =>
 const withoutSlashes = (text: string) =>
   text.replace(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)|\\([$~])/g, (_, code, sign) => code ?? sign);
 
-/** [free] says that no reply is being written in this chat, so it can be changed. */
-export const MessageView = memo(function MessageView({ message, free }: { message: Message; free: boolean }) {
+type Shown = { message: Message; free: boolean; signed: boolean };
+
+/** [free] says that no reply is being written in this chat, so it can be changed. [signed] tells which model wrote it. */
+export const MessageView = memo(function MessageView({ message, free, signed }: Shown) {
   return message.role === "person" ? (
     <Said message={message} free={free} />
   ) : (
-    <Reply message={message} free={free} />
+    <Reply message={message} free={free} signed={signed} />
   );
 });
 
@@ -172,7 +174,7 @@ function Editor({ message, close }: { message: Message; close: () => void }) {
 
 // --- what the assistant wrote
 
-function Reply({ message, free }: { message: Message; free: boolean }) {
+function Reply({ message, free, signed }: Shown) {
   const { parts, arriving } = useArrival(message);
   const own = parts[0]?.kind === "scheduled" ? (parts[0].data as unknown as ScheduledData) : undefined;
   const paused = useKnown((known) => known.local.paused);
@@ -239,9 +241,16 @@ function Reply({ message, free }: { message: Message; free: boolean }) {
           {text && <Keep text={text} />}
           {free && !["failed", "waiting"].includes(message.state) && <Retry message={message} />}
         </div>
+        {signed && <Signature message={message} />}
       </div>
     </article>
   );
+}
+
+function Signature({ message }: { message: Message }) {
+  const source = useSource(message);
+  const name = source?.models.find((one) => message.model === `${source.id}/${one.name}`)?.label;
+  return name ? <bdi className="signature one">{name}</bdi> : null;
 }
 
 /** What the app itself has to say about a reply, and what the person can do about it. */

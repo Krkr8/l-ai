@@ -1,5 +1,13 @@
 import { ArrowDown } from "lucide-react";
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { seeking } from "../state/page";
 import { load, useKnown } from "../state/store";
 import type { Message } from "../state/types";
@@ -161,6 +169,14 @@ function Shown({ chat, messages, handle }: { chat: string; messages: Message[]; 
     if (range.beyond === 0 && following.current) toEnd(true);
   }, [range.beyond, following, toEnd]);
 
+  // Who wrote an answer is only worth a line when it could have been somebody else.
+  const several = useMemo(
+    () =>
+      new Set(messages.filter((one) => one.role === "assistant" && one.model).map((one) => one.model)).size >
+      1,
+    [messages],
+  );
+
   return (
     <>
       <section
@@ -178,7 +194,7 @@ function Shown({ chat, messages, handle }: { chat: string; messages: Message[]; 
         <div className="column" ref={content}>
           {from > 0 && <div key={`above ${from}`} className="edge" ref={above} />}
           {shown.map((message) => (
-            <MessageView key={message.id} message={message} free={free} />
+            <MessageView key={message.id} message={message} free={free} signed={several} />
           ))}
           {range.beyond > 0 && <div key={`below ${range.beyond}`} className="edge" ref={below} />}
           <ReplyTo chat={chat} scroller={scroller} column={content} />

@@ -210,6 +210,8 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await page.evaluate(() => (location.hash = "#/"));
     await w.say("First");
     await w.finished();
+    const signed = () => page.locator(".signature").allTextContents();
+    assert.deepEqual(await signed(), [], "there is only one model");
     await picker(w).click();
     await page.getByLabel("Search models").fill("ollama thinking");
     await page.getByRole("option").click();
@@ -219,6 +221,7 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await w.say("Second");
     await w.finished();
     await w.reply().getByRole("button", { name: "Thought about it" }).waitFor();
+    assert.deepEqual(await signed(), ["echo", "thinking"], "now it matters who wrote what");
     await page.getByRole("button", { name: "New chat" }).first().click();
     await page.getByRole("button", { name: "Model: echo" }).waitFor();
     await page.getByRole("button", { name: "First", exact: true }).click();
