@@ -125,6 +125,8 @@ function List({ chat, project, plain, chosen, close }: ListProps) {
     // Another model for one chat isn't a new habit: that is chosen below, or in Settings.
     else if (plain || !standard) void attempt(actions.changeSettings({ model: one.id }));
     else freshModel.set(one.id === standard.id ? null : one.id);
+    // It gets ready while the question is written. When that fails, the answer says why.
+    if (!plain && !project) actions.askSoon(one.id).catch(() => {});
   };
   return (
     <>

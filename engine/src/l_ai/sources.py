@@ -150,6 +150,12 @@ class Sources:
             return LocalModel(self.server, _file(one))
         return Remote(self, source, one, self.is_away(name))
 
+    def soon(self, name: str) -> None:
+        """Someone chose this model and will ask it something."""
+        source, one = self._pick(name)
+        if source["id"] == HERE:
+            self.server.soon(_file(one))
+
     # --- other programs and clouds
 
     async def connect(self, kind: str, address: str | None, key: str | None, name: str | None) -> dict[str, Any]:

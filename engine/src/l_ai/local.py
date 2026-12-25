@@ -33,6 +33,7 @@ log = logging.getLogger(__name__)
 
 PROGRAM = "llama-server.exe" if sys.platform == "win32" else "llama-server"
 PATIENCE = 300  # seconds for a large model on a slow disk
+CHANGE_OF_MIND = 0.7  # seconds in which someone who looks through the models chooses another one
 Step = Callable[[str], Awaitable[None]]
 ASKING: ContextVar[str | None] = ContextVar("asking", default=None)  # the message that work is done for
 
@@ -80,6 +81,9 @@ class LocalServer:
         self._change = asyncio.Condition()
         self._sleep: asyncio.TimerHandle | None = None
         self._background: set[asyncio.Task[None]] = set()
+        self._ahead: asyncio.Task[None] | None = None  # starts a model before anyone asks it something
+        self._ahead_of: ModelFile | None = None
+        self._full = 0  # with so much taken of the card, its eyes have to leave it. 0 when they aren't there
 
     def as_data(self) -> dict[str, Any]:
         return {
@@ -96,13 +100,16 @@ class LocalServer:
     @contextlib.asynccontextmanager
     async def using(self, file: ModelFile, step: Step | None = None) -> AsyncIterator[OpenAI]:
         """The model, running. It isn't ended while someone is in here, except by [pause]."""
+        if self._ahead and self._ahead_of != file:
+            self._ahead.cancel()
         async with self._change:
             if self.paused:
                 raise ModelProblem("paused")
             await self._change.wait_for(lambda: self.file in (None, file) or not self.users or self.paused)
             if self.paused:
                 raise ModelProblem("paused")
-            if self.file != file or self.process is None or self.process.returncode is not None:
+            running = self.file == file and self.process is not None and self.process.returncode is None
+            if not running or await self._crowded():
                 await self._end_process()
                 await self._start(file, step)
             self.users += 1
@@ -123,6 +130,25 @@ class LocalServer:
             self.users -= 1
             self.rest_later()
             self._later(self._wake_waiting())
+
+    def soon(self, file: ModelFile) -> None:
+        """Someone chose this model. It starts while they write, so that they wait less for the answer."""
+        if self._ahead:
+            self._ahead.cancel()
+        self._ahead_of = file
+        self._ahead = self._later(self._start_ahead(file))
+
+    async def _start_ahead(self, file: ModelFile) -> None:
+        await asyncio.sleep(CHANGE_OF_MIND)
+        if (self._folder(await self.variant()) / PROGRAM).is_file():  # nothing is fetched before it is needed
+            with contextlib.suppress(ModelProblem):  # it is told when someone asks
+                async with self.using(file):
+                    pass
+
+    async def _crowded(self) -> bool:
+        """Whether another program took so much of the card since the start that every word would become slow. Then the
+        eyes go, and the words have room again."""
+        return bool(self._full) and not self.users and await asyncio.to_thread(computer.card_taken) > self._full
 
     @contextlib.asynccontextmanager
     async def held(self) -> AsyncIterator[None]:
@@ -179,10 +205,11 @@ class LocalServer:
             self._change.notify_all()
         self._tell()
 
-    def _later(self, work: Coroutine[Any, Any, None]) -> None:
+    def _later(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
         task = asyncio.get_running_loop().create_task(work)
         self._background.add(task)
         task.add_done_callback(self._background.discard)
+        return task
 
     def resume(self) -> None:
         self.paused = False
@@ -198,6 +225,8 @@ class LocalServer:
     async def end(self) -> None:
         if self._sleep:
             self._sleep.cancel()
+        if self._ahead:
+            self._ahead.cancel()
         await self._end_process()
 
     def _stay_awake(self) -> None:
@@ -225,7 +254,7 @@ class LocalServer:
     async def program(self, step: Step | None = None) -> Path:
         """Where llama-server is. Fetches it the first time."""
         variant = await self.variant()
-        folder = self.programs / f"llama-{catalog.BUILD}-{variant}"
+        folder = self._folder(variant)
         if not (folder / PROGRAM).is_file():
             files = catalog.programs(variant)
             if not files:
@@ -241,6 +270,9 @@ class LocalServer:
             except Problem as problem:
                 raise ModelProblem("no_program", problem.kind) from problem
         return folder / PROGRAM
+
+    def _folder(self, variant: str) -> Path:
+        return self.programs / f"llama-{catalog.BUILD}-{variant}"
 
     async def _unpack(self, download: Download, folder: Path) -> None:
         archives = [download.folder / file.name for file in download.files]
@@ -283,11 +315,14 @@ class LocalServer:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         # With more pieces a picture takes twice as long, and small models see things in it that aren't there.
         eyes = ["--mmproj", str(file.eyes), "--image-max-tokens", "1024"] if file.eyes else []
+        on_card = await asyncio.to_thread(_for_the_card, file, here.best_card)
+        beside = file.eyes and here.best_card and here.best_card.memory and "--no-mmproj-offload" not in on_card
+        self._full = here.best_card.memory - FULL if here.best_card and beside else 0
         parts = [
             str(program), "--model", str(file.path), *eyes,
             "--host", "127.0.0.1", "--port", str(self.port), "--ctx-size", str(room), "--parallel", "1",
             "--cache-ram", "1024", "--no-ui", "--offline", "--jinja",
-            *await asyncio.to_thread(_for_the_card, file, here.best_card),
+            *on_card,
             "--verbosity", "4",  # says where the model was put; never what is written to it
         ]  # fmt: skip
         with self.log_path.open("wb") as out:
@@ -397,9 +432,10 @@ def unpack(archives: list[Path], folder: Path, program: str = PROGRAM) -> None:
 
 
 MB = 1024**2
-USUAL = 1152 * MB  # what the screen and other programs come to hold of a card on an ordinary day
+USUAL = 1024 * MB  # what the screen and other programs hold of a card, where nobody can say it
 CHAT = 1344 * MB  # what a model needs on the card besides itself: notes about the chat, room to work, some to spare
 SEEING = 384 * MB  # room to work on pictures
+FULL = 640 * MB  # with less than this left, a card begins to swap, and every word becomes slow
 
 
 def _for_the_card(file: ModelFile, card: computer.Card | None) -> list[str]:
@@ -411,7 +447,7 @@ def _for_the_card(file: ModelFile, card: computer.Card | None) -> list[str]:
     taken = computer.card_taken()
     # What lies on the card isn't kept in the computer's memory as well.
     parts = ["--load-mode", "none", "--fit-target", str(max(640, taken // MB + 192))]
-    room = card.memory - max(USUAL, taken) - CHAT - sum(gguf.for_the_card(one) for one in parts_of(file.path))
+    room = card.memory - (taken or USUAL) - CHAT - sum(gguf.for_the_card(one) for one in parts_of(file.path))
     if file.eyes and room < file.eyes.stat().st_size + SEEING:
         parts.append("--no-mmproj-offload")  # pictures take longer then, but they are rarer than words
     if room < 0:

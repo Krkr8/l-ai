@@ -1,6 +1,7 @@
 """Running a model file: starting, using, pausing and resting. With a stand-in for llama-server."""
 
 import asyncio
+import shutil
 import sys
 import tarfile
 import time
@@ -105,6 +106,64 @@ def test_pausing_frees_the_memory_at_once(live: Live, tmp_path: Path, when: str)
         await world.http.post(f"/api/messages/{reply['id']}/retry")
         await page.until(page.text)
         await world.http.post(f"/api/chats/{page.chat}/stop")
+
+    live(check)
+
+
+def test_a_model_starts_when_it_is_chosen(live: Live, tmp_path: Path) -> None:
+    async def check(world: World) -> None:
+        server = world.engine.server
+        page = await chat_with(world, tmp_path / "a", "Wren")
+        other = await chat_with(world, tmp_path / "b", "Finch")
+        chats = [(await world.http.get(f"/api/chats/{one.chat}")).json()["chat"] for one in (page, other)]
+        wren, finch = [{"model": one["model"]} for one in chats]
+        (await world.http.post("/api/soon", json=wren)).raise_for_status()
+        (await world.http.post("/api/soon", json=finch)).raise_for_status()
+        await other.until(lambda: server.state == "ready")
+        assert server.file
+        assert server.file.name == "Finch", "only the last one that was looked at"
+        first = server.process
+        await world.send(other, "Hello")
+        reply = await other.finished()
+        assert [part["kind"] for part in reply["parts"]] == ["text"], "it was there already"
+        assert server.process is first
+
+        # Somebody asks the other model while this one only starts.
+        await world.http.post("/api/soon", json=wren)
+        await page.until(lambda: server.state == "starting")
+        await world.send(other, "Again")
+        assert (await other.finished())["state"] == "done"
+        assert server.file.name == "Finch"
+        assert (await world.http.post("/api/soon", json={"model": "here/gone"})).status_code == 409
+
+        # The program is fetched for a question, not for a look at the list.
+        shutil.rmtree(server.programs / f"llama-{catalog.BUILD}-cpu")
+        await server.rest()
+        await world.http.post("/api/soon", json=wren)
+        await asyncio.sleep(1)
+        assert (server.state, server.downloads.all) == ("off", {})
+
+    live(check)
+
+
+def test_the_eyes_leave_a_card_that_got_full(live: Live, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def check(world: World) -> None:
+        card = computer.Card("Example 9000", 8 * computer.GB, "nvidia")
+        monkeypatch.setattr(computer, "look", lambda: computer.Computer(16 * computer.GB, 12 * computer.GB, (card,)))
+        taken = [0.0]
+        monkeypatch.setattr(computer, "card_taken", lambda: int(taken[0] * computer.GB))
+        gguf(tmp_path / "mmproj-F16.gguf", kind="clip")
+        page = await chat_with(world, tmp_path)
+        said = []
+        for taken[0] in (1.0, 6.0, 7.8, 7.8):
+            await world.send(page, "Hello")
+            assert (await page.finished())["state"] == "done"
+            assert world.engine.server.process
+            said.append((world.engine.server.process.pid, "--no-mmproj-offload" in started_with(world)))
+        assert said[0] == said[1], "there is room"
+        assert not said[1][1]
+        assert said[2][1], "another program took it"
+        assert said[2] == said[3], "and that happens once"
 
     live(check)
 

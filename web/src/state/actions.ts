@@ -136,6 +136,7 @@ type Added = { source: Source; available: Model[] };
 type Wanted = { kind: string; key?: string; address?: string; name?: string };
 
 export const computer = () => ask<Computer>("GET", "/computer");
+export const askSoon = (model: string) => ask("POST", "/soon", { model });
 export const used = () => ask<Used>("GET", "/usage");
 export const connect = (wanted: Wanted) => ask<Added>("POST", "/sources", wanted);
 export const available = (source: string) => ask<{ models: Model[] }>("GET", `/sources/${source}/models`);

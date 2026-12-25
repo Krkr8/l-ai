@@ -11,13 +11,14 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 ### Changed
 
+- A model starts as soon as you choose it, while you still write your question.
 - A model that only just doesn't fit on the graphics card answers much faster. Its notes about the chat take half the room, and the part that looks at pictures stays in the computer's memory.
 - A model that lies on the graphics card no longer takes the same room in the computer's memory as well.
 
 ### Fixed
 
 - Two chats with different models on this computer no longer push each other out of the memory after every step. One answer is finished first, and the other chat says that it waits.
-- On Windows, a model that starts while a game or another program holds much of the graphics memory no longer becomes many times slower.
+- On Windows, a model no longer becomes many times slower when a game or another program holds much of the graphics memory.
 - After you switch to another model, the title of a chat no longer brings the earlier one back into the memory.
 
 ## [0.3.1] - 2026-12-25

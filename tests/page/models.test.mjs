@@ -214,7 +214,9 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.deepEqual(await signed(), [], "there is only one model");
     await picker(w).click();
     await page.getByLabel("Search models").fill("ollama thinking");
+    const soon = page.waitForRequest((one) => one.url().endsWith("/api/soon"));
     await page.getByRole("option").click();
+    assert.match((await soon).postDataJSON().model, /thinking/, "it gets ready while somebody writes");
     await page.getByRole("button", { name: "Model: thinking" }).click();
     await page.getByRole("switch", { name: /Think longer/ }).click();
     await page.keyboard.press("Escape");

@@ -40,6 +40,7 @@ class ModelsApi:
             route("/downloads/{id}", self.drop, "DELETE"),
             route("/downloads/{id}/pause", self.pause_download, "POST"),
             route("/pause", self.pause, "POST"),
+            route("/soon", self.soon, "POST"),
         ]
 
     # --- this computer
@@ -126,6 +127,11 @@ class ModelsApi:
         return id
 
     # --- the graphics card
+
+    async def soon(self, request: Request) -> Response:
+        """A model was chosen: it gets ready while the question is written."""
+        self.sources.soon(words(await body(request), "model"))
+        return JSONResponse({}, 202)
 
     async def pause(self, request: Request) -> Response:
         on = (await body(request)).get("on")
