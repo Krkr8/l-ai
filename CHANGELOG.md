@@ -13,7 +13,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 ### Fixed
 
 - On the iPhone, the page no longer drops down and slides back when the keyboard opens. The message box and the text above it now move together with the keyboard.
-- Asked about your computer, L-Ai no longer adds which AI models it can run. It tells that only when you ask about models.
+- Asked about your computer, L-Ai no longer adds which AI models it can run. It tells that only when you ask about models, and then it knows which one it is itself.
 - An icon on the Home Screen of an iPhone tries the code it was made with only once.
 - When the other computer is away, L-Ai no longer writes an error about it into its log each time.
 

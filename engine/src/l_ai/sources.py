@@ -114,6 +114,11 @@ class Sources:
             return False
         return True
 
+    def called(self, name: str | None) -> str:
+        """What the person knows this model by."""
+        _, one = self._pick(name)
+        return str(one.get("label") or one["name"])
+
     def is_away(self, name: str | None) -> bool:
         """Whether what is said to this model leaves the computer. When in doubt, it does."""
         try:

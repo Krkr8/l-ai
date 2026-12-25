@@ -549,7 +549,6 @@ def _what_runs(found: computer.Computer, free: int) -> list[str]:
         *(f"- {one['name']} ({_gb(one['size'])}): {how[one['fits']]}"
           f"{', suggested for this computer' if one['id'] == offers['suggested'] else ''}" for one in offers["offers"]),
         *rule,
-        "This list doesn't say which model you are.",
     ]  # fmt: skip
 
 

@@ -52,6 +52,7 @@ SYSTEM = (
     "You are {name}, a helpful assistant. Answer in the language of the person. Be clear and to the point. "
     "Use Markdown where it helps. If you don't know something, say so. Today is {today}."
 )
+WHICH = 'The AI model that writes this answer is "{model}". You are this one and no other.'
 MAIN = (
     "What the person wrote for all chats, about themselves and what they wish for:\n"
     "<main_file>\n{text}\n</main_file>\n"
@@ -202,6 +203,8 @@ class NoModel(Exception):
 
 class Models(Protocol):
     def find(self, name: str | None) -> Model: ...
+
+    def called(self, name: str | None) -> str: ...
 
     def is_away(self, name: str | None) -> bool: ...
 
@@ -649,6 +652,8 @@ class Replies:
             parts.append(ARABIC_DAY.format(today=ready.DAYS["ar"][day], tomorrow=ready.DAYS["ar"][(day + 1) % 7]))
         if ASKS_THE_TIME.search(plain(dealing.said)) or REMINDERS in dealing.built_in:
             parts.append(CLOCK.format(time=datetime.now().strftime("%H:%M")))
+        if topics.about_models(dealing.origins.person):
+            parts.append(WHICH.format(model=self.models.called(model)))
         if dealing.names:
             parts.append(TOOLS.format(names=dealing.names))
         parts += self._built_in(dealing, knows_tools)

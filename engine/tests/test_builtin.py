@@ -69,7 +69,7 @@ def test_which_models_run_is_told_only_when_asked(live: Live) -> None:
         (card,) = cards(page)
         assert (card["state"], card["tool"], card["connector"]) == ("done", "models_for_computer", COMPUTER)
         told = sent(here)
-        for word in ("Memory: ", "Qwen3.5 4B", "Which other models can run here"):
+        for word in ("Memory: ", "Qwen3.5 4B", "Which other models can run here", 'writes this answer is \\"plays\\"'):
             assert word in told, word
 
     live(check)
