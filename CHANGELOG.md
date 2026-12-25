@@ -4,6 +4,8 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
 ### Added
 
 - **What L-Ai uses right now** in the settings, under the models: three bars for the memory, the graphics memory and the work of the graphics card, in the colour of your look.
@@ -93,7 +95,8 @@ The first build. It was never published.
 - Six styles, each in light and dark. The interface in English and Arabic.
 - Signed updates.
 
-[Unreleased]: https://github.com/Krkr8/l-ai/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/Krkr8/l-ai/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Krkr8/l-ai/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Krkr8/l-ai/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Krkr8/l-ai/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Krkr8/l-ai/releases/tag/v0.2.0
