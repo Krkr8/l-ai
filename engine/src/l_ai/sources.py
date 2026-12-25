@@ -19,7 +19,7 @@ from . import catalog, gguf, providers
 from .computer import GB
 from .downloads import Download, Downloads
 from .hub import Hub
-from .local import LocalModel, LocalServer, ModelFile, Step
+from .local import LocalModel, LocalServer, ModelFile, Step, parts_of
 from .models import Answering, Model, ModelProblem, Piece, Request
 from .models.anthropic import Anthropic
 from .models.base import client, is_this_computer
@@ -247,7 +247,7 @@ class Sources:
             "away": False,
             "path": str(path),
             "eyes": str(eyes) if eyes else None,
-            "size": sum(part.stat().st_size for part in _parts(path)),
+            "size": sum(part.stat().st_size for part in parts_of(path)),
         }
         here["models"] = [one for one in here["models"] if one["name"] != entry["name"]] + [entry]
         self._save(sources)
@@ -418,13 +418,6 @@ def _file(one: dict[str, Any]) -> ModelFile:
     )
 
 
-def _parts(path: Path) -> list[Path]:
-    if "-00001-of-" not in path.stem:
-        return [path]
-    before, _, after = path.name.partition("-00001-of-")
-    return sorted(path.parent.glob(f"{before}-*-of-{after}"))
-
-
 def tidy(address: str | None) -> str:
     """What a person types as an address, as one that can be used."""
     text = (address or "").strip()
@@ -467,7 +460,7 @@ def model_files() -> list[dict[str, Any]]:
                 if name.lower().endswith(".gguf") and "mmproj" not in name.lower():
                     path = Path(folder) / name
                     with contextlib.suppress(OSError):
-                        if gguf.is_first(path) and (size := sum(p.stat().st_size for p in _parts(path))) > GB // 10:
+                        if gguf.is_first(path) and (size := sum(p.stat().st_size for p in parts_of(path))) > GB // 10:
                             found[str(path.resolve())] = {"path": str(path), "name": name, "size": size}
     return sorted(found.values(), key=lambda one: one["name"].lower())
 

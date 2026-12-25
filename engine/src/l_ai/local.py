@@ -46,6 +46,14 @@ class ModelFile:
     tools: bool = False  # whether it knows how to ask for tools
 
 
+def parts_of(path: Path) -> list[Path]:
+    """The files of a model that came in several, of which [path] is the first."""
+    if "-00001-of-" not in path.stem:
+        return [path]
+    before, _, after = path.name.partition("-00001-of-")
+    return sorted(path.parent.glob(f"{before}-*-of-{after}"))
+
+
 class LocalServer:
     """One model at a time. Asking for another one ends the first, once nobody uses it any more."""
 
@@ -269,11 +277,13 @@ class LocalServer:
 
     async def _launch(self, program: Path, file: ModelFile) -> None:
         self.port, self.key = _free_port(), secrets.token_urlsafe(24)
-        memory = (await asyncio.to_thread(computer.look)).memory
-        room = min(file.limit, 8192 if memory < 12 * computer.GB else 16384)
+        here = await asyncio.to_thread(computer.look)
+        room = min(file.limit, 8192 if here.memory < 12 * computer.GB else 16384)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         # With more pieces a picture takes twice as long, and small models see things in it that aren't there.
         eyes = ["--mmproj", str(file.eyes), "--image-max-tokens", "1024"] if file.eyes else []
+        if file.eyes and _too_large_for_the_card(file, here.best_card):
+            eyes.append("--no-mmproj-offload")  # words come faster with the room, and pictures are rarer than words
         parts = [
             str(program), "--model", str(file.path), *eyes,
             "--host", "127.0.0.1", "--port", str(self.port), "--ctx-size", str(room), "--parallel", "1",
@@ -384,6 +394,14 @@ def unpack(archives: list[Path], folder: Path, program: str = PROGRAM) -> None:
     unfinished.rename(folder)
     for archive in archives:
         archive.unlink()
+
+
+def _too_large_for_the_card(file: ModelFile, card: computer.Card | None) -> bool:
+    """Whether the model and its eyes don't fit beside each other, with a chat and what the screen needs."""
+    if not card or not card.memory or not file.eyes:
+        return False
+    needed = sum(one.stat().st_size for one in (*parts_of(file.path), file.eyes))
+    return needed + 5 * computer.GB // 4 > card.memory
 
 
 def _on_card(path: Path) -> str:

@@ -9,6 +9,10 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - **What L-Ai uses right now** in the settings, under the models: three bars for the memory, the graphics memory and the work of the graphics card, in the colour of your look.
 - After you switch to another model in a chat, each answer says which model wrote it.
 
+### Changed
+
+- A model that is too large for the graphics card answers faster. The part that looks at pictures now stays in the computer's memory, so more of the model fits on the card.
+
 ### Fixed
 
 - Two chats with different models on this computer no longer push each other out of the memory after every step. One answer is finished first, and the other chat says that it waits.

@@ -109,6 +109,28 @@ def test_pausing_frees_the_memory_at_once(live: Live, tmp_path: Path, when: str)
     live(check)
 
 
+@pytest.mark.parametrize(("room", "beside"), [(8, True), (4, False), (0, True)])
+def test_the_words_of_a_large_model_get_the_room_on_the_card(
+    live: Live, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, room: int, beside: bool
+) -> None:
+    async def check(world: World) -> None:
+        card = computer.Card("Example 9000", room * computer.GB, "nvidia")
+        monkeypatch.setattr(computer, "look", lambda: computer.Computer(16 * computer.GB, 12 * computer.GB, (card,)))
+        with gguf(tmp_path / "large" / "mmproj-F16.gguf", kind="clip").open("ab") as eyes:
+            eyes.truncate(computer.GB)  # nothing is written, it only counts as so large
+        with gguf(tmp_path / "large" / "Robin.gguf").open("ab") as model:
+            model.truncate(2 * computer.GB)
+        page = await chat_with(world, tmp_path, "Wren")
+        path = str(tmp_path / "large" / "Robin.gguf")
+        model_id = (await world.http.post("/api/model-files", json={"path": path})).json()["model"]
+        await world.http.patch(f"/api/chats/{page.chat}", json={"model": model_id})
+        await world.send(page, "Hello")
+        assert (await page.finished())["state"] == "done"
+        assert ("--no-mmproj-offload" not in started_with(world)) is beside
+
+    live(check)
+
+
 def test_a_model_that_ends_says_why(live: Live, tmp_path: Path) -> None:
     async def check(world: World) -> None:
         page = await chat_with(world, tmp_path, "dies")
