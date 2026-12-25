@@ -108,7 +108,7 @@ def _look_on_linux(root: int, proc: Path = Path("/proc")) -> Look:
     ours = family(root, _parents(proc))
     works: dict[str, float] = {}
     clocks: dict[str, float] = {}
-    card_memory, seen = 0, False
+    card_memory, lent, seen = 0, 0, False
     clients: set[tuple[str, str]] = set()
     for process in ours:
         for about in _cards_of(proc / str(process) / "fdinfo"):
@@ -116,13 +116,15 @@ def _look_on_linux(root: int, proc: Path = Path("/proc")) -> Look:
             if client in clients:
                 continue  # several processes can hold the same one
             clients.add(client)
-            size, times, ticks = read_drm(about)
-            if size is not None:
-                card_memory, seen = card_memory + size, True
-            for part, seconds in times.items():
+            one = read_drm(about)
+            if one.own is not None:
+                card_memory, seen = card_memory + one.own, True
+            lent += one.lent
+            for part, seconds in one.works.items():
                 works[part] = works.get(part, 0.0) + seconds
-            clocks |= ticks
-    memory = sum(_memory_of(proc / str(process)) for process in ours)
+            clocks |= one.clocks
+    # A model on a card without memory of its own lies in what the driver took, and no program is charged for it.
+    memory = lent + sum(_memory_of(proc / str(process)) for process in ours)
     percent = None
     if (proc / "driver/nvidia/version").exists():  # it has a way of its own to tell
         if said := _nvidia():
@@ -168,16 +170,25 @@ def _cards_of(folder: Path) -> Iterable[dict[str, str]]:
         yield {name: value.strip() for name, _, value in (line.partition(":") for line in lines)}
 
 
-def read_drm(about: dict[str, str]) -> tuple[int | None, dict[str, float], dict[str, float]]:
-    """Bytes in the card's own memory, how long each part worked, and the clock of those that don't count in seconds.
-    The names are those of the Linux kernel."""
-    size: int | None = None
+@dataclass(frozen=True)
+class Drm:
+    """What a driver says about one user of a card."""
+
+    own: int | None  # bytes in the memory of the card. Nothing, when it has none
+    lent: int  # bytes it took of the computer's memory
+    works: dict[str, float]
+    clocks: dict[str, float]
+
+
+def read_drm(about: dict[str, str]) -> Drm:
+    """The names are those of the Linux kernel."""
+    sizes: dict[str, int] = {}
     for name, value in about.items():
-        # Drivers call it vram, vram0 or, for older ones of AMD, drm-memory-vram.
-        if re.fullmatch(r"drm-(?:resident|memory)-vram\d*", name):
+        # Older drivers of AMD say "memory" for what is resident, and some say both.
+        if found := re.fullmatch(r"drm-(?:resident|memory)-((?:vram|system|gtt|cpu)\d*)", name):
             number, _, unit = value.partition(" ")
             if number.isdigit():
-                size = max(size or 0, int(number) * UNITS.get(unit, 1))
+                sizes[found[1]] = max(sizes.get(found[1], 0), int(number) * UNITS.get(unit, 1))
     times: dict[str, float] = {}
     clocks: dict[str, float] = {}
     for name, value in about.items():
@@ -190,7 +201,9 @@ def read_drm(about: dict[str, str]) -> tuple[int | None, dict[str, float], dict[
             times[found[1]] = float(number)
         elif found := re.fullmatch(r"drm-total-cycles-(.+)", name):
             clocks[found[1]] = float(number)
-    return size, times, clocks
+    own = [size for name, size in sizes.items() if name.startswith("vram")]
+    lent = sum(size for name, size in sizes.items() if not name.startswith("vram"))
+    return Drm(sum(own) if own else None, lent, times, clocks)
 
 
 def _nvidia() -> str:

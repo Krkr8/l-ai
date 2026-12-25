@@ -11,7 +11,7 @@ import pytest
 
 from conftest import Check, World
 from l_ai import computer, usage
-from l_ai.usage import Look, family, load, read_drm, read_pmon
+from l_ai.usage import Drm, Look, family, load, read_drm, read_pmon
 
 GB = 1024**3
 Live = Callable[[Check], None]
@@ -41,17 +41,15 @@ def test_how_busy_the_card_is(before: Look, after: Look, percent: int | None) ->
 
 
 def test_what_drivers_tell() -> None:
-    size, times, clocks = read_drm(
-        {
-            "drm-driver": "amdgpu", "drm-memory-vram": "2048 KiB", "drm-resident-vram": "4096 KiB",
-            "drm-memory-gtt": "512 KiB", "drm-engine-gfx": "1500000000 ns", "drm-engine-capacity-gfx": "2",
-        }
-    )  # fmt: skip
-    assert (size, times, clocks) == (4096 * 1024, {"gfx": 1.5}, {})
-    assert read_drm({"drm-driver": "i915", "drm-resident-system0": "900 KiB", "drm-engine-render": "7 ns"})[0] is None
-    assert read_drm({"drm-driver": "xe", "drm-cycles-rcs": "250", "drm-total-cycles-rcs": "1000"}) == (
-        None, {"rcs": 250}, {"rcs": 1000}
-    )  # fmt: skip
+    amd = {
+        "drm-driver": "amdgpu", "drm-memory-vram": "2048 KiB", "drm-resident-vram": "4096 KiB",
+        "drm-memory-gtt": "512 KiB", "drm-engine-gfx": "1500000000 ns", "drm-engine-capacity-gfx": "2",
+    }  # fmt: skip
+    assert read_drm(amd) == Drm(4096 * 1024, 512 * 1024, {"gfx": 1.5}, {})
+    shares = {"drm-driver": "i915", "drm-resident-system0": "900 KiB", "drm-engine-render": "2000000000 ns"}
+    assert read_drm(shares) == Drm(None, 900 * 1024, {"render": 2}, {})
+    newer = {"drm-driver": "xe", "drm-cycles-rcs": "250", "drm-total-cycles-rcs": "1000"}
+    assert read_drm(newer) == Drm(None, 0, {"rcs": 250}, {"rcs": 1000})
     said = """# gpu         pid   type     sm    mem    enc    dec    jpg    ofa     fb   ccpm    command
 # Idx           #    C/G      %      %      %      %      %      %     MB     MB    name
     0         77     C     61     20      -      -      -      -   3000      0    llama-server
