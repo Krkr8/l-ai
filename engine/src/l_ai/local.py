@@ -396,23 +396,26 @@ def unpack(archives: list[Path], folder: Path, program: str = PROGRAM) -> None:
         archive.unlink()
 
 
-USUAL = GB  # what the screen and other programs hold of a card
-MARGIN = 640 * 1024**2  # stays free on it
+MB = 1024**2
+USUAL = 1152 * MB  # what the screen and other programs come to hold of a card on an ordinary day
+CHAT = 1344 * MB  # what a model needs on the card besides itself: notes about the chat, room to work, some to spare
+SEEING = 384 * MB  # room to work on pictures
 
 
 def _for_the_card(file: ModelFile, card: computer.Card | None) -> list[str]:
     """How a card with memory of its own holds as much of the model as it can: every layer that stays outside makes the
-    answers a lot slower. llama.cpp decides how many fit when it starts. Takes a moment, so call it in a thread."""
+    answers a lot slower, and a card that is too full makes them many times slower. llama.cpp decides how many layers
+    fit when it starts. The numbers were measured with a card of 6 GB. Takes a moment, so call it in a thread."""
     if not card or not card.memory:
         return []
-    taken = max(USUAL, computer.card_taken())
+    taken = computer.card_taken()
     # What lies on the card isn't kept in the computer's memory as well.
-    parts = ["--load-mode", "none", "--fit-target", str((MARGIN + taken - USUAL) // 1024**2)]
-    needed = sum(gguf.for_the_card(one) for one in (*parts_of(file.path), *([file.eyes] if file.eyes else [])))
-    if needed + 5 * GB // 4 > card.memory - taken:  # with a chat
-        parts += ["--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0"]
-        if file.eyes:
-            parts.append("--no-mmproj-offload")  # pictures take longer then, but they are rarer than words
+    parts = ["--load-mode", "none", "--fit-target", str(max(640, taken // MB + 192))]
+    room = card.memory - max(USUAL, taken) - CHAT - sum(gguf.for_the_card(one) for one in parts_of(file.path))
+    if file.eyes and room < file.eyes.stat().st_size + SEEING:
+        parts.append("--no-mmproj-offload")  # pictures take longer then, but they are rarer than words
+    if room < 0:
+        parts += ["--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0"]  # half as large
     return parts
 
 

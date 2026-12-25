@@ -110,11 +110,26 @@ def test_pausing_frees_the_memory_at_once(live: Live, tmp_path: Path, when: str)
 
 
 @pytest.mark.parametrize(
-    ("room", "taken", "beside", "margin"),
-    [(8, 0, True, 640), (4, 0, False, 640), (0, 0, True, 0), (8, 2, True, 1664), (8, 4, False, 3712)],
+    ("room", "taken", "beside", "small", "margin"),
+    [
+        (8, 0, True, False, 640),
+        (5, 0, False, False, 640),
+        (4, 0, False, True, 640),
+        (0, 0, True, False, 0),
+        (8, 2, True, False, 2240),
+        (8, 4, False, False, 4288),
+        (8, 5, False, True, 5312),
+    ],
 )
 def test_a_model_gets_the_room_there_is_on_the_card(
-    live: Live, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, room: int, taken: int, beside: bool, margin: int
+    live: Live,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    room: int,
+    taken: int,
+    beside: bool,
+    small: bool,
+    margin: int,
 ) -> None:
     async def check(world: World) -> None:
         card = computer.Card("Example 9000", room * computer.GB, "nvidia")
@@ -131,7 +146,8 @@ def test_a_model_gets_the_room_there_is_on_the_card(
         await world.send(page, "Hello")
         assert (await page.finished())["state"] == "done"
         words = started_with(world)
-        assert ("--no-mmproj-offload" not in words) is ("q8_0" not in words) is beside
+        assert ("--no-mmproj-offload" not in words) is beside
+        assert ("q8_0" in words) is small
         if room:
             assert words[words.index("--fit-target") + 1] == str(margin), (
                 "what other programs hold isn't counted as free"
