@@ -67,16 +67,21 @@ const ordered = (parts) => {
 };
 
 /** Not everybody needs everything. On GitHub all of it has to be there. */
-const optional = ["gitleaks", "cargo"].filter(
-  (one) => spawnSync(one, ["--version"], { shell: windows }).status !== 0,
+const there = (...parts) =>
+  spawnSync(parts[0], [...parts.slice(1), "--version"], { shell: windows }).status === 0;
+const optional = [["gitleaks"], ["cargo", "fmt"], ["cargo", "clippy"], ["cargo"]].filter(
+  (one) => !there(...one),
 );
-const missing = (program) => !process.env.CI && optional.includes(program);
+/** What a check needs and isn't there, such as `cargo clippy`, which some systems have in a package of its own. */
+const missing = (parts) =>
+  process.env.CI ? undefined : optional.find((one) => one.every((word, at) => parts[at] === word))?.join(" ");
 
 const results = await Promise.all(
   list.map(([name, parts]) => {
     const [program, ...rest] = ordered(parts);
-    if (missing(program)) {
-      console.log(`- ${name}: skipped, ${program} isn't installed (GitHub runs it)`);
+    const lacks = missing(parts);
+    if (lacks) {
+      console.log(`- ${name}: skipped, ${lacks} isn't installed (GitHub runs it)`);
       return true;
     }
     return new Promise((done) => {

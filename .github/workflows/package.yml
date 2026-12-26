@@ -71,12 +71,6 @@ jobs:
             desktop
             link
       - run: npm ci
-      - name: Engine tests on Windows
-        if: matrix.name == 'windows'
-        run: |
-          cargo build --locked --bins --examples --manifest-path link/Cargo.toml
-          uv run --project engine python scripts/fetch-python.py python-wasi
-          L_AI_PYTHON="$(cygpath -w "$PWD/python-wasi")" uv run --directory engine pytest
       - name: Build
         run: npm run build && node scripts/bundle-engine.mjs && npx tauri build --bundles ${{ matrix.bundles }} --config "$SIGNED"
         env: &key

@@ -122,7 +122,7 @@ Each of these places sees your internet address, as with every website. There is
 
 ## Limits
 
-- No voice, no macOS version and no app from a mobile store.
+- L-Ai doesn't read answers aloud. There is no macOS version and no app from a mobile store.
 - Small models make mistakes. L-Ai checks dates, asks before changes and says when a claim isn't true, but it can't make a small model clever. Counts, totals and dates go wrong most often, so look at the list itself when it matters.
 - The phone needs your computer to be on. That part was made for the iPhone; nobody has tried an Android phone yet. There is no sync between two computers with their own chats.
 - Connectors have to be reachable at an address. MCP servers that run as a local command aren't supported.
