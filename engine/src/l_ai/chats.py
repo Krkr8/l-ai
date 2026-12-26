@@ -400,9 +400,12 @@ class Chats:
         self.tell_chat(self.message_row(message)["chat"])
 
     def used(self, message: str, more: dict[str, float]) -> None:
-        """Adds what one answer of the model took. A reply can need several, with a question to the person between."""
+        """Adds what one answer of the model took. A reply can need several, with a question to the person between.
+        The time is only known when it is known of each."""
         so_far = json.loads(self.message_row(message)["usage"] or "{}")
         whole = {name: so_far.get(name, 0) + more.get(name, 0) for name in (so_far | more)}
+        if any("seconds" not in one for one in (so_far, more) if one):
+            whole.pop("seconds", None)
         self.store.run("UPDATE messages SET usage = ? WHERE id = ?", json.dumps(whole), message)
 
     def finish(self, chat: str, message: str, state: State, problem: Any = None) -> None:

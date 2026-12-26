@@ -21,6 +21,7 @@ from .base import (
     events,
     first_that_works,
     in_order,
+    in_seconds,
 )
 
 AS_USUAL = Thinking()
@@ -103,6 +104,7 @@ async def _pieces(lines: AsyncIterator[str], back: bool = True) -> AsyncIterator
     calls = Calls()
     why: str | None = None
     usage: dict[str, Any] = {}
+    seconds: float | None = None
     thoughts = ""
     details: list[dict[str, Any]] = []
     tagged = _Tagged()
@@ -111,6 +113,8 @@ async def _pieces(lines: AsyncIterator[str], back: bool = True) -> AsyncIterator
             message = error.get("message") if isinstance(error, dict) else error
             raise ModelProblem("failed", str(message))
         usage = event.get("usage") or usage
+        if isinstance(timings := event.get("timings"), dict):  # only llama.cpp says it
+            seconds = in_seconds(timings.get("predicted_ms"), 1000)
         for choice in event.get("choices") or []:
             delta = choice.get("delta") or {}
             found: list[Piece] = []
@@ -151,6 +155,7 @@ async def _pieces(lines: AsyncIterator[str], back: bool = True) -> AsyncIterator
         usage.get("completion_tokens"),
         replay,
         usage.get("cost"),  # OpenRouter says it
+        seconds,
     )
 
 
