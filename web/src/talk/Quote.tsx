@@ -217,7 +217,7 @@ function Beside({
 
 /** What the person says about one passage. Kept with every letter. */
 const About = ({ place, one, close }: { place: string; one: Marked; close: () => void }) => (
-  <div className="about">
+  <div className="remark">
     <Grow
       value={one.about}
       onChange={(about) => sayAbout(place, one.key, about)}
