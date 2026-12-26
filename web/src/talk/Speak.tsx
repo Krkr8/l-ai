@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Sheet } from "../pieces/Sheet";
 import { GetSpeech, Spoken } from "../settings/Speaking";
 import * as actions from "../state/actions";
+import { quiet } from "../state/aloud";
 import { attempt } from "../state/page";
 import { canListen, type Listening, LONGEST, listen } from "../state/speaking";
 import { useKnown } from "../state/store";
@@ -38,6 +39,7 @@ export function Speak({ busy, heard }: { busy: (on: boolean) => void; heard: (te
   const begin = async () => {
     setGetting(false);
     if (state !== "quiet") return;
+    quiet(); // it would hear L-Ai itself
     to("opening");
     const found = await attempt(listen());
     if (!found) return to("quiet");

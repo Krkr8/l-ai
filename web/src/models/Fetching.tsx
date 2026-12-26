@@ -92,11 +92,13 @@ export function Fetching({ one }: { one: Download }) {
 
 export const PYTHON = "python"; // what small programs run in
 export const SPEECH = "speech";
+export const VOICE = "voice";
 const PROGRAMS = "l-ai-programs";
 /** Those that aren't models: how each goes on, and where it is shown. */
 const OTHERS: Record<string, { fetch: () => Promise<unknown>; at: Route }> = {
   [PYTHON]: { fetch: () => actions.fetchFor(PROGRAMS), at: { at: "connector", connector: PROGRAMS } },
   [SPEECH]: { fetch: actions.fetchSpeech, at: { at: "settings", part: "speaking" } },
+  [VOICE]: { fetch: actions.fetchVoice, at: { at: "settings", part: "aloud" } },
 };
 
 /** The program for model files is fetched along with a model, and needs no word of its own. */

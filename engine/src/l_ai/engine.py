@@ -34,6 +34,7 @@ from .mainfile import MainFile
 from .own.programs import Programs
 from .own.reminders import Reminders
 from .own.speech import Microphone, Speech
+from .own.voice import Speaker, Voice
 from .projects import Projects
 from .prompts import Prompts
 from .remote import Remote
@@ -100,13 +101,14 @@ class Engine:
             self.hub, self.chats, self.replies, self.connectors, self.settings, self.main, notify
         )  # fmt: skip
         self.speech, self.microphone = Speech(folder, self.hub, self.downloads), Microphone()
+        self.voice, self.speaker = Voice(folder, self.hub, self.downloads), Speaker()
         self._pausing: asyncio.Task[None] | None = None
         self.devices = Devices(self.store, self.hub, folder)
         self.window = Window(self.store, self.hub, self.settings, lambda: self.desktop.as_data(), self.devices)
         self.devices.far = lambda: self.window.far
         self.desktop = Desktop(self.store, self.hub, self.settings, self.server, self._pause, shell, self.window)
         self.window.changed = self.desktop.tell
-        self.desktop.microphone = self.microphone.can()
+        self.desktop.microphone, self.desktop.speaker = self.microphone.can(), self.speaker.can()
         self.scheduled.asleep = self.reminders.asleep = lambda: self.window.to is not None
         self.remote = Remote(self.store, self.hub, open_page)
         self.scheduled_api = ScheduledApi(self.scheduled)
@@ -127,10 +129,10 @@ class Engine:
         self.api.deleted = self.deleted
         self.api.report = Report(self.store, self.sources, self.connectors, self.settings, self.desktop)
         self.api.prompts = self.prompts
-        self.api.speech = self.speech
+        self.api.speech, self.api.voice = self.speech, self.voice
         self.api.devices = self.devices
         self.devices_api = DevicesApi(self.devices)
-        self.speech_api = SpeechApi(self.speech, self.microphone, self.settings)
+        self.speech_api = SpeechApi(self.speech, self.microphone, self.voice, self.speaker, self.settings)
         self.backup_api = BackupApi(self.backups, self.imports, self.chats, self.projects, self.settings)
 
     def app(self, keys: Keys, port: int, page: Path) -> ASGIApp:
@@ -175,6 +177,8 @@ class Engine:
         self.deleted.end_temporary()
         await self.connectors.end()
         await self.microphone.stop()
+        await self.speaker.stop()
+        await self.voice.end()
         await self.downloads.end()
         await self.server.end()
         self.hub.close()

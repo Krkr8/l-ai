@@ -14,7 +14,7 @@ import { About, OnThisDesktop } from "./Desktop";
 import { OtherDevices } from "./Devices";
 import { ImportChats } from "./Import";
 import { Models } from "./Models";
-import { Speaking } from "./Speaking";
+import { ReadingAloud, Speaking } from "./Speaking";
 
 export function SettingsPage({ part }: { part: string | undefined }) {
   const page = useRef<HTMLDivElement>(null);
@@ -34,6 +34,7 @@ export function SettingsPage({ part }: { part: string | undefined }) {
         <Assistant />
         <Models />
         <Speaking />
+        <ReadingAloud />
         <ConnectorList />
         <Schedules />
         <OtherDevices />

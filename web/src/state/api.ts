@@ -17,6 +17,8 @@ type How = {
   last?: boolean;
   /** How many milliseconds it may take. */
   patience?: number;
+  /** Ends it when nobody wants the answer any more. */
+  signal?: AbortSignal;
 };
 
 /** A file goes as it is, everything else as JSON. */
@@ -24,8 +26,12 @@ export const ask = async <T>(method: string, path: string, body?: unknown, how: 
   (await answerTo(method, path, body, how)).json();
 
 /** For an answer that is a file itself. */
-export const askForFile = async (method: string, path: string, body?: unknown): Promise<Blob> =>
-  (await answerTo(method, path, body)).blob();
+export const askForFile = async (
+  method: string,
+  path: string,
+  body?: unknown,
+  how: How = {},
+): Promise<Blob> => (await answerTo(method, path, body, how)).blob();
 
 async function answerTo(method: string, path: string, body: unknown, how: How = {}): Promise<Response> {
   const content =
@@ -40,6 +46,7 @@ async function answerTo(method: string, path: string, body: unknown, how: How = 
       method,
       keepalive: how.last ?? false,
       ...(how.patience ? { signal: AbortSignal.timeout(how.patience) } : {}),
+      ...(how.signal ? { signal: how.signal } : {}),
       ...content,
     });
   } catch {

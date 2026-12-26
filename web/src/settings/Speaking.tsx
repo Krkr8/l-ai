@@ -1,12 +1,13 @@
-import { ArrowDownToLine, Trash2 } from "lucide-react";
-import { useId } from "react";
-import { Fetching, SPEECH } from "../models/Fetching";
+import { ArrowDownToLine, Square, Trash2, Volume2 } from "lucide-react";
+import { useEffect, useId } from "react";
+import { Fetching, SPEECH, VOICE } from "../models/Fetching";
 import { Choice } from "../pieces/Choice";
 import * as actions from "../state/actions";
+import { canPlay, quiet, readAloud, reading } from "../state/aloud";
 import { attempt, say } from "../state/page";
 import { useHere, useKnown } from "../state/store";
-import { SPOKEN } from "../state/types";
-import { language, size, t } from "../words";
+import { SPOKEN, type Speech } from "../state/types";
+import { language, number, size, t } from "../words";
 
 /** Speaking instead of typing. */
 export function Speaking() {
@@ -22,10 +23,41 @@ export function Speaking() {
   );
 }
 
+export const GetSpeech = () => (
+  <Getting
+    id={SPEECH}
+    has={useKnown((known) => known.speech)}
+    needs={(size) => t("speak.model", { size })}
+    name="Whisper"
+    fetch={actions.fetchSpeech}
+    remove={actions.removeSpeech}
+  />
+);
+
+export const GetVoice = () => (
+  <Getting
+    id={VOICE}
+    has={useKnown((known) => known.voice)}
+    needs={(size) => t("aloud.model", { size })}
+    name="Supertonic"
+    fetch={actions.fetchVoice}
+    remove={actions.removeVoice}
+  />
+);
+
+type GettingProps = {
+  /** Of its download. */
+  id: string;
+  has: Speech;
+  needs: (size: string) => string;
+  name: string;
+  fetch: () => Promise<unknown>;
+  remove: () => Promise<unknown>;
+};
+
 /** What it needs once: fetching it, how far that is, and removing it again. */
-export function GetSpeech() {
-  const speech = useKnown((known) => known.speech);
-  const on_its_way = useKnown((known) => known.downloads.find((one) => one.id === SPEECH));
+function Getting({ id, has, needs, name, fetch, remove }: GettingProps) {
+  const on_its_way = useKnown((known) => known.downloads.find((one) => one.id === id));
   const here = useHere();
   if (on_its_way)
     return (
@@ -36,24 +68,24 @@ export function GetSpeech() {
   return (
     <div className="setting">
       <span>
-        {t(speech.ready ? "speak.ready" : "speak.needs")}
+        {t(has.ready ? "speak.ready" : "speak.needs")}
         <small>
-          {t("speak.model", { size: size(speech.size) })}
-          {!here && !speech.ready && ` ${t("devices.there")}`}
+          {needs(size(has.size))}
+          {!here && !has.ready && ` ${t("devices.there")}`}
         </small>
       </span>
-      {here && !speech.ready && (
-        <button type="button" className="button main" onClick={() => attempt(actions.fetchSpeech())}>
+      {here && !has.ready && (
+        <button type="button" className="button main" onClick={() => attempt(fetch())}>
           <ArrowDownToLine size={16} />
           {t("offer.get")}
         </button>
       )}
-      {here && speech.ready && (
+      {here && has.ready && (
         <button
           type="button"
           className="button"
           onClick={async () => {
-            if (await attempt(actions.removeSpeech())) say(t("settings.removed", { name: "Whisper" }));
+            if (await attempt(remove())) say(t("settings.removed", { name }));
           }}
         >
           <Trash2 size={16} />
@@ -83,6 +115,58 @@ export function Spoken() {
         ]}
         change={(speech) => attempt(actions.changeSettings({ speech }))}
       />
+    </div>
+  );
+}
+
+/** Listening instead of reading. */
+export function ReadingAloud() {
+  const { can, ready } = useKnown((known) => known.voice);
+  if (!can || !canPlay()) return null;
+  return (
+    <section id="aloud">
+      <h2>{t("aloud.title")}</h2>
+      <p className="soft">{t("aloud.why")}</p>
+      <GetVoice />
+      {ready && <Voices />}
+    </section>
+  );
+}
+
+const HIGH = 5; // of the voices. The others are low
+const VOICES = Array.from({ length: 10 }, (_, at) => at);
+const SAMPLE = "sample";
+
+function Voices() {
+  const voice = useKnown((known) => known.settings.voice);
+  const heard = reading.use().what === SAMPLE;
+  const id = useId();
+  useEffect(() => () => void (reading.get().what === SAMPLE && quiet()), []);
+  return (
+    <div className="setting">
+      <label htmlFor={id}>{t("aloud.voice")}</label>
+      <div className="buttons">
+        <button
+          type="button"
+          className="button"
+          onClick={() => (heard ? quiet() : void attempt(readAloud(SAMPLE, t("aloud.sample"))))}
+        >
+          {heard ? <Square size={14} /> : <Volume2 size={16} />}
+          {t(heard ? "aloud.stop" : "aloud.try")}
+        </button>
+        <Choice
+          id={id}
+          value={String(voice)}
+          options={VOICES.map((one) => ({
+            value: String(one),
+            name: t(one < HIGH ? "aloud.high" : "aloud.low", { number: number((one % HIGH) + 1) }),
+          }))}
+          change={(chosen) => {
+            quiet();
+            void attempt(actions.changeSettings({ voice: Number(chosen) }));
+          }}
+        />
+      </div>
     </div>
   );
 }

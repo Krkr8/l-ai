@@ -92,8 +92,10 @@ export class Engine {
         L_AI_PAGE: join(root, "web/dist"),
         DBUS_SESSION_BUS_ADDRESS: "unix:path=/nowhere/at/all", // never the keyring of whoever runs this
         L_AI_MICROPHONE: "/nowhere/at/all", // nor their room
+        L_AI_SPEAKER: "/nowhere/at/all", // and no noise in it
         L_AI_TAILSCALE: "/nowhere/at/all", // never the one of whoever runs this
         L_AI_LINK: "/nowhere/at/all", // only where a test is about it
+        L_AI_VOICE: join(this.data, "voice/stand-in"),
         L_AI_PROVIDERS: JSON.stringify(this.models ? places(this.models, this.others) : outside()),
         ...this.env,
       },
@@ -178,9 +180,9 @@ async function connect(engine, address, name) {
 /**
  * Ends by itself with the test. `fresh` shows the first start. plan: { fresh, model, settings, chats: [number of
  * messages, …], browser: "chromium" | "webkit", page: options, reminders: [[text, seconds from now], …], programs:
- * whether small ones can be run, speech: what is always heard, devices: [[name, seconds since it was there], …], args:
- * more for the browser, env: more for the engine, connectors: { name: kind } } - those are added and all their tools are
- * agreed to. An empty object only starts their server.
+ * whether small ones can be run, speech: what is always heard, voice: whether replies can be read aloud, devices:
+ * [[name, seconds since it was there], …], args: more for the browser, env: more for the engine, connectors: { name:
+ * kind } } - those are added and all their tools are agreed to. An empty object only starts their server.
  */
 export async function world(test, plan = {}) {
   if (arabic)

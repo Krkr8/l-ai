@@ -219,6 +219,8 @@ export const changeConnector = (
 ) => ask("PATCH", `/connectors/${id}`, changes);
 export const fetchSpeech = () => ask("POST", "/speech/fetch", {});
 export const removeSpeech = () => ask("DELETE", "/speech");
+export const fetchVoice = () => ask("POST", "/voice/fetch", {});
+export const removeVoice = () => ask("DELETE", "/voice");
 export const wordsOf = async (recording: Blob) =>
   (await ask<{ text: string }>("POST", "/speech", recording)).text;
 

@@ -301,6 +301,8 @@ export type Settings = {
   graphics: "auto" | "vulkan" | "cuda" | "cpu";
   /** The language that is spoken into the microphone, or "auto". */
   speech: string;
+  /** Which of the voices reads aloud. */
+  voice: number;
   rest_after: 0 | 5 | 15 | 30 | 60;
   /** How many tokens of a chat a model on this computer holds. 0: as many as fit well. */
   room: 0 | 8192 | 16384 | 32768 | 65536 | 131072;
@@ -394,6 +396,8 @@ export type Desktop = {
   updated: boolean;
   /** Whether the engine records in the place of the window, which has no microphone on Linux. */
   microphone: boolean;
+  /** Whether it also plays sound in the place of the window. */
+  speaker: boolean;
 };
 
 /** What turns speech into words on the computer: whether it can, whether it was fetched, and how large it is. */
@@ -543,6 +547,8 @@ export type State = {
   reminders: Reminder[];
   prompts: Prompt[];
   speech: Speech;
+  /** What reads aloud, in the same way. */
+  voice: Speech;
   desktop: Desktop;
   settings: Settings;
   sources: Source[];
@@ -581,6 +587,7 @@ export type Event =
   | { kind: "reminders"; reminders: Reminder[] }
   | { kind: "prompts"; prompts: Prompt[] }
   | { kind: "speech"; speech: Speech }
+  | { kind: "voice"; voice: Speech }
   | { kind: "desktop"; desktop: Desktop }
   | { kind: "remote"; remote: Remote }
   | { kind: "devices"; devices: Devices }

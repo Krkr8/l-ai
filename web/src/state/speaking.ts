@@ -1,8 +1,8 @@
 /** Listening to the microphone. Nothing is sent anywhere before the person says that they are done. */
 import { ask, askForFile, Problem } from "./api";
+import { asWave, packed, RATE } from "./sound";
 import { get } from "./store";
 
-const RATE = 16_000; // what the model for speech was made for
 /** Seconds in one recording. The engine takes no more. */
 export const LONGEST = 295;
 
@@ -87,56 +87,4 @@ async function plain(recording: Blob): Promise<Blob> {
     samples = (await reader.decodeAudioData(await recording.arrayBuffer())).getChannelData(0);
   } catch {}
   return window.farAway ? packed(samples) : asWave(samples);
-}
-
-const whole = (sample: number) => Math.round(Math.min(1, Math.max(-1, sample)) * 32767);
-
-const TURNS = [-1, -1, -1, -1, 2, 4, 6, 8];
-const STEPS = [7];
-while (STEPS.length < 89) STEPS.push(Math.min(32767, Math.floor(((STEPS.at(-1) ?? 7) * 11) / 10) + 1));
-
-/**
- * A quarter as large, for the slow way over a relay: for each sample only how far it is from the one before, in steps
- * that grow and shrink with the sound (ADPCM). `unpacked` in `own/speech.py` turns it back.
- */
-export function packed(samples: Float32Array): Blob {
-  const file = new Uint8Array(8 + Math.ceil(samples.length / 2));
-  file.set(new TextEncoder().encode("L-AiADP1"));
-  let last = 0;
-  let at = 0;
-  samples.forEach((one, place) => {
-    const step = STEPS[at] ?? 7;
-    const away = whole(one) - last;
-    const far = Math.min(7, Math.floor((Math.abs(away) * 4) / step));
-    const moved = Math.floor(((2 * far + 1) * step) / 8);
-    last = Math.min(32767, Math.max(-32768, last + (away < 0 ? -moved : moved)));
-    at = Math.min(88, Math.max(0, at + (TURNS[far] ?? 0)));
-    const four = far | (away < 0 ? 8 : 0);
-    file[8 + (place >> 1)] = (file[8 + (place >> 1)] ?? 0) | (place % 2 ? four << 4 : four);
-  });
-  return new Blob([file], { type: "application/octet-stream" });
-}
-
-export function asWave(samples: Float32Array): Blob {
-  const file = new DataView(new ArrayBuffer(44 + samples.length * 2));
-  const name = (at: number, letters: string) => {
-    for (let one = 0; one < 4; one++) file.setUint8(at + one, letters.charCodeAt(one));
-  };
-  name(0, "RIFF");
-  file.setUint32(4, 36 + samples.length * 2, true);
-  name(8, "WAVE");
-  name(12, "fmt ");
-  file.setUint32(16, 16, true);
-  file.setUint16(20, 1, true); // plain samples
-  file.setUint16(22, 1, true); // one channel
-  file.setUint32(24, RATE, true);
-  file.setUint32(28, RATE * 2, true);
-  file.setUint16(32, 2, true);
-  file.setUint16(34, 16, true);
-  name(36, "data");
-  file.setUint32(40, samples.length * 2, true);
-  samples.forEach((one, at) => {
-    file.setInt16(44 + at * 2, whole(one), true);
-  });
-  return new Blob([file], { type: "audio/wav" });
 }

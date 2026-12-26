@@ -12,7 +12,8 @@ import pytest
 
 from conftest import Check, World
 from l_ai.own import speech
-from l_ai.own.speech import MODEL, PACKED, PROGRAM, RATE, CantHear, as_wave, check, tidy, unpacked
+from l_ai.own.sound import PACKED, RATE, as_wave, unpacked
+from l_ai.own.speech import MODEL, PROGRAM, CantHear, check, tidy
 
 Live = Callable[[Check], None]
 

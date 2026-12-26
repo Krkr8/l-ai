@@ -233,7 +233,7 @@
   visibility: hidden;
 }
 :is(.said, .reply):focus-within .extra,
-.extra:has([data-state="open"]),
+.extra:has([data-state="open"], [data-reading]),
 .reply:last-child .extra {
   opacity: 1;
 }

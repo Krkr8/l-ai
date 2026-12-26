@@ -54,6 +54,7 @@ let known: Known = {
     model: null,
     graphics: "auto",
     speech: "auto",
+    voice: 0,
     rest_after: 15,
     room: 0,
     models_folder: null,
@@ -77,6 +78,7 @@ let known: Known = {
     update: { state: "unknown" },
     updated: false,
     microphone: false,
+    speaker: false,
   },
   connectors: [],
   scheduled: [],
@@ -84,6 +86,7 @@ let known: Known = {
   prompts: [],
   devices: { can: false, all: [], awaiting: false, relay: "", name: "" },
   speech: { can: false, ready: false, size: 0 },
+  voice: { can: false, ready: false, size: 0 },
   sources: [],
   places: [],
   local: { state: "off", model: null, paused: false, on_card: "", limit: 0, answering: null },
@@ -211,6 +214,8 @@ function take(number: number, event: Event) {
       return set({ prompts: event.prompts });
     case "speech":
       return set({ speech: event.speech });
+    case "voice":
+      return set({ voice: event.voice });
     case "desktop":
       return set({ desktop: event.desktop });
     case "devices":
