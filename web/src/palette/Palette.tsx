@@ -23,6 +23,7 @@ import {
   Sun,
   SunMoon,
   Sunrise,
+  TextCursorInput,
 } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -159,6 +160,13 @@ function Find() {
             },
           ]
         : []),
+      {
+        key: "prompts",
+        group: "actions",
+        name: t("prompts.title"),
+        icon: <TextCursorInput size={17} />,
+        run: () => go({ at: "settings", part: "prompts" }),
+      },
       {
         key: "devices",
         group: "actions",

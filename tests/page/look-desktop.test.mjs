@@ -40,6 +40,15 @@ everyLook("desktop", { model: "speaks" }, async (w, { small, mode, look }) => {
   const box = page.getByRole("textbox");
   await box.waitFor();
   await look("quick");
+  await page.evaluate(() =>
+    fetch("/api/prompts", {
+      method: "POST",
+      body: JSON.stringify({ name: "Short version", text: "Say this in half the words:" }),
+    }),
+  );
+  await box.fill("/sh");
+  await page.getByRole("option", { name: "Short version" }).first().waitFor();
+  await look("quick-prompts");
   await w.orders("**Pebble**, if she is small and round. **Linnet** suits a light and quick one.");
   await box.fill("What is a good name for a small boat?");
   await box.press("Enter");

@@ -16,6 +16,7 @@ import { Reminded } from "./pieces/Reminded";
 import { Tips } from "./pieces/Tips";
 import { Founding } from "./projects/Founding";
 import { ProjectPage } from "./projects/ProjectPage";
+import { PromptSheet } from "./prompts/Saved";
 import { Damaged } from "./settings/Backup";
 import { shortName } from "./settings/Devices";
 import { SettingsPage } from "./settings/SettingsPage";
@@ -126,6 +127,7 @@ export function App() {
       <Scheduling />
       <AddToMain />
       <Founding />
+      <PromptSheet />
       <Damaged />
       <Reminded />
       <Notice />
