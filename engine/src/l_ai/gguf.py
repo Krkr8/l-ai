@@ -24,6 +24,16 @@ class About:
 
 def read(path: Path) -> About:
     """Can take half a second, because the words of a model come before its chat template."""
+    found = _facts(path)
+    kind = str(found.get("general.architecture", ""))
+    eyes = kind == "clip" or found.get("general.type") == "mmproj"
+    name = str(found.get("general.name") or path.stem)
+    template = str(found.get("tokenizer.chat_template", ""))
+    thinks, tools = "enable_thinking" in template, "tools" in template
+    return About(name, int(found.get(f"{kind}.context_length") or 4096), eyes, thinks, tools)
+
+
+def _facts(path: Path) -> dict[str, Any]:
     found: dict[str, Any] = {}
     try:
         with path.open("rb") as file:
@@ -37,12 +47,31 @@ def read(path: Path) -> About:
                 found[name] = _value(file, struct.unpack("<I", file.read(4))[0])
     except (struct.error, UnicodeDecodeError, KeyError) as error:
         raise NotAModel(str(error)) from error
-    kind = str(found.get("general.architecture", ""))
-    eyes = kind == "clip" or found.get("general.type") == "mmproj"
-    name = str(found.get("general.name") or path.stem)
-    template = str(found.get("tokenizer.chat_template", ""))
-    thinks, tools = "enable_thinking" in template, "tools" in template
-    return About(name, int(found.get(f"{kind}.context_length") or 4096), eyes, thinks, tools)
+    return found
+
+
+def note(path: Path) -> int:
+    """Bytes that this model writes down about each token of a chat, or 0 when it doesn't say. For models that look only
+    at the last part of a chat in some layers, it is more than they really need."""
+    try:
+        found = _facts(path)
+    except (NotAModel, OSError):
+        return 0
+    kind = found.get("general.architecture")
+
+    def fact(name: str, otherwise: Any = 0) -> Any:
+        return found.get(f"{kind}.{name}") or otherwise
+
+    heads = fact("attention.head_count", 1)
+    if not isinstance(heads, int):
+        return 0
+    size = fact("embedding_length") // heads
+    own = fact("attention.head_count_kv", heads)
+    # Some models keep such notes only in every fourth layer.
+    layers = fact("block_count") // fact("full_attention_interval", 1)
+    all_heads = sum(own) if isinstance(own, list) else own * layers
+    both = fact("attention.key_length", size) + fact("attention.value_length", size)
+    return int(all_heads * both * 2)
 
 
 def for_the_card(path: Path) -> int:
@@ -103,6 +132,8 @@ def _value(file: BinaryIO, kind: int) -> Any:
         return _text(file)
     if kind == LIST:
         inner, count = struct.unpack("<IQ", file.read(12))
+        if inner in NUMBERS and count < 1000:  # one for each layer
+            return [_value(file, inner) for _ in range(count)]
         if inner in NUMBERS:
             file.seek(struct.calcsize(NUMBERS[inner]) * count, 1)
         else:

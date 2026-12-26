@@ -28,6 +28,7 @@ Under **Settings**, then **AI on this computer**, you find:
 
 - **Pause AI**: frees the graphics card and memory at once, for example for a game.
 - **Free the memory when unused for**: 15 minutes at first.
+- **Room for a chat**: how much of a long chat the model can hold at once. When a chat gets longer, L-Ai sums up its older part for the model. **Best choice** gives about 50 pages, and up to 200 when a graphics card has the memory for it. With less than 12 GB of memory it is about 25. More takes more memory, and on a computer without a strong graphics card, the model needs minutes to read a long chat. Ollama and LM Studio get what you choose here too, when they load a model.
 - **Runs on**: **Best choice** uses Vulkan, which works with nearly every graphics card. CUDA can be faster on NVIDIA cards but needs a download of up to 840 MB.
 
 Below that, **What L-Ai uses right now** shows the memory, the graphics memory and the work of the graphics card that L-Ai takes, together with the model it runs. Other programs aren't counted. On a phone or another computer, you see it for the computer that L-Ai runs on.
@@ -58,4 +59,4 @@ Keys are kept encrypted: by your Windows account, or by the keyring of your Linu
 
 - **Pictures:** L-Ai tells you when the chosen model can't see them.
 - **Connectors:** some models can't use tools. L-Ai says so below the reply.
-- **Length:** every model can read only so much at once. When a chat gets longer, L-Ai sums up its older part for the model. Your chat stays complete.
+- **Length:** every model can read only so much at once. When a chat gets longer, L-Ai sums up its older part for the model. Your chat stays complete. For models on your computer, you can change it with **Room for a chat**.

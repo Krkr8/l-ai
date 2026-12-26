@@ -1,4 +1,4 @@
-"""Stands in for llama-server. The name of the model file says how it behaves: `dies`, `lazy`, or well."""
+"""Stands in for llama-server. The name of the model file says how it behaves: `dies`, `narrow`, `lazy`, or well."""
 
 import argparse
 import asyncio
@@ -22,6 +22,9 @@ options, _ = parser.parse_known_args()
 print("load_tensors: offloaded 12/12 layers to GPU", flush=True)
 if "dies" in options.model:
     print("llama_model_load: error: unknown model architecture: 'dies'", flush=True)
+    sys.exit(1)
+if "narrow" in options.model and options.ctx_size > 16_384:
+    print("ggml_backend_cpu_buffer_type_alloc_buffer: failed to allocate buffer", flush=True)
     sys.exit(1)
 start = time.monotonic()
 fake = FakeModels()

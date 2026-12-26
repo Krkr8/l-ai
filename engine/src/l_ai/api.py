@@ -235,8 +235,8 @@ class Api:
         if THIS_COMPUTER & values.keys():
             only_here(request)
         self.settings.change(values)
-        if "graphics" in values:
-            await self.sources.server.rest()  # it starts again the new way
+        if {"graphics", "room"} & values.keys():
+            await self.sources.server.start_again()
         if "rest_after" in values:
             self.sources.server.rest_later()
         if "language" in values:

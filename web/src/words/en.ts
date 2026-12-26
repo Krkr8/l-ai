@@ -945,6 +945,12 @@ export const en = {
   "settings.rest_minutes": "{count} minutes",
   "settings.rest_hour": "1 hour",
   "settings.rest_never": "Keep it loaded",
+  "settings.room": "Room for a chat",
+  "settings.room_why":
+    "When a chat gets longer, L-Ai sums up its older part for the model. More room takes more memory, and long chats begin slower.",
+  "settings.room_auto": "Best choice",
+  "settings.room_auto_now": "Best choice (now about {count} pages)",
+  "settings.room_pages": "About {count} pages",
   "settings.graphics": "Runs on",
   "settings.graphics_auto": "Best choice",
   "settings.graphics_vulkan": "Graphics card (Vulkan)",

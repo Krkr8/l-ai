@@ -83,6 +83,7 @@ class LocalServer:
         self._background: set[asyncio.Task[None]] = set()
         self._ahead: asyncio.Task[None] | None = None  # starts a model before anyone asks it something
         self._ahead_of: ModelFile | None = None
+        self._outdated = False  # it was started before the person chose something else for it
         self._full = 0  # with so much taken of the card, its eyes have to leave it. 0 when they aren't there
 
     def as_data(self) -> dict[str, Any]:
@@ -109,7 +110,7 @@ class LocalServer:
             if self.paused:
                 raise ModelProblem("paused")
             running = self.file == file and self.process is not None and self.process.returncode is None
-            if not running or await self._crowded():
+            if not running or (self._outdated and not self.users) or await self._crowded():
                 await self._end_process()
                 await self._start(file, step)
             self.users += 1
@@ -222,6 +223,11 @@ class LocalServer:
                 await self._end_process()
                 self._tell()
 
+    async def start_again(self) -> None:
+        """What the person chose counts from the next answer on. The one that is being written goes on as it is."""
+        self._outdated = True
+        await self.rest()
+
     async def end(self) -> None:
         if self._sleep:
             self._sleep.cancel()
@@ -294,7 +300,7 @@ class LocalServer:
         try:
             for attempt in (1, 2):
                 try:
-                    await self._launch(program, file)
+                    await self._launch(program, file, self.settings["room"] if attempt == 1 else 0)
                     break
                 except ModelProblem:
                     if attempt == 2 or self.paused:
@@ -308,16 +314,22 @@ class LocalServer:
         self.state = "ready"
         self._tell()
 
-    async def _launch(self, program: Path, file: ModelFile) -> None:
+    async def _launch(self, program: Path, file: ModelFile, chosen: int) -> None:
+        """[chosen]: how much of a chat it shall hold, or 0 for as much as fits well."""
         self.port, self.key = _free_port(), secrets.token_urlsafe(24)
         here = await asyncio.to_thread(computer.look)
-        room = min(file.limit, 8192 if here.memory < 12 * GB else 16384)
+        taken = await asyncio.to_thread(computer.card_taken)
+        card = here.best_card if here.best_card and here.best_card.memory else None
+        spare, note = await asyncio.to_thread(_left_on, card, file, taken) if card else (0, 0)
+        usual = 8192 if here.memory < 12 * GB else USUAL_ROOM
+        if await self.variant() != "cpu":
+            usual = max(usual, _fitting(file, spare, note))
+        room = min(file.limit, chosen or usual)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         # With more pieces a picture takes twice as long, and small models see things in it that aren't there.
         eyes = ["--mmproj", str(file.eyes), "--image-max-tokens", "1024"] if file.eyes else []
-        on_card = await asyncio.to_thread(_for_the_card, file, here.best_card)
-        beside = file.eyes and here.best_card and here.best_card.memory and "--no-mmproj-offload" not in on_card
-        self._full = here.best_card.memory - FULL if here.best_card and beside else 0
+        on_card = _for_the_card(file, taken, spare - max(0, room - USUAL_ROOM) * note) if card else []
+        self._full = card.memory - FULL if card and file.eyes and "--no-mmproj-offload" not in on_card else 0
         parts = [
             str(program), "--model", str(file.path), *eyes,
             "--host", "127.0.0.1", "--port", str(self.port), "--ctx-size", str(room), "--parallel", "1",
@@ -362,7 +374,7 @@ class LocalServer:
                 process.kill()
         if process:
             await process.wait()
-        self.state, self.file, self.on_card, self.limit = "off", None, "", 0
+        self.state, self.file, self.on_card, self.limit, self._outdated = "off", None, "", 0, False
 
     def _last_words(self) -> str:
         """The reason why it ended, as far as it said one."""
@@ -432,25 +444,37 @@ def unpack(archives: list[Path], folder: Path, program: str = PROGRAM) -> None:
 
 
 MB = 1024**2
+USUAL_ROOM = 16_384  # tokens of a chat: about 50 pages
 USUAL = 1024 * MB  # what the screen and other programs hold of a card, where nobody can say it
 CHAT = 1344 * MB  # what a model needs on the card besides itself: notes about the chat, room to work, some to spare
 SEEING = 384 * MB  # room to work on pictures
 FULL = 640 * MB  # with less than this left, a card begins to swap, and every word becomes slow
 
 
-def _for_the_card(file: ModelFile, card: computer.Card | None) -> list[str]:
+def _left_on(card: computer.Card, file: ModelFile, taken: int) -> tuple[int, int]:
+    """(bytes that stay free with a chat of usual length but without the eyes, bytes that each further token takes)"""
+    model = sum(gguf.for_the_card(one) for one in parts_of(file.path))
+    return card.memory - (taken or USUAL) - CHAT - model, gguf.note(file.path)
+
+
+def _fitting(file: ModelFile, spare: int, note: int) -> int:
+    """More room for a chat only where all of it fits on the card: anywhere else, reading a long chat takes minutes. It
+    doesn't take the place of the eyes."""
+    eyes = file.eyes.stat().st_size + SEEING if file.eyes else 0
+    if spare >= eyes:
+        spare -= eyes
+    return max((size for size in (32_768, 65_536) if note and (size - USUAL_ROOM) * note <= spare), default=0)
+
+
+def _for_the_card(file: ModelFile, taken: int, spare: int) -> list[str]:
     """How a card with memory of its own holds as much of the model as it can: every layer that stays outside makes the
     answers a lot slower, and a card that is too full makes them many times slower. llama.cpp decides how many layers
-    fit when it starts. The numbers were measured with a card of 6 GB. Takes a moment, so call it in a thread."""
-    if not card or not card.memory:
-        return []
-    taken = computer.card_taken()
+    fit when it starts. The numbers were measured with a card of 6 GB. [spare]: what is left without the eyes."""
     # What lies on the card isn't kept in the computer's memory as well.
     parts = ["--load-mode", "none", "--fit-target", str(max(640, taken // MB + 192))]
-    room = card.memory - (taken or USUAL) - CHAT - sum(gguf.for_the_card(one) for one in parts_of(file.path))
-    if file.eyes and room < file.eyes.stat().st_size + SEEING:
+    if file.eyes and spare < file.eyes.stat().st_size + SEEING:
         parts.append("--no-mmproj-offload")  # pictures take longer then, but they are rarer than words
-    if room < 0:
+    if spare < 0:
         parts += ["--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0"]  # half as large
     return parts
 

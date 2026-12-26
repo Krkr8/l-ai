@@ -293,6 +293,8 @@ export type Settings = {
   /** The language that is spoken into the microphone, or "auto". */
   speech: string;
   rest_after: 0 | 5 | 15 | 30 | 60;
+  /** How many tokens of a chat a model on this computer holds. 0: as many as fit well. */
+  room: 0 | 8192 | 16384 | 32768 | 65536 | 131072;
   models_folder: string | null;
   cloud_known: boolean;
   main_to_clouds: boolean;

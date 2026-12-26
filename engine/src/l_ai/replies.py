@@ -33,7 +33,7 @@ from .connectors import Connectors
 from .context import Memory, Said, shorten, tokens, weight, with_summary
 from .dealing import RESULTS, TOOLS, Dealing, Turns, asks_beside_an_order, asks_to_remember, only_asks, tells_a_number
 from .files import Files
-from .local import ASKING, Step
+from .local import ASKING, USUAL_ROOM, Step
 from .mainfile import MainFile
 from .marks import Marks
 from .material import choose, is_about, share_out
@@ -868,7 +868,8 @@ class Replies:
                 given: dict[str, frozenset[int]] = {}  # which pieces of the long files the model has already
                 theirs = await self._theirs(chat, name, limit, notes, dealing, given)
                 if knows_tools:
-                    dealing.choose(max(900, limit * 2 // 10))
+                    # More room is for the chat. A small model gets confused by many tools, however much it holds.
+                    dealing.choose(max(900, (limit if away else min(limit, USUAL_ROOM)) * 2 // 10))
                     self.connectors.look_soon(
                         self.connectors.old({one.connector for one in dealing.offer.by_name.values()})
                     )

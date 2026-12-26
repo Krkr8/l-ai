@@ -26,7 +26,7 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./L-Ai_*.AppImage
 
 **Answers come slowly.** Look under **Settings**, then **Models**: **AI on this computer** says whether the model is loaded on the graphics card, partly there, or runs on the processor. If it isn't completely on the card, choose a smaller model or close programs that use the card. With an NVIDIA card, you can also try CUDA under **Runs on**. If only pictures take long, another program holds much of the card: the part that looks at pictures runs on the processor then, so that the words stay fast.
 
-**"The model stopped by itself."** Most often there isn't enough memory. Close other programs or choose a smaller model. If it happens with the graphics card only, set **Runs on** to **Processor** to see whether the driver of the card is the reason.
+**"The model stopped by itself."** Most often there isn't enough memory. Close other programs, choose a smaller model, or set **Room for a chat** back to **Best choice**. If it happens with the graphics card only, set **Runs on** to **Processor** to see whether the driver of the card is the reason.
 
 **Ollama or LM Studio isn't found.** The program has to be running. In LM Studio, its server has to be switched on under **Developer**.
 

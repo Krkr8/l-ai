@@ -14,8 +14,11 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 - **Think longer** can now be switched on and off for models of OpenAI, Google, OpenRouter and DeepSeek too, and their thoughts are shown above the reply.
 
+- **Room for a chat** in the settings, under the models: how much of a long chat a model on your computer can hold at once.
+
 ### Changed
 
+- With a strong graphics card, a model on your computer holds up to four times as much of a chat before L-Ai sums up the older part.
 - With many chats, opening one and the first word of an answer no longer get slower over time.
 
 ### Fixed

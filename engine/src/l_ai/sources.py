@@ -360,6 +360,8 @@ class Remote:
         self.name = f"{source['id']}/{about['name']}"
         self.thinking = providers.thinking(source["kind"], about)
         self.limit: int = about["limit"] - self.thinking.room
+        if chosen := "made_for" in about and sources.settings["room"]:  # Ollama and LM Studio do what we ask for
+            self.limit = min(about["made_for"], chosen)
         self.sees: bool = about.get("sees", True)
         self.tools: bool = about.get("tools", True)
         self._inner: Answering | None = None

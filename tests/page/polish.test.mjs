@@ -202,6 +202,11 @@ describe("polish", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await until(async () => (await settings(page)).rest_after === 0, "the choice made with the keys");
     await choose(page, rest, "30 minutes");
     await until(async () => (await settings(page)).rest_after === 30, "the choice made with the pointer");
+    const room = page.getByLabel("Room for a chat");
+    assert.equal(await room.textContent(), "Best choice");
+    await choose(page, room, "About 100 pages");
+    await until(async () => (await settings(page)).room === 32_768, "more room");
+    await page.screenshot({ path: `${shots}/room-for-a-chat.png` });
     assert.deepEqual(w.problems, []);
   });
 
