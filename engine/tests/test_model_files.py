@@ -55,10 +55,14 @@ def test_a_folder_shows_folders_and_models(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("memory", "card", "disk", "expected"),
     [
-        (32, 24, 500, "qwen3.5-9b"),
-        (16, 6, 500, "qwen3.5-4b"),
-        (16, 0, 500, "qwen3.5-4b"),
-        (64, 0, 500, "qwen3.5-4b"),  # larger ones would fit, but write too slowly without a card
+        (32, 24, 500, "gemma-4-26b"),
+        (32, 16, 500, "gemma-4-26b"),
+        (32, 24, 10, "qwen3.5-9b"),
+        (32, 12, 500, "qwen3.5-9b"),
+        (16, 6, 500, "gemma-4-e4b"),  # a third of it never lies on the card
+        (16, 4, 500, "qwen3.5-2b"),
+        (16, 0, 500, "gemma-4-e4b"),
+        (64, 0, 500, "gemma-4-e4b"),  # larger ones would fit, but write too slowly without a card
         (8, 0, 500, "qwen3.5-2b"),
         (8, 0, 2, None),
         (4, 0, 500, None),
@@ -68,6 +72,20 @@ def test_one_model_is_suggested_that_fits(memory: int, card: int, disk: int, exp
     computer = Computer(memory * GB, memory * GB, (Card("Card", card * GB, "other"),))
     found = catalog.suggestion(computer, disk * GB)
     assert (found and found.id) == expected
+
+
+def test_the_others_say_how_they_would_run() -> None:
+    def runs(memory: int, card: int) -> list[str]:
+        computer = Computer(memory * GB, memory * GB, (Card("Card", card * GB, "other"),))
+        return [one["fits"] for one in catalog.offers(computer, 500 * GB)["offers"]]
+
+    assert [one.name for one in catalog.OFFERS] == [
+        "Qwen3.5 2B", "Qwen3.5 4B", "Gemma 4 E4B", "Qwen3.5 9B", "Gemma 4 26B",
+    ]  # fmt: skip
+    assert runs(64, 24) == ["card"] * 5
+    assert runs(16, 6) == ["card", "card", "card", "slow", "no"]
+    assert runs(32, 0) == ["memory", "memory", "memory", "slow", "slow"]
+    assert runs(8, 0) == ["memory", "no", "no", "no", "no"]
 
 
 def test_everything_that_can_be_fetched_is_pinned() -> None:
@@ -105,7 +123,8 @@ def test_word_tables_need_no_room_on_a_card(tmp_path: Path) -> None:
 
 
 def test_how_much_a_model_needs_for_its_notes(tmp_path: Path) -> None:
-    """Measured with llama.cpp: Qwen3.5 4B takes 256 MiB for 8192 tokens, and 1 GiB for 32768."""
+    """Measured with llama.cpp: Qwen3.5 4B takes 256 MiB for 8192 tokens and 1 GiB for 32768, Gemma 4 E4B 256 MiB for
+    16384 and 1 GiB for 65536."""
     qwen: dict[str, int | list[int]] = {
         "block_count": 32, "embedding_length": 2560, "attention.head_count": 16, "attention.head_count_kv": 4,
         "attention.key_length": 256, "attention.value_length": 256, "full_attention_interval": 4,
@@ -115,6 +134,18 @@ def test_how_much_a_model_needs_for_its_notes(tmp_path: Path) -> None:
     assert note(gguf(tmp_path / "b.gguf", more=plain)) == 2 * 8 * (8 + 8) * 2
     apart: dict[str, int | list[int]] = {**plain, "attention.head_count_kv": [4, 0]}
     assert note(gguf(tmp_path / "c.gguf", more=apart)) == 4 * (8 + 8) * 2, "some parts keep no notes"
+    # Most layers of Gemma 4 look only a little way back, and the last ones use what earlier ones noted.
+    e4b: dict[str, int | list[int]] = {
+        "block_count": 42, "embedding_length": 2560, "attention.head_count": 8, "attention.head_count_kv": 2,
+        "attention.key_length": 512, "attention.value_length": 512, "attention.sliding_window": 512,
+        "attention.sliding_window_pattern": [1, 1, 1, 1, 1, 0] * 7, "attention.shared_kv_layers": 18,
+    }  # fmt: skip
+    assert note(gguf(tmp_path / "f.gguf", more=e4b)) * 65536 == 1024**3
+    larger: dict[str, int | list[int]] = {
+        **e4b, "block_count": 30, "attention.head_count_kv": [8, 8, 8, 8, 8, 2] * 5,
+        "attention.sliding_window_pattern": [1, 1, 1, 1, 1, 0] * 5, "attention.shared_kv_layers": 0,
+    }  # fmt: skip
+    assert note(gguf(tmp_path / "g.gguf", more=larger)) == 5 * 2 * (512 + 512) * 2
     assert note(gguf(tmp_path / "d.gguf")) == 0, "it doesn't say"
     broken = tmp_path / "e.gguf"
     broken.write_bytes(b"GGUF")

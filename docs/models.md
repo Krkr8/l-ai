@@ -10,13 +10,15 @@ A model on your own computer costs nothing, works without the internet, and your
 
 If you have no model yet, L-Ai looks at your graphics card, memory and free disk space and suggests one of these:
 
-| Model      | Download | Runs fast on a graphics card with | Runs on the processor with |
-| ---------- | -------- | --------------------------------- | -------------------------- |
-| Qwen3.5 2B | 1.9 GB   | 4 GB                              | 8 GB of memory             |
-| Qwen3.5 4B | 3.4 GB   | 6 GB                              | 12 GB of memory            |
-| Qwen3.5 9B | 6.6 GB   | 8 GB                              | not suggested, too slow    |
+| Model       | Download | Runs fast on a graphics card with | Runs on the processor with |
+| ----------- | -------- | --------------------------------- | -------------------------- |
+| Qwen3.5 2B  | 1.9 GB   | 4 GB                              | 8 GB of memory             |
+| Qwen3.5 4B  | 3.4 GB   | 6 GB                              | 12 GB of memory            |
+| Gemma 4 E4B | 5.2 GB   | 6 GB                              | 12 GB of memory            |
+| Qwen3.5 9B  | 6.6 GB   | 8 GB                              | not suggested, too slow    |
+| Gemma 4 26B | 15.4 GB  | 16 GB                             | not suggested, too slow    |
 
-They are made by Alibaba Cloud under the Apache 2.0 licence, and they can look at pictures. The 4B is the smallest one that works well with connectors.
+Larger ones usually answer better. Qwen is made by Alibaba Cloud and Gemma by Google, all of them under the Apache 2.0 licence, and they can look at pictures. Qwen3.5 4B is the smallest one that works well with connectors.
 
 ## A model file
 

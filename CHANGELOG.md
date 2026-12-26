@@ -22,6 +22,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - **Archive** in the menu of a chat: it leaves the list and can still be found. Writing in it brings it back.
 - **Temporary chat**, with the button at the top of a new chat: the search and backups leave it out, and it is gone for good when you end it or quit L-Ai. **Keep** makes a usual chat of it.
 - A page with all chats, where you archive, move or delete several at once. It opens with the button beside **Chats** in the sidebar.
+- Two more suggested models by Google: Gemma 4 E4B for most computers, and Gemma 4 26B for graphics cards with 16 GB or more.
 
 ### Changed
 

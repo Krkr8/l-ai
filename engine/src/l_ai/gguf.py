@@ -51,8 +51,7 @@ def _facts(path: Path) -> dict[str, Any]:
 
 
 def note(path: Path) -> int:
-    """Bytes that this model writes down about each token of a chat, or 0 when it doesn't say. For models that look only
-    at the last part of a chat in some layers, it is more than they really need."""
+    """Bytes that this model writes down about each token of a chat, or 0 when it doesn't say."""
     try:
         found = _facts(path)
     except (NotAModel, OSError):
@@ -66,12 +65,17 @@ def note(path: Path) -> int:
     if not isinstance(heads, int):
         return 0
     size = fact("embedding_length") // heads
+    both = fact("attention.key_length", size) + fact("attention.value_length", size)
     own = fact("attention.head_count_kv", heads)
     # Some models keep such notes only in every fourth layer.
-    layers = fact("block_count") // fact("full_attention_interval", 1)
-    all_heads = sum(own) if isinstance(own, list) else own * layers
-    both = fact("attention.key_length", size) + fact("attention.value_length", size)
-    return int(all_heads * both * 2)
+    each = own if isinstance(own, list) else [own] * (fact("block_count") // fact("full_attention_interval", 1))
+    # The last layers of others use what earlier ones noted, and most layers look only a little way back: what they
+    # note doesn't grow with the chat.
+    each = each[: len(each) - fact("attention.shared_kv_layers")]
+    short = fact("attention.sliding_window_pattern")
+    if isinstance(short, list):
+        each = [one for one, near in zip(each, short, strict=False) if not near]
+    return int(sum(each) * both * 2)
 
 
 def for_the_card(path: Path) -> int:
