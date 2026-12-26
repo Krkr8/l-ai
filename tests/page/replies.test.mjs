@@ -38,6 +38,96 @@ describe("live replies", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("let the next message wait, which can be taken back or sent at once", async (t) => {
+    const w = await world(t, { model: "slow" });
+    const { page } = w;
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const box = page.getByRole("textbox", { name: "Message" });
+    const waits = page.getByRole("region", { name: "Your next message" });
+    await w.say("Tell me something long");
+    await button("Stop").waitFor();
+    assert.equal(await button("Send").count(), 0, "there is nothing to send yet");
+    await box.fill("And shorter");
+    await button("Send").click();
+    await waits.getByText("And shorter").waitFor();
+    await waits.getByText("Goes when the reply is finished").waitFor();
+    assert.equal(await box.inputValue(), "");
+    await box.fill("In two words");
+    await page.keyboard.press("Enter");
+    await waits.getByText("In two words").waitFor();
+    assert.equal(await waits.locator(".written").innerText(), "And shorter\n\nIn two words");
+
+    // It is the same on every page, also on one that is opened later.
+    const other = await w.open(`/${new URL(page.url()).hash}`);
+    await other.getByRole("region", { name: "Your next message" }).getByText("And shorter").waitFor();
+
+    await box.fill("Please");
+    await button("Back into the message box").click();
+    await waits.waitFor({ state: "detached" });
+    assert.equal(await box.inputValue(), "And shorter\n\nIn two words\n\nPlease");
+    await page.keyboard.press("Enter");
+    await waits.waitFor();
+
+    // Stopping starts nothing new.
+    await button("Stop").click();
+    await waits.getByText("Not sent yet").waitFor();
+    assert.equal(await page.locator(".bubble").count(), 1);
+    await page.screenshot({ path: `${shots}/ahead.png` });
+    await waits.getByRole("button", { name: "Send now" }).click();
+    await waits.waitFor({ state: "detached" });
+    await other.getByRole("region", { name: "Your next message" }).waitFor({ state: "detached" });
+    await page.locator(".bubble").nth(1).getByText("In two words").waitFor();
+    await button("Stop").click();
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("are followed by what was written in the meantime", async (t) => {
+    const w = await world(t, { model: "waits" });
+    const { page } = w;
+    await w.say("Good morning");
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+    await page
+      .locator("input[type=file]")
+      .first()
+      .setInputFiles({
+        name: "list.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("Milk, bread"),
+      });
+    await page.getByRole("textbox", { name: "Message" }).fill("What is on my list?");
+    await page.keyboard.press("Enter");
+    const waits = page.getByRole("region", { name: "Your next message" });
+    await waits.getByText("list.txt").waitFor();
+    await waits.waitFor({ state: "detached" });
+    await page.locator(".sent").getByText("list.txt").waitFor();
+    await page.locator(".reply").nth(1).waitFor();
+    assert.equal(await page.locator(".bubble").count(), 2);
+    await w.finished();
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("keep what is written and attached while a new chat is still being opened", async (t) => {
+    const { page, problems } = await world(t, { model: "echo" });
+    await page.route("**/api/chats", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      await route.continue();
+    });
+    const box = page.getByRole("textbox", { name: "Message" });
+    await box.fill("Good morning");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.querySelector("textarea")?.value === "");
+    const buffer = Buffer.from("Milk, bread");
+    await page
+      .locator("input[type=file]")
+      .first()
+      .setInputFiles({ name: "list.txt", mimeType: "text/plain", buffer });
+    await box.fill("What is on my list?");
+    await page.locator(".bubble").getByText("Good morning").waitFor();
+    assert.equal(await box.inputValue(), "What is on my list?");
+    await page.locator(".chips").getByText("list.txt").waitFor();
+    assert.deepEqual(problems, []);
+  });
+
   it("move with the keys for pages, and so do the settings, without a click first", async (t) => {
     const { page } = await world(t, { model: "steady", chats: [60] });
     const top = (of) => page.locator(of).evaluate((box) => box.scrollTop);

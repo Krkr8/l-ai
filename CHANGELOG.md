@@ -21,6 +21,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - **Save all chats** in the settings, under **Chats**: one ZIP with a Markdown file for each chat, sorted by project.
 - **Archive** in the menu of a chat: it leaves the list and can still be found. Writing in it brings it back.
 - **Temporary chat**, with the button at the top of a new chat: the search and backups leave it out, and it is gone for good when you end it or quit L-Ai. **Keep** makes a usual chat of it.
+- You can write and send the next message while a reply is still being written. It waits above the message box and goes when the reply is finished. Until then you can take it back or send it at once.
 - A page with all chats, where you archive, move or delete several at once. It opens with the button beside **Chats** in the sidebar.
 
 ### Changed

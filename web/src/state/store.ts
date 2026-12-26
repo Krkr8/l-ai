@@ -5,10 +5,10 @@
  */
 import { useSyncExternalStore } from "react";
 import { ask, Problem } from "./api";
-import type { Chat, Download, Event, Message, Opened, Project, State } from "./types";
+import type { Ahead, Chat, Download, Event, Message, Opened, Project, State } from "./types";
 import { type Listening, listenTo } from "./way";
 
-type Talk = { messages: Message[]; since: number };
+type Talk = { messages: Message[]; ahead: Ahead | null; since: number };
 
 export type Known = Omit<State, "now"> & {
   loaded: boolean;
@@ -257,6 +257,8 @@ function take(number: number, event: Event) {
   }
   const talk = known.talks[event.chat];
   if (!talk || number <= talk.since) return;
+  if (event.kind === "ahead")
+    return set({ talks: { ...known.talks, [event.chat]: { ...talk, ahead: event.ahead } } });
   const messages = apply(talk.messages, event);
   if (messages !== talk.messages) set({ talks: { ...known.talks, [event.chat]: { ...talk, messages } } });
 }
@@ -340,18 +342,19 @@ export function load(chat: string): Promise<void> {
 /** Puts a snapshot in place, and what happened since on top of it. */
 export function keep(opened: Opened) {
   const { id } = opened.chat;
-  let { chat, messages } = opened;
+  let { chat, messages, ahead } = opened;
   let since = numberOf(opened.now);
   for (const { number, event } of recent) {
     if (number <= since) continue;
     if (event.kind === "chat_gone" && event.chat === id) return;
     if (event.kind === "chat" && event.chat.id === id) chat = event.chat;
+    if (event.kind === "ahead" && event.chat === id) ahead = event.ahead;
     if ("chat" in event && event.chat === id) {
       messages = apply(messages, event);
       since = number;
     }
   }
-  const talks = { ...known.talks, [id]: { messages, since } };
+  const talks = { ...known.talks, [id]: { messages, ahead, since } };
   for (const old of used.slice(KEPT)) delete talks[old];
   used = used.slice(0, KEPT);
   set({ talks, chats: withChat(known.chats, chat) });

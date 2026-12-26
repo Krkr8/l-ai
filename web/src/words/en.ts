@@ -106,7 +106,12 @@ export const en = {
   "box.hint": "Write to {name}",
   "box.send": "Send",
   "box.stop": "Stop",
-  "box.wait": "You can send this when the reply is finished, or stop it first.",
+
+  "ahead.label": "Your next message",
+  "ahead.when": "Goes when the reply is finished",
+  "ahead.not_yet": "Not sent yet",
+  "ahead.now": "Send now",
+  "ahead.back": "Back into the message box",
 
   "message.you": "You",
   "message.copy": "Copy",
@@ -636,6 +641,7 @@ export const en = {
   "problem.too_fast": "Too many requests for now. Wait a little, then try again.",
   "problem.too_fast_wait": "Too many requests for now. Try again in {seconds} seconds.",
   "problem.no_model": "This model isn't available there any more. Choose another one.",
+  "problem.too_much_waits": "That is more than one message can hold. Send this when the reply is finished.",
   "problem.too_long": "This is too long for the model. Send less, or choose a model with a larger limit.",
   "problem.overloaded": "The provider is overloaded right now. Try again in a moment.",
   "problem.broken": "The model sent something that can't be read. Try again.",

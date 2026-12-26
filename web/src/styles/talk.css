@@ -591,6 +591,44 @@
 ::highlight(quoting) {
   background-color: color-mix(in srgb, var(--tone) 24%, transparent);
 }
+/* The next message, as long as it waits */
+
+.ahead {
+  margin-block-end: 8px;
+  padding: 11px 16px 8px;
+  border-radius: 18px;
+  background: var(--bubble);
+  animation: arrive 160ms ease-out;
+}
+.ahead .written {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.ahead .along {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.ahead .along svg {
+  flex: none;
+}
+.ahead footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-block-start: 4px;
+}
+.ahead footer small {
+  flex: 1;
+  color: var(--soft);
+}
+
 .quoting {
   display: flex;
   flex-wrap: wrap;

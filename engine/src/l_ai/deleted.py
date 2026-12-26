@@ -81,8 +81,10 @@ class Deleted:
             "SELECT json_extract(one.value, '$.id') FROM parts JOIN messages ON messages.id = message, "
             "json_each(data, '$.pictures') AS one WHERE parts.kind = 'action' "
             f"AND chat IN (SELECT id FROM chats WHERE {chosen}) UNION "
+            "SELECT one.value FROM ahead, json_each(ahead.files) AS one "
+            f"WHERE chat IN (SELECT id FROM chats WHERE {chosen}) UNION "
             f"SELECT file FROM project_files WHERE project IN (SELECT id FROM projects WHERE {chosen})",
-            *(before, id, id) * 3,
+            *(before, id, id) * 4,
         )
         with self.store.together():
             for table in ("chats", "projects"):

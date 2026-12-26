@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from . import circles, dates, ready, titles, topics
 from .actions import Actions
+from .ahead import Ahead
 from .builtin import (
     APPS,
     CALENDAR,
@@ -331,6 +332,7 @@ class Replies:
         self.connectors = connectors
         self.actions = actions
         self.turns = Turns(chats.store)
+        self.ahead = Ahead(chats.store, chats.hub, files)
         self.changing: set[asyncio.Task[None]] = set()  # changes the person said yes to, on their way
         self.jobs: dict[str, Job] = {}
         self.titles: dict[str, tuple[str | None, asyncio.Task[None]]] = {}  # the model and its work for each chat
@@ -382,11 +384,17 @@ class Replies:
         sent_key: str,
         files: list[str] | None = None,
         quotes: list[dict[str, str]] | None = None,
-    ) -> str:
-        """Adds what the person wrote and starts the reply. The same [sent_key] never counts twice."""
+        ahead: bool = False,
+    ) -> str | None:
+        """Adds what the person wrote and starts the reply. The same [sent_key] never counts twice.
+
+        With [ahead], it waits as long as a reply is being written, and there is no message yet."""
         known = self.chats.store.one("SELECT id FROM messages WHERE sent_key = ?", sent_key)
         if known:
             return str(known["id"])
+        if ahead and chat in self.jobs:
+            self.ahead.add(chat, text, files or [], quotes or [], sent_key)
+            return None
         self._must_be_free(chat)
         self.models.find(self.chats.row(chat)["model"])  # complains before anything is written
         parts = self._parts(text, files)
@@ -413,6 +421,33 @@ class Replies:
             self.chats.change(chat, title=first_words(text) or parts[0][1])
         self._start(chat, message)
         return message
+
+    async def go_ahead(self, chat: str) -> str:
+        """Sends now what waits. The person doesn't want to read the rest of the reply first."""
+        if not self.ahead.kept(chat):
+            raise NotFound(chat)
+        await self.stop(chat)
+        return self._send_kept(chat)
+
+    def _send_kept(self, chat: str) -> str:
+        kept = self.ahead.kept(chat)
+        if kept is None:
+            raise NotFound(chat)  # another page was faster
+        message = self.send(chat, kept["text"], kept["key"], kept["files"], kept["quotes"])
+        self.ahead.take(chat)  # only now: if L-Ai ends in between, the key keeps it from being sent twice
+        return str(message)
+
+    def _goes_on(self, chat: str) -> bool:
+        """After a reply that ended well, what was written in the meantime is sent. If that can't be, it stays there and
+        the person decides."""
+        if not self.ahead.kept(chat):
+            return False
+        try:
+            self._send_kept(chat)
+        except (NoModel, NotFound) as error:
+            log.info("the next message waits: %s", error)
+            return False
+        return True
 
     def edit(self, message: str, texts: list[str]) -> str:
         """A new version of something the person wrote, with a new reply. The old ones stay. [texts] are its own words:
@@ -478,6 +513,7 @@ class Replies:
             return
         if self._only_no(message) and not self._asks_more(message):
             self.chats.finish(row["chat"], message, "done")  # a plain no needs no further words
+            self._goes_on(row["chat"])
             return
         self._go_on(message)
 
@@ -627,7 +663,7 @@ class Replies:
         writer.end()
         del self.jobs[chat]
         self.chats.finish(chat, message, state, problem)  # type: ignore[arg-type]
-        if state == "done":
+        if state == "done" and not self._goes_on(chat):  # a title can wait
             if not self.models.is_away(name) and any(not self.models.is_away(job.model) for job in self.jobs.values()):
                 self.untitled[chat] = name  # another chat waits for its answer
             else:
