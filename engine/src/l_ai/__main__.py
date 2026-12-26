@@ -22,7 +22,7 @@ from typing import Any
 
 import uvicorn
 
-from . import __version__, places
+from . import __version__, places, report
 from .engine import Engine
 from .guard import Keys
 from .lock import AlreadyRunning, lock
@@ -159,7 +159,8 @@ def main() -> int:
             folder.chmod(0o700)
     (folder / "logs").mkdir(exist_ok=True)
     handlers: list[logging.Handler] = [
-        RotatingFileHandler(folder / "logs" / "engine.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+        RotatingFileHandler(folder / "logs" / "engine.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8"),
+        report.noting(folder / "logs"),  # it keeps its own form
     ]
     if not options.shell:
         handlers.append(logging.StreamHandler())

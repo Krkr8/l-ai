@@ -24,7 +24,7 @@ body:
     id: version
     attributes:
       label: Version of L-Ai
-      description: It is under Settings, then About.
+      description: It is under Settings, then Version and updates.
       placeholder: "0.3.0"
     validations:
       required: true
@@ -41,12 +41,14 @@ body:
         - On a phone or another computer, through Tailscale
     validations:
       required: true
-  - type: input
+  - type: textarea
     id: details
     attributes:
-      label: More about your computer
-      description: For Linux, the name of the system and the desktop. For problems with models, the graphics card and the model.
-      placeholder: Fedora 43 with KDE, Radeon with 8 GB, Qwen3.5 4B
+      label: Details
+      description: |
+        In L-Ai, under Settings, then Version and updates, then **Show details**. It puts together what helps: your system, the graphics card, the kinds of models and the last errors. Nothing about you is in it.
+        If L-Ai doesn't start, write what you know. For problems with a model, also its name.
+      render: text
   - type: textarea
     id: log
     attributes:

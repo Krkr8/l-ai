@@ -10,6 +10,7 @@ import { useDesktop, useKnown } from "../state/store";
 import { ZOOMS } from "../state/types";
 import { percent, t } from "../words";
 import { pressed, shown } from "./keys";
+import { ForReports } from "./Report";
 
 /** What only the desktop app can do. In a browser there is nothing to see here. */
 export function OnThisDesktop() {
@@ -220,6 +221,7 @@ export function About() {
           )}
         </>
       )}
+      <ForReports />
     </section>
   );
 }

@@ -169,6 +169,7 @@ class Api:
         self.backups: Any = None  # set when everything is there
         self.speech: Any = None  # as well
         self.deleted: Any = None
+        self.report: Any = None
         self.devices: Any = None
 
     def routes(self) -> list[Route]:
@@ -190,6 +191,7 @@ class Api:
             route("/deleted", self.all_deleted),
             route("/deleted", self.forget_deleted, "DELETE"),
             route("/deleted/{id}", self.forget_deleted, "DELETE"),
+            route("/report", self.tell_report),
             route("/chats/{chat}/messages", self.send, "POST"),
             route("/chats/{chat}/ahead", self.send_ahead, "POST"),
             route("/chats/{chat}/ahead", self.take_back, "DELETE"),
@@ -225,6 +227,9 @@ class Api:
                 "now": self.hub.now,
             }
         )
+
+    async def tell_report(self, _: Request) -> Response:
+        return JSONResponse({"text": await self.report.text()})
 
     async def damaged_seen(self, _: Request) -> Response:
         """The person read that their data couldn't be read."""

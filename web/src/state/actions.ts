@@ -72,6 +72,8 @@ export const changeChats = (chats: string[], how: ForSeveral) =>
 export const keepChat = (chat: string) => ask("PATCH", `/chats/${chat}`, { temporary: false });
 export const deleteChat = (chat: string) => ask("DELETE", `/chats/${chat}`);
 export const restoreChat = (chat: string) => ask("POST", `/chats/${chat}/restore`);
+/** What helps to find a mistake, without anything about the person. */
+export const report = () => ask<{ text: string }>("GET", "/report");
 export const deleted = () => ask<{ days: number; deleted: Deleted[] }>("GET", "/deleted");
 /** For good. Without an id, all of them. */
 export const forgetDeleted = (id?: string) => ask("DELETE", id ? `/deleted/${id}` : "/deleted");
