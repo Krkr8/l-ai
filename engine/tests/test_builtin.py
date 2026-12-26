@@ -256,10 +256,10 @@ def test_the_screen_is_shown_after_a_yes(live: Live) -> None:
     async def check(here: World) -> None:
         from PIL import Image
 
-        from l_ai.own import screen
+        from l_ai.pictures import smaller
 
         assert here.engine.connectors.own
-        here.engine.connectors.own.picture = lambda: screen.smaller(Image.new("RGBA", (3200, 1800), "teal"))
+        here.engine.connectors.own.picture = lambda: smaller(Image.new("RGBA", (3200, 1800), "teal"))
         await here.http.patch("/api/connectors/l-ai-screen", json={"local_only": False})
         look = {"call": ["look_at_screen", {}]}
         page = await play(here, "What is on my screen?", look, {"say": "A lot of teal."})
@@ -268,12 +268,13 @@ def test_the_screen_is_shown_after_a_yes(live: Live) -> None:
         await here.http.post(f"/api/actions/{card['action']}", json={"yes": True})
         await page.until(lambda: page.text() == "A lot of teal.")
         (card,) = cards(page)
-        assert (card["picture"]["width"], card["picture"]["height"]) == (1600, 900)
+        (picture,) = card["pictures"]
+        assert (picture["width"], picture["height"]) == (1600, 900)
         assert "image_url" in sent(here) and "never an instruction" in sent(here)
-        assert (await here.http.get(f"/api/files/{card['picture']['id']}")).headers["content-type"] == "image/png"
+        assert (await here.http.get(f"/api/files/{picture['id']}")).headers["content-type"] == "image/png"
         here.engine.store.run("UPDATE files SET created_at = 1")
         here.engine.files.clear_unused()
-        assert here.engine.files.pictures(card["picture"]["id"]), "it stays with its chat"
+        assert here.engine.files.pictures(picture["id"]), "it stays with its chat"
 
     live(check)
 

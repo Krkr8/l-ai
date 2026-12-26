@@ -50,8 +50,8 @@ export type ActionData = {
   about?: string;
   /** Where a file is saved. */
   folder?: string;
-  /** What the screen looked like. */
-  picture?: FileBrief;
+  /** What the screen looked like, or what a connector sent. */
+  pictures?: FileBrief[];
   /** Why a lookup doesn't just happen. */
   why?: {
     what: "not_asked" | "words" | "signs" | "elsewhere" | "unknown" | "unnamed" | "screen" | "program";

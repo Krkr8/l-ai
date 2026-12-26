@@ -846,7 +846,9 @@ def _part_out(row: sqlite3.Row, kept: dict[str, Any], used: set[str]) -> dict[st
             return None  # what was only meant for the moment
         data = {"what": data["what"], "state": "done"}
     elif kind == "action" and data:
-        data = {key: value for key, value in data.items() if key not in ("action", "why", "again", "picture", "folder")}
+        data = {
+            key: value for key, value in data.items() if key not in ("action", "why", "again", "pictures", "folder")
+        }
     elif kind == "note" and (not data or data.get("what") not in NOTES):
         return None
     return {"kind": kind, "text": row["text"], "data": data}

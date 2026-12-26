@@ -296,11 +296,11 @@ class Files:
         return set().union(*map(_contents, self.store.all("SELECT hash, about FROM files")))
 
 
-# No message in any chat has it, no project has it, and no answer has it as the picture that it looked at
+# No message in any chat has it, no project has it, and no answer has it as a picture that was looked at
 UNKNOWN = """id NOT IN (SELECT json_extract(data, '$.id') FROM parts WHERE kind = 'file')
 AND id NOT IN (SELECT file FROM project_files)
-AND id NOT IN (SELECT json_extract(data, '$.picture.id') FROM parts
-  WHERE kind = 'action' AND data LIKE '%"picture"%')"""
+AND id NOT IN (SELECT json_extract(one.value, '$.id') FROM parts, json_each(data, '$.pictures') AS one
+  WHERE kind = 'action' AND data LIKE '%"pictures"%')"""
 
 
 def _contents(row: Any) -> set[str]:

@@ -5,9 +5,9 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from ..pictures import smaller
 from . import NotThere
 
-LARGEST_SIDE = 1600  # dots. Enough to read the text on it, and small enough for a model
 PATIENCE = 60.0  # seconds for the question that the desktop itself may ask
 NOT_ALLOWED = (  # desktops ask once and remember a no
     "The desktop didn't allow a picture of the screen. It asks the person only once. They can change it in the "
@@ -29,17 +29,6 @@ def take() -> bytes:
     else:
         found = Image.open(io.BytesIO(_from_the_desktop()))
     return smaller(found)
-
-
-def smaller(picture: "Image.Image") -> bytes:  # type: ignore[name-defined]  # noqa: F821
-    picture = picture.convert("RGB")
-    picture.thumbnail((LARGEST_SIDE, LARGEST_SIDE))
-    out = io.BytesIO()
-    picture.save(out, "PNG", optimize=True)
-    if out.tell() > 2_000_000:  # a photo in the background
-        out = io.BytesIO()
-        picture.save(out, "JPEG", quality=88)
-    return out.getvalue()
 
 
 def _from_the_desktop() -> bytes:

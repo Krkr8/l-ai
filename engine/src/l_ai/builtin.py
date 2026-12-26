@@ -372,7 +372,7 @@ class BuiltIn:
                     return Outcome("done", await self.agenda.look(link, first, last, str(values.get("words") or "")))
                 case "look_at_screen":
                     picture = await asyncio.to_thread(self.picture)
-                    return Outcome("done", "A picture of the screen, as it was at that moment.", picture=picture)
+                    return Outcome("done", "A picture of the screen, as it was at that moment.", pictures=(picture,))
                 case "run_program":
                     return Outcome("done", await self.programs.run(str(values["code"])))
                 case "list_files" | "search_files" | "read_file":

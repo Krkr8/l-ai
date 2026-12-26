@@ -44,6 +44,7 @@ function Lookup({ data, answer }: { data: ActionData; answer: string }) {
       </button>
       {!busy && data.state !== "done" && <p className="aside">{outcome(data)}</p>}
       <SignInAgain data={data} />
+      {data.pictures && <Sent files={data.pictures} />}
       {open && (
         <div id={id} className="unfolded">
           {(sent || !isOwn(data)) && <Values input={input} />}
@@ -117,7 +118,7 @@ function Card({ data, answer }: { data: ActionData; answer: string }) {
         <Values input={input} meant={data.meant} strange={why?.words} />
       )}
       {asking && data.folder && <p className="soft">{t("own.goes_to", { folder: data.folder })}</p>}
-      {data.picture && <Sent files={[data.picture]} />}
+      {data.pictures && <Sent files={data.pictures} />}
       {asking && why && (
         <p className={["unknown", "unnamed", "signs"].includes(why.what) ? "careful" : "soft"}>
           {t(`action.why_${why.what}`, { where, from: source(why.from) })}
