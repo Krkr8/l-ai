@@ -159,16 +159,18 @@ function SourceEntry({ source }: { source: Source }) {
             {t("settings.change_key")}
           </DropdownMenu.Item>
         )}
-        <DropdownMenu.Item
-          className="danger"
-          onSelect={async () => {
-            if (await attempt(actions.removeSource(source.id)))
-              say(t("settings.removed", { name: source.name }));
-          }}
-        >
-          <Trash2 size={16} />
-          {t("settings.remove")}
-        </DropdownMenu.Item>
+        {here && (
+          <DropdownMenu.Item
+            className="danger"
+            onSelect={async () => {
+              if (await attempt(actions.removeSource(source.id)))
+                say(t("settings.removed", { name: source.name }));
+            }}
+          >
+            <Trash2 size={16} />
+            {t("settings.remove")}
+          </DropdownMenu.Item>
+        )}
       </Entry>
       <Sheet
         open={window !== null}

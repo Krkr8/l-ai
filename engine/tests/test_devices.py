@@ -112,6 +112,10 @@ def test_a_laptop_looks_into_the_other_computer(relay: str, tmp_path: Path, monk
             assert (await ask(here, "POST", "/link", {"do": "code"}))[0] == 403
             assert (await ask(here, "DELETE", f"/link/{device['id']}"))[0] == 403
             assert (await ask(here, "PATCH", "/settings", {"models_folder": "/"}))[0] == 403
+            pc.sources._save([{"id": "cloud", "kind": "openai", "name": "OpenAI", "address": "", "models": []}])
+            for method, path in (("DELETE", "/sources/cloud"), ("POST", "/downloads/qwen3.5-2b")):
+                assert await ask(here, method, path) == (403, {"problem": "only_there"})
+            assert pc.sources.all() and not pc.sources.downloads.all
 
             large = os.urandom(3_000_000)
             sent = await here.post("/api/files?name=noise.bin", content=large)

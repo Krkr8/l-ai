@@ -34,7 +34,7 @@ class ModelsApi:
             route("/model-files/{id}", self.remove_file, "DELETE", here=True),
             route("/sources", self.connect, "POST", here=True),
             route("/sources/{id}", self.change, "PATCH"),
-            route("/sources/{id}", self.remove, "DELETE"),
+            route("/sources/{id}", self.remove, "DELETE", here=True),
             route("/sources/{id}/models", self.available),
             route("/downloads/{id}", self.fetch, "POST"),
             route("/downloads/{id}", self.drop, "DELETE"),
@@ -109,6 +109,7 @@ class ModelsApi:
         if id in self.sources.downloads.all:
             self.sources.downloads.resume(id)
         else:
+            only_here(request)
             self.sources.fetch(id)
         return JSONResponse({}, 202)
 
