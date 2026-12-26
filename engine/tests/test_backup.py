@@ -123,7 +123,7 @@ def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> Non
             path = Path(made["path"])
             assert path.parent == tmp_path / "documents" / "L-Ai backups" and path.name.startswith("L-Ai backup ")
             assert made["counts"] == {"chats": 2, "messages": 7, "projects": 1, "connectors": 1, "files": 2,
-                                      "scheduled": 1, "reminders": 2}  # fmt: skip
+                                      "scheduled": 1, "reminders": 2, "prompts": 0}  # fmt: skip
             before = {one: here.engine.chats.path(one) for one in (page.chat, other.chat)}
             content = await asyncio.to_thread(path.read_bytes)
             for secret in (b"secret", b"sk-", b"token"):
@@ -134,7 +134,7 @@ def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> Non
             assert status == 200, said
             assert said["looked"]["main"] == "take" and said["looked"]["counts"]["messages"] == 7
             assert said["added"] == {"chats": 2, "messages": 7, "projects": 1, "connectors": 1, "scheduled": 1,
-                                     "reminders": 2, "files": 2}  # fmt: skip
+                                     "reminders": 2, "prompts": 0, "files": 2}  # fmt: skip
             assert Path(said["before"]["path"]).name.startswith("L-Ai before restoring ")
             for chat, messages in before.items():
                 after = there.engine.chats.path(chat)

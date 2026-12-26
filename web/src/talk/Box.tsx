@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { Above, Below } from "../models/Around";
 import { Picker } from "../models/Picker";
 import { Grow } from "../pieces/Grow";
+import { useChoosing } from "../prompts/choosing";
 import * as actions from "../state/actions";
 import { randomKey } from "../state/api";
 import { attach, at as attachedAt, copiedPictures, MOST, put, settled, useAttached } from "../state/attached";
@@ -108,6 +109,15 @@ export function Box({
     setText(value);
     setTrouble("");
   };
+  const choosing = useChoosing(
+    text,
+    (chosen) => {
+      flushSync(() => change(chosen));
+      area.current?.focus({ preventScroll: true });
+      area.current?.setSelectionRange(chosen.length, chosen.length);
+    },
+    plain ?? false,
+  );
   /** What was said goes where the cursor is, or behind what is written in the chat that it was meant for. */
   const heard = (said: string) => {
     const field = at.current === place ? area.current : null;
@@ -227,7 +237,10 @@ export function Box({
           label={t("box.label")}
           hint={t("box.hint", { name })}
           onEnter={send}
+          onKey={choosing.key}
+          list={choosing.active ? { id: "prompts-found", active: choosing.active } : undefined}
         />
+        {choosing.shown}
         <div className="row" data-speaking={speaking || undefined}>
           <button
             type="button"

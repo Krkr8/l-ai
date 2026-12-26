@@ -8,13 +8,28 @@ type Props = {
   autoFocus?: boolean;
   onEnter: () => void;
   onEscape?: () => void;
+  /** Sees each key first, and says whether it was meant for something else. */
+  onKey?: (event: KeyboardEvent) => boolean;
+  /** A list that belongs to the field, with what is chosen in it. */
+  list?: { id: string; active: string } | undefined;
   ref?: Ref<HTMLTextAreaElement>;
 };
 
 const touch = matchMedia("(hover: none) and (pointer: coarse)");
 
 /** A text field as high as its text. The height comes from a hidden copy, so nothing has to be measured. */
-export function Grow({ value, onChange, label, hint, autoFocus, onEnter, onEscape, ref }: Props) {
+export function Grow({
+  value,
+  onChange,
+  label,
+  hint,
+  autoFocus,
+  onEnter,
+  onEscape,
+  onKey,
+  list,
+  ref,
+}: Props) {
   const own = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const area = own.current;
@@ -23,6 +38,7 @@ export function Grow({ value, onChange, label, hint, autoFocus, onEnter, onEscap
     area.setSelectionRange(area.value.length, area.value.length);
   }, [autoFocus]);
   const key = (event: KeyboardEvent) => {
+    if (onKey?.(event)) return;
     if (event.key === "Escape" && onEscape) {
       event.stopPropagation();
       onEscape();
@@ -45,6 +61,9 @@ export function Grow({ value, onChange, label, hint, autoFocus, onEnter, onEscap
         onKeyDown={key}
         aria-label={label}
         placeholder={hint}
+        aria-autocomplete={list && "list"}
+        aria-controls={list?.id}
+        aria-activedescendant={list?.active}
         rows={1}
         dir="auto"
         enterKeyHint={touch.matches ? "enter" : "send"}

@@ -446,7 +446,7 @@ class Imports:
         if of is None or not path.is_file():
             raise CantBackUp("gone")
         self.going, self._stop = {"done": 0, "of": of}, False
-        adding = Restoring(self.backups, Plan(0, "", {}, None, [], [], [], [], [], []))
+        adding = Restoring(self.backups, Plan(0, "", {}, None, [], [], [], [], [], [], []))
         added = {"files": 0, "missing": 0}
         reading = talks(path, self.say("import.not_shown"))
         try:
