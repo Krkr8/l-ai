@@ -7,7 +7,7 @@ import asyncio
 import json
 import re
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import unquote
 
 from . import dates, toolbox, topics
@@ -16,14 +16,12 @@ from .builtin import IDS, ONLY_HERE, PROGRAMS, SCREEN, WEB, Asker
 from .checks import Checks
 from .models import ToolCall, Turn
 from .origins import words_of
+from .outcomes import Outcome
 from .own import NotThere
 from .questions import ASKS_WHAT_WAS_DONE, asks_for_a_change
 from .remarks import A_FILE, ONLY_ASKED, ONLY_BEFORE
 from .toolbox import FIND, Usable, stems
 from .words import plain
-
-if TYPE_CHECKING:
-    from .link import Outcome
 
 ASKS = {SCREEN: "screen", PROGRAMS: "program"}  # each time, whoever wants it
 MOST_CARDS = 10  # in one reply
