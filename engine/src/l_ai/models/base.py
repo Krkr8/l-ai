@@ -151,6 +151,7 @@ class Ended:
     read: int | None = None  # tokens
     written: int | None = None
     replay: Any = None
+    cost: float | None = None  # in dollars, when the provider says it
 
 
 Piece = Text | Thought | ToolCall | Ended

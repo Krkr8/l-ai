@@ -284,6 +284,39 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("a reply says what it took", async (t) => {
+    const w = await world(t, { model: "slow" });
+    const { page } = w;
+    await w.say("Hello");
+    await w.finished();
+    await w.reply().getByRole("button", { name: "Details" }).click();
+    const details = page.getByRole("dialog", { name: "Details" });
+    await details.getByText("100 tokens", { exact: true }).waitFor();
+    assert.match(await details.innerText(), /Model\s+slow\s+Read\s+100 tokens\s+Written\s+20 tokens\s+Speed/);
+    assert.doesNotMatch(await details.innerText(), /Cost/, "nobody said it");
+    await page.screenshot({ path: `${shots}/details.png` });
+    await page.keyboard.press("Escape");
+    await details.waitFor({ state: "detached" });
+    // From a provider that says what it cost.
+    await add(w, "OpenRouter");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Key", { exact: true }).fill("good");
+    await dialog.getByRole("button", { name: "Connect" }).click();
+    await dialog.getByRole("checkbox").first().check();
+    await dialog.getByRole("button", { name: "Show 1 model" }).click();
+    await closed(w);
+    await page.evaluate(() => (location.hash = "#/"));
+    await picker(w).click();
+    await page.getByLabel("Search models").fill("echo");
+    await page.getByRole("option").filter({ hasText: /echo/i }).last().click();
+    await w.say("Hello");
+    await w.finished();
+    await w.reply().getByRole("button", { name: "Details" }).click();
+    await details.getByText("$0.0013").waitFor();
+    assert.doesNotMatch(await details.innerText(), /Speed/, "the way to a cloud says nothing about it");
+    assert.deepEqual(w.problems, []);
+  });
+
   it("pausing ends a reply at once, and resuming goes on", async (t) => {
     const w = await world(t, { model: "slow" });
     const { page } = w;

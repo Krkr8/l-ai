@@ -55,6 +55,10 @@ OpenAI is asked not to keep your chats: L-Ai sends each message with `store: fal
 
 Keys are kept encrypted: by your Windows account, or by the keyring of your Linux desktop. If there is no keyring, L-Ai asks before it keeps a key in a file that only your account can open.
 
+## What a reply took
+
+The **i** below a reply opens its **Details**: the model, how many tokens it read and wrote, and for a model on your own computer or network how fast it wrote. OpenRouter also says what the reply cost; the other providers don't, and L-Ai doesn't guess. A token is a piece of a word: 100 of them are about 75 English words.
+
 ## What a model can't do
 
 - **Pictures:** L-Ai tells you when the chosen model can't see them.

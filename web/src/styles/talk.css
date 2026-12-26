@@ -224,6 +224,7 @@
   visibility: hidden;
 }
 :is(.said, .reply):focus-within .extra,
+.extra:has([data-state="open"]),
 .reply:last-child .extra {
   opacity: 1;
 }
@@ -240,6 +241,45 @@
 .signature {
   margin-inline-start: 8px;
   font-size: 13px;
+}
+.details {
+  z-index: 40;
+  width: min(17rem, calc(100vw - 20px));
+  padding: 12px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--float);
+  font-size: 14px;
+  outline: none;
+  transform-origin: var(--radix-popover-content-transform-origin);
+  animation: open 140ms var(--ease);
+}
+.details[data-state="closed"] {
+  animation: close 100ms ease-in forwards;
+}
+.details dl {
+  margin: 0;
+}
+.details dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 3px;
+}
+.details dt {
+  color: var(--soft);
+}
+.details dd {
+  margin: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.details p {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--soft);
 }
 .versions {
   display: flex;

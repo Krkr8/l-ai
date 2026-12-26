@@ -431,10 +431,10 @@ class Restoring:
         state = {"writing": "interrupted", "waiting": "done"}.get(one["state"], one["state"])
         self.store.run(
             "INSERT INTO messages (id, chat, parent, shown, role, state, problem, model, private, created_at, "
-            "finished_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
+            "finished_at, usage) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)",
             one["id"], chat, one["parent"], one["role"], state,
             json.dumps(one["problem"]) if one["problem"] else None, one["model"], one["private"], one["created"],
-            one["finished"],
+            one["finished"], json.dumps(one["usage"]) if one["usage"] else None,
         )  # fmt: skip
         self._dealt(chat, one)
         for position, part in enumerate(one["parts"]):

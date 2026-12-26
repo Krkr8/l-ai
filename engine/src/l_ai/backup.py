@@ -556,7 +556,15 @@ def _message(value: Any, where: str, previous: str | None, before: float) -> dic
         "state": found.choice("state", ("done", "stopped", "failed", "interrupted", "writing", "waiting"), "done"),
         "problem": problem, "model": _model(found), "private": role == "assistant" and found.flag("private", False),
         "created": created, "finished": found.number("finished", created), "parts": parts,
+        "usage": _usage(found) if role == "assistant" else None,
     }  # fmt: skip
+
+
+def _usage(found: Fields) -> dict[str, float] | None:
+    if (said := found.object("usage")) is None:
+        return None
+    whole = {name: said.whole(name, 0, 0, 10**12) for name in ("read", "written") if said.has(name)}
+    return whole | {name: said.number(name, 0) for name in ("seconds", "cost") if said.has(name)}
 
 
 def _part(value: Any, where: str, role: str, number: int) -> dict[str, Any]:
@@ -805,6 +813,7 @@ def _chat_out(
             "state": state, "problem": json.loads(row["problem"]) if row["problem"] else None, "model": row["model"],
             "private": row["role"] == "assistant" and secret[row["id"]], "created": row["created_at"],
             "finished": row["finished_at"] or row["created_at"],
+            **({"usage": json.loads(row["usage"])} if row["usage"] else {}),
             "parts": [one for part in parts.get(row["id"], []) if (one := _part_out(part, kept, used))],
         })  # fmt: skip
     return {

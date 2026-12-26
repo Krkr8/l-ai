@@ -15,6 +15,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - **Think longer** can now be switched on and off for models of OpenAI, Google, OpenRouter and DeepSeek too, and their thoughts are shown above the reply.
 
 - **Room for a chat** in the settings, under the models: how much of a long chat a model on your computer can hold at once.
+- **Details** below a reply: how much the model read and wrote, how fast a model on your computer wrote it, and what it cost when the provider says so, as OpenRouter does.
 
 ### Changed
 
