@@ -318,6 +318,12 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await page.screenshot({ path: `${shots}/m8-phone-settings.png`, fullPage: true });
     for (const name of ["Add a model", "Add a connector", "Quit L-Ai", "Turn off", "Change"])
       assert.equal(await button(page, name).count(), 0, name);
+    const [source] = (await ask(page, "/state")).data.sources;
+    await button(page, `More for ${source.name}`).click();
+    await page.getByRole("menuitem", { name: "Choose models" }).waitFor();
+    assert.equal(await page.getByRole("menuitem", { name: "Remove" }).count(), 0);
+    await page.keyboard.press("Escape");
+    assert.equal((await ask(page, `/sources/${source.id}`, "DELETE")).status, 403);
     await to(page, `#/connector/${w.connectors.ids.Tasks}`);
     await page.getByText("Create task").waitFor();
     assert.equal(await page.getByRole("switch", { name: "Create task" }).count(), 0);

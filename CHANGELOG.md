@@ -7,6 +7,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 ### Fixed
 
 - **In 10 minutes** under a reminder that comes every day no longer makes a second one that comes every day.
+- From another device, a model source can no longer be removed together with its key. That is done on the computer itself, like adding one.
 
 ## [0.4.0] - 2026-12-25
 
