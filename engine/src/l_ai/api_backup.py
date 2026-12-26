@@ -1,6 +1,7 @@
-"""What the page can ask about backups, and about saving a chat as a file."""
+"""What the page can ask about backups, and about saving chats as files."""
 
 import asyncio
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -14,15 +15,19 @@ from .api import Refused, body, route, words
 from .backup import TooNew
 from .backups import Backups, CantBackUp, _free
 from .chats import Chats
-from .export import file_name, markdown
+from .export import file_name, markdown, write_all
+from .projects import Projects
 from .settings import Settings
+from .store import full
 
 
 class BackupApi:
-    def __init__(self, backups: Backups, chats: Chats, settings: Settings) -> None:
+    def __init__(self, backups: Backups, chats: Chats, projects: Projects, settings: Settings) -> None:
         self.backups = backups
         self.chats = chats
+        self.projects = projects
         self.settings = settings
+        self._one_at_a_time = asyncio.Lock()
 
     def routes(self) -> list[Route]:
         # Backups hold everything, and restoring adds connectors: only at the computer itself.
@@ -34,6 +39,7 @@ class BackupApi:
             route("/backup/open", self.open, "POST", here=True),
             route("/backup/restore", self.restore, "POST", here=True),
             route("/backup/forget", self.forget, "POST", here=True),
+            route("/export", self.save_all, "POST", here=True),
             route("/chats/{chat}/markdown", self.download),
             route("/chats/{chat}/markdown", self.save, "POST", here=True),
         ]
@@ -86,7 +92,7 @@ class BackupApi:
         except TooNew as error:
             raise Refused("backup_too_new") from error
 
-    # --- one chat as a file
+    # --- chats as files
 
     def _markdown(self, chat: str) -> tuple[str, str]:
         found = self.chats.open(chat)
@@ -116,3 +122,18 @@ class BackupApi:
             return JSONResponse(await asyncio.to_thread(keep))
         except OSError as error:
             raise Refused("cant_write", 500, {"detail": str(error)}) from error
+
+    async def save_all(self, _: Request) -> Response:
+        say, folder = self.settings.say, places.downloads()
+        async with self._one_at_a_time:
+            path = _free(folder, say("export.all", day=datetime.now().strftime("%Y-%m-%d")), ".zip")
+            try:
+                await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
+                count = await write_all(path, self.chats, self.projects, self.settings["name"], say)
+            except OSError as error:
+                if full(error):
+                    raise
+                raise Refused("cant_write", 500, {"detail": str(error)}) from error
+        if not count:
+            raise Refused("no_chats", 409)
+        return JSONResponse({"path": str(path), "name": path.name, "chats": count})

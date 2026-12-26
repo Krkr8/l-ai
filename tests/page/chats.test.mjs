@@ -1,11 +1,26 @@
 // What people do with their chats besides talking in them.
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { shots, world } from "./world.mjs";
 
 const button = (where, name) => where.getByRole("button", { name, exact: true });
 
 describe("chats", { concurrency: process.env.CI ? 2 : 4 }, () => {
+  it("can all be saved as text files", async (t) => {
+    const { page, engine, problems } = await world(t, { model: "echo", chats: [4, 2, 6] });
+    await page.evaluate(() => (location.hash = "#/settings/chats"));
+    const section = page.locator("#chats");
+    await button(section, "Save all chats").click();
+    await section.getByText(/^3 chats saved in Downloads as “L-Ai chats \d{4}-\d\d-\d\d\.zip”\.$/).waitFor();
+    await button(section, "Show in folder").waitFor();
+    const [made] = readdirSync(join(engine.data, "Downloads"));
+    assert.match(made, /^L-Ai chats .*\.zip$/);
+    await section.screenshot({ path: `${shots}/export-all.png` });
+    assert.deepEqual(problems, []);
+  });
+
   it("can be found and restored after they were deleted, or are gone for good", async (t) => {
     const w = await world(t, { model: "echo", chats: [2, 2, 2] });
     const { page } = w;

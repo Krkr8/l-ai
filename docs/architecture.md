@@ -63,6 +63,7 @@ flowchart LR
 | `devices.py`, `remote.py`, `window.py`   | The person's other devices, over L-Ai's own way and through Tailscale; being a window to another computer |
 | `vault.py`                               | Keeps keys encrypted                                                                                      |
 | `backup.py`, `backups.py`                | The [backup format](backup-format.md), making and restoring backups                                       |
+| `export.py`                              | Chats as Markdown files, one or all of them                                                               |
 | `locked.py`                              | Files that open only with a password, in the format of age                                                |
 
 ### What happens with a message

@@ -123,7 +123,7 @@ class Engine:
         self.api.devices = self.devices
         self.devices_api = DevicesApi(self.devices)
         self.speech_api = SpeechApi(self.speech, self.microphone, self.settings)
-        self.backup_api = BackupApi(self.backups, self.chats, self.settings)
+        self.backup_api = BackupApi(self.backups, self.chats, self.projects, self.settings)
 
     def app(self, keys: Keys, port: int, page: Path) -> ASGIApp:
         self.connectors.port = self.remote.port = self.devices.port = port

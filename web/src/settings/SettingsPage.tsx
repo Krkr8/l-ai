@@ -1,3 +1,4 @@
+import { FolderOpen } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConnectorList } from "../connectors/ConnectorList";
 import * as actions from "../state/actions";
@@ -45,6 +46,7 @@ export function SettingsPage({ part }: { part: string | undefined }) {
               {t("deleted.open")}
             </button>
           </div>
+          <SaveAll />
         </section>
         <Backups />
         <OnThisDesktop />
@@ -148,6 +150,42 @@ const Preview = ({ style }: { style: Style }) => (
     ))}
   </div>
 );
+
+/** Every chat as text, for reading them without L-Ai. */
+function SaveAll() {
+  const here = useKnown((known) => known.here);
+  const some = useKnown((known) => known.chats.length > 0);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<{ name: string; path: string; chats: number }>();
+  if (!here || !some) return null;
+  const save = async () => {
+    setSaving(true);
+    setSaved(await attempt(actions.saveAllChats()));
+    setSaving(false);
+  };
+  return (
+    <>
+      <div className="setting">
+        <span>
+          {t("export.title")}
+          <small>{t("export.why")}</small>
+        </span>
+        <button type="button" className="button" onClick={save} disabled={saving}>
+          {t(saving ? "export.saving" : "export.save")}
+        </button>
+      </div>
+      {saved && (
+        <p className="saved" role="status">
+          <span>{t("export.saved", { count: saved.chats, name: saved.name })}</span>{" "}
+          <button type="button" className="link" onClick={() => attempt(actions.showSaved(saved.path))}>
+            <FolderOpen size={15} />
+            {t("backup.show")}
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
 
 function Assistant() {
   const name = useKnown((known) => known.settings.name);
