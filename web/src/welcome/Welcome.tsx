@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useComputer, Ways } from "../models/Add";
 import { OfferCard } from "../models/Offer";
 import { Mark } from "../pieces/Mark";
+import { Folder } from "../settings/Backup";
 import { OtherComputer } from "../settings/Devices";
 import { Look } from "../settings/SettingsPage";
 import * as actions from "../state/actions";
@@ -11,17 +12,16 @@ import { attempt } from "../state/page";
 import { get, useDesktop, useKnown } from "../state/store";
 import { t } from "../words";
 
-const COUNT = 3;
-
 /** Another language makes the page anew, and it has to go on where it was. */
 const at = { step: 0, elsewhere: false };
 
-/** The first start: a name, a look, a model. Every step can be changed later in Settings. */
+/** The first start: a name, a look, backups, a model. Every step can be changed later in Settings. */
 export function Welcome() {
   const [step, setStep] = useState(at.step);
   const [elsewhere, setElsewhere] = useState(at.elsewhere);
   const desktop = useDesktop();
   const loaded = useKnown((known) => known.loaded);
+  const backup = useKnown((known) => known.backup); // only the computer itself knows about them
   const heading = useRef<HTMLHeadingElement>(null);
   const was = useRef(step);
   useEffect(() => {
@@ -41,6 +41,10 @@ export function Welcome() {
     requestAnimationFrame(() => heading.current?.focus());
   };
   if (!loaded) return null;
+  const steps = backup
+    ? (["name", "look", "backup", "model"] as const)
+    : (["name", "look", "model"] as const);
+  const now = steps[step];
   const next = () => setStep(step + 1);
   const back = step > 0 ? () => setStep(step - 1) : undefined;
   const finish = () => attempt(actions.changeSettings({ welcomed: true }));
@@ -72,10 +76,10 @@ export function Welcome() {
     >
       <div className="column" key={step}>
         <Mark size={44} />
-        {step === 0 && (
+        {now === "name" && (
           <NameStep heading={heading} next={next} other={desktop ? () => goElsewhere(true) : undefined} />
         )}
-        {step === 1 && (
+        {now === "look" && (
           <Step heading={heading} title={t("welcome.look")} back={back}>
             <div className="looks">
               <Look />
@@ -85,15 +89,35 @@ export function Welcome() {
             </button>
           </Step>
         )}
-        {step === 2 && <ModelStep heading={heading} back={back} finish={finish} />}
+        {now === "backup" && backup && (
+          <Step
+            heading={heading}
+            title={t("welcome.backup")}
+            why={t("welcome.backup_why")}
+            back={back}
+            later={next}
+          >
+            <Folder folder={backup.folder} />
+            <button
+              type="button"
+              className="button main large"
+              onClick={async () => {
+                if (await attempt(actions.changeSettings({ weekly_backups: true }))) next();
+              }}
+            >
+              {t("welcome.backup_yes")}
+            </button>
+          </Step>
+        )}
+        {now === "model" && <ModelStep heading={heading} back={back} finish={finish} />}
       </div>
       <div
         className="steps-done"
         role="img"
-        aria-label={t("welcome.step", { number: step + 1, count: COUNT })}
+        aria-label={t("welcome.step", { number: step + 1, count: steps.length })}
       >
-        {Array.from({ length: COUNT }, (_, index) => (
-          <i key={index} data-on={index <= step || undefined} />
+        {steps.map((one, index) => (
+          <i key={one} data-on={index <= step || undefined} />
         ))}
       </div>
     </main>

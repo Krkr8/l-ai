@@ -824,6 +824,12 @@
   width: 100%;
   text-align: start;
 }
+.welcome .setting {
+  width: 100%;
+  max-width: 28rem;
+  margin-block-end: 6px;
+  text-align: start;
+}
 .welcome .looks {
   width: 100%;
   padding-block: 6px 10px;

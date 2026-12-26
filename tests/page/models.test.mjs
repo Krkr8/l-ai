@@ -51,7 +51,13 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await page.getByRole("radio", { name: /Emerald/ }).press("Space");
     await page.locator("html[data-style=emerald]").waitFor();
     await page.getByRole("button", { name: "Continue" }).press("Enter");
+    // Weekly backups are offered once, and stay off until somebody wants them.
+    await page.getByRole("heading", { name: "Keep your chats safe" }).waitFor();
+    await page.getByText("L-Ai backups").waitFor();
+    assert.equal((await settings(w)).weekly_backups, false);
+    await page.keyboard.press("Enter");
     await page.getByRole("heading", { name: "Give Robin a model" }).waitFor();
+    assert.equal((await settings(w)).weekly_backups, true);
     await page.getByRole("button", { name: "Download" }).press("Enter");
 
     const bar = page.getByRole("progressbar");
@@ -72,7 +78,8 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
   });
 
   it("the first start ends with Enter when a model is there already", async (t) => {
-    const { page, problems } = await world(t, { model: "echo" });
+    const w = await world(t, { model: "echo" });
+    const { page, problems } = w;
     await page.evaluate(() =>
       fetch("/api/settings", {
         method: "PATCH",
@@ -84,9 +91,11 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await page.keyboard.press("Enter");
     await page.getByRole("heading", { name: "Choose a look" }).waitFor();
     await page.getByRole("button", { name: "Continue" }).press("Enter");
+    await page.getByRole("button", { name: "Decide later" }).press("Enter");
     await page.getByRole("button", { name: "Start" }).waitFor();
     await page.keyboard.press("Enter");
     await page.getByPlaceholder("Write to").waitFor();
+    assert.equal((await settings(w)).weekly_backups, false);
     assert.deepEqual(problems, []);
   });
 
