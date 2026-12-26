@@ -35,6 +35,15 @@ export const en = {
   "chat.deleted": "Chat deleted",
   "chat.undo": "Undo",
 
+  "export.title": "All chats as text files",
+  "export.why":
+    "One ZIP with a Markdown file for each chat, sorted by project. Files and pictures you attached are only in a backup.",
+  "export.save": "Save all chats",
+  "export.saving": "Saving…",
+  "export.saved": {
+    one: "1 chat saved in Downloads as “{name}”.",
+    other: "{count} chats saved in Downloads as “{name}”.",
+  },
   "deleted.title": "Recently deleted",
   "deleted.short": "What you delete can still be restored for some days.",
   "deleted.open": "Show deleted",
@@ -660,6 +669,7 @@ export const en = {
   "problem.password_short": "Use at least 8 letters or digits.",
   "problem.password_differs": "The two passwords aren't the same.",
   "problem.password_gone": "The password for backups can't be read any more. Set it again in Settings.",
+  "problem.no_chats": "There are no chats yet.",
   "problem.wrong_password": "This isn't the password of this backup.",
   "problem.backup_busy": "A backup is being made or restored right now. Try again in a moment.",
   "problem.no_room": "There isn't enough room on the disk. Make some room, then try again.",

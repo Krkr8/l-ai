@@ -267,14 +267,17 @@ a.button {
   margin-block-start: 16px;
 }
 #backup .saved,
+#chats .saved,
 #backup .buttons + .soft {
   margin-block-start: 12px;
   font-size: 14px;
 }
-#backup .saved .link {
+#backup .saved .link,
+#chats .saved .link {
   color: var(--soft);
 }
-#backup .saved .link svg {
+#backup .saved .link svg,
+#chats .saved .link svg {
   margin-inline-end: 5px;
   vertical-align: -2px;
 }

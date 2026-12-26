@@ -139,6 +139,7 @@ export const seenDamage = () => ask("POST", "/damaged/seen");
 export const forgetBackup = (token: string) => ask("POST", "/backup/forget", { token });
 /** In the app the file is saved where downloads go. Elsewhere the browser keeps it, from the address. */
 export const saveChat = (chat: string) => ask<Saved>("POST", `/chats/${chat}/markdown`);
+export const saveAllChats = () => ask<Saved & { chats: number }>("POST", "/export");
 export const chatFile = (chat: string) => `/api/chats/${chat}/markdown`;
 export type Saved = { path: string; name: string };
 export const search = (text: string) => ask<Found>("GET", `/search?q=${encodeURIComponent(text)}`);

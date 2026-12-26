@@ -103,6 +103,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "export.not_done": ("Not done.", "لم يُنفَّذ."),
     "export.asking": ("Not decided yet.", "لم يُقرَّر بعد."),
     "export.untitled": ("Chat", "محادثة"),
+    "export.project": ("Project", "مشروع"),
+    "export.all": ("L-Ai chats {day}", "محادثات L-Ai {day}"),
     "export.made": ("Saved from L-Ai on {when}.", "حُفظت من L-Ai في {when}."),
     "export.versions": (
         "Only the versions that were shown are in here.",

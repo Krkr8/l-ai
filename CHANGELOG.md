@@ -18,6 +18,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - The first start offers to save everything in a backup every week. It stays off until you want it.
 - A password for backups, in the settings under **Backup**. Whoever gets such a file can read nothing without it. The format is open, so other programs can open it with the password too.
 - Pictures that a connector answers with are shown in the chat, and models that can see look at them.
+- **Save all chats** in the settings, under **Chats**: one ZIP with a Markdown file for each chat, sorted by project.
 
 ### Changed
 
