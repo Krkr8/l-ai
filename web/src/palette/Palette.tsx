@@ -1,6 +1,7 @@
 import {
   CalendarClock,
   CornerDownLeft,
+  FileText,
   Folder,
   FolderPlus,
   History,
@@ -31,7 +32,7 @@ import { useHere, useKnown } from "../state/store";
 import { type Found as Answer, type Mode, type Pieces, STYLES } from "../state/types";
 import { t, type Word, when } from "../words";
 
-type Group = "actions" | "chats" | "projects" | "main" | "messages";
+type Group = "actions" | "chats" | "projects" | "main" | "files" | "messages";
 type Found = {
   key: string;
   name: string;
@@ -41,13 +42,13 @@ type Found = {
   /** The same as the name, or a line from a text, with what was searched for. */
   pieces?: Pieces;
   /** Where a line comes from. */
-  from?: [chat: string, when: string];
+  from?: [place: string, more: string];
 };
 
 const MOST = 30;
 const simple = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** Finds everything by any of its words: actions, chats, what was said, projects and the main file. */
+/** Finds everything by any of its words: actions, chats, what was said, files, projects and the main file. */
 export function Palette() {
   const open = finding.use();
   return (
@@ -301,10 +302,7 @@ function Find() {
           </p>
         )}
         {!found.length && !failed && loaded && current && (
-          <p className="none">
-            {t("find.nothing", { text: text.trim() })}
-            <small>{t("find.files")}</small>
-          </p>
+          <p className="none">{t("find.nothing", { text: text.trim() })}</p>
         )}
       </div>
     </>
@@ -324,6 +322,13 @@ const ofChat = (id: string, name: string, pieces?: Pieces): Found => ({
   run: () => goTo(id),
   ...(pieces ? { pieces } : {}),
 });
+
+async function toMessage(message: string, marks: string[] = []) {
+  const shown = await attempt(actions.reveal(message));
+  if (!shown) return;
+  goTo(shown.chat);
+  seeking.set({ chat: shown.chat, message, marks });
+}
 
 /** What the engine found, as lines of the list. */
 function lines(answer: Answer): Found[] {
@@ -352,6 +357,17 @@ function lines(answer: Answer): Found[] {
         },
       }),
     ),
+    ...answer.files.map(
+      (one): Found => ({
+        key: one.file,
+        group: "files",
+        name: whole(one.pieces),
+        pieces: one.pieces,
+        from: [one.name, one.title || t("chat.untitled")],
+        icon: <FileText size={17} />,
+        run: () => (one.project ? go({ at: "project", project: one.project }) : toMessage(one.message ?? "")),
+      }),
+    ),
     ...answer.messages.slice(0, MOST).map(
       (one): Found => ({
         key: one.id,
@@ -360,12 +376,7 @@ function lines(answer: Answer): Found[] {
         pieces: one.pieces,
         from: [one.title || t("chat.untitled"), when(one.when)],
         icon: <MessageSquareText size={17} />,
-        run: async () => {
-          const shown = await attempt(actions.reveal(one.id));
-          if (!shown) return;
-          goTo(shown.chat);
-          seeking.set({ chat: shown.chat, message: one.id, marks: one.marks });
-        },
+        run: () => toMessage(one.id, one.marks),
       }),
     ),
   ];

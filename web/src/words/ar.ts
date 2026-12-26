@@ -680,7 +680,7 @@ export const ar: Words = {
   "find.projects": "المشاريع",
   "find.main": "في الملف الرئيسي",
   "find.messages": "في الرسائل",
-  "find.files": "يُعثر على الملفات المرفقة بأسمائها، لا بمحتواها.",
+  "find.files": "في الملفات",
   "find.failed": "لم ينجح البحث. جرّبه مرة أخرى.",
   "find.nothing": "لا شيء يطابق «{text}».",
   "find.style": "النمط: {style}",

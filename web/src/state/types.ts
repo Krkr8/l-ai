@@ -232,6 +232,16 @@ export type Found = {
     pieces: Pieces;
     marks: string[];
   }[];
+  /** Each leads to its project, or to the message that it came with. */
+  files: {
+    file: string;
+    name: string;
+    title: string;
+    project: string | null;
+    chat: string | null;
+    message: string | null;
+    pieces: Pieces;
+  }[];
   projects: { id: string; pieces: Pieces }[];
   main: { pieces: Pieces }[];
 };

@@ -373,6 +373,8 @@ class Restoring:
             one["id"], one["name"], one["type"], one["size"], one["sha256"], one["text"], json.dumps(one["about"]),
             one["created"],
         )  # fmt: skip
+        for _ in self.files.indexing(one["id"]):
+            pass
         self.added["files"] += 1
 
     def _chat(self, one: dict[str, Any]) -> None:
