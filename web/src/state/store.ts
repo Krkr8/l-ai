@@ -16,6 +16,8 @@ export type Known = Omit<State, "now"> & {
   connected: boolean;
   /** Since when nothing answers. */
   lost: number;
+  /** How many chats and projects were deleted while the page was open. */
+  gone: number;
   talks: Record<string, Talk>;
 };
 
@@ -25,6 +27,7 @@ let known: Known = {
   loaded: false,
   connected: true,
   lost: 0,
+  gone: 0,
   version: "",
   here: true,
   remote: {
@@ -221,14 +224,21 @@ function take(number: number, event: Event) {
     case "project":
       return set({ projects: withProject(known.projects, event.project) });
     case "project_gone":
-      return set({ projects: known.projects.filter((one) => one.id !== event.project) });
+      return set({
+        projects: known.projects.filter((one) => one.id !== event.project),
+        gone: known.gone + 1,
+      });
     case "download":
       return set({ downloads: withDownload(known.downloads, event.download) });
     case "chat":
       return set({ chats: withChat(known.chats, event.chat) });
     case "chat_gone": {
       const { [event.chat]: _, ...talks } = known.talks;
-      return set({ chats: known.chats.filter((chat) => chat.id !== event.chat), talks });
+      return set({
+        chats: known.chats.filter((chat) => chat.id !== event.chat),
+        talks,
+        gone: known.gone + 1,
+      });
     }
     case "anew":
       return;

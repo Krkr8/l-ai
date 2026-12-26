@@ -344,3 +344,25 @@ a.button {
   color: var(--soft);
   font-size: 13px;
 }
+
+/* What was deleted and can still be restored */
+
+.deleted {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block: 10px 18px;
+}
+.deleted li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 8px;
+}
+.deleted li > svg {
+  flex: none;
+  color: var(--soft);
+}
+.deleted .button {
+  flex: none;
+  margin: 0;
+}

@@ -137,9 +137,6 @@ class Chats:
         self.store.run("UPDATE chats SET deleted_at = NULL WHERE id = ?", chat)
         self.tell_chat(chat)
 
-    def clear_deleted(self) -> None:
-        self.store.run("DELETE FROM chats WHERE deleted_at < ?", time.time() - KEEP_DELETED)
-
     def open(self, chat: str) -> dict[str, Any]:
         """Everything a page needs to show a chat, and the number of the last event that is part of it."""
         return {"chat": self.brief(chat), "messages": self.path(chat), "now": self.hub.now}

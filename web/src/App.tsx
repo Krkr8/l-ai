@@ -1,5 +1,6 @@
 import { ChevronDown, Folder } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { DeletedPage } from "./chats/DeletedPage";
 import { ActivityPage } from "./connectors/ActivityPage";
 import { Connect } from "./connectors/Connect";
 import { ConnectorPage } from "./connectors/ConnectorPage";
@@ -102,6 +103,8 @@ export function App() {
         <ProjectPage id={here.project} />
       ) : here.at === "activity" ? (
         <ActivityPage />
+      ) : here.at === "deleted" ? (
+        <DeletedPage />
       ) : here.at === "connector" ? (
         <ConnectorPage id={here.connector} />
       ) : here.at === "today" || (here.chat && here.chat === today) ? (

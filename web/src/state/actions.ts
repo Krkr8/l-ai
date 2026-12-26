@@ -9,6 +9,7 @@ import type {
   Computer,
   Connector,
   ConnectorTool,
+  Deleted,
   FileBrief,
   Found,
   Looked,
@@ -59,6 +60,9 @@ export const changeChat = (
 ) => ask("PATCH", `/chats/${chat}`, changes);
 export const deleteChat = (chat: string) => ask("DELETE", `/chats/${chat}`);
 export const restoreChat = (chat: string) => ask("POST", `/chats/${chat}/restore`);
+export const deleted = () => ask<{ days: number; deleted: Deleted[] }>("GET", "/deleted");
+/** For good. Without an id, all of them. */
+export const forgetDeleted = (id?: string) => ask("DELETE", id ? `/deleted/${id}` : "/deleted");
 export const changeSettings = (changes: Partial<Settings>) => ask("PATCH", "/settings", changes);
 
 /** Something that only the desktop app can do. */

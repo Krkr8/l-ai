@@ -136,7 +136,7 @@ export function Sidebar() {
         <PauseEntry />
         <Entry
           icon={<Settings size={17} />}
-          on={["settings", "connector", "activity"].includes(here.at)}
+          on={["settings", "connector", "activity", "deleted"].includes(here.at)}
           onClick={() => {
             go({ at: "settings" });
             drawer.set(false);

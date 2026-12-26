@@ -164,6 +164,7 @@ class Api:
         self.window = window
         self.backups: Any = None  # set when everything is there
         self.speech: Any = None  # as well
+        self.deleted: Any = None
         self.devices: Any = None
 
     def routes(self) -> list[Route]:
@@ -181,6 +182,9 @@ class Api:
             route("/chats/{chat}", self.change_chat, "PATCH"),
             route("/chats/{chat}", self.delete_chat, "DELETE"),
             route("/chats/{chat}/restore", self.restore_chat, "POST"),
+            route("/deleted", self.all_deleted),
+            route("/deleted", self.forget_deleted, "DELETE"),
+            route("/deleted/{id}", self.forget_deleted, "DELETE"),
             route("/chats/{chat}/messages", self.send, "POST"),
             route("/chats/{chat}/stop", self.stop, "POST"),
             route("/messages/{message}/edit", self.edit, "POST"),
@@ -328,6 +332,14 @@ class Api:
 
     async def restore_chat(self, request: Request) -> Response:
         self.chats.restore(request.path_params["chat"])
+        return JSONResponse({})
+
+    async def all_deleted(self, _: Request) -> Response:
+        return JSONResponse(self.deleted.as_data())
+
+    async def forget_deleted(self, request: Request) -> Response:
+        """For good, one of them or all."""
+        self.deleted.forget(request.path_params.get("id"))
         return JSONResponse({})
 
     async def send(self, request: Request) -> Response:
