@@ -68,19 +68,6 @@ def test_public_pages_are() -> None:
     assert reader.public(" http://example.org/ ") == "http://example.org/"
 
 
-@pytest.mark.parametrize(
-    ("number", "public"),
-    [
-        ("93.184.215.14", True), ("2606:2800:21f:cb07::1", True), ("127.0.0.1", False), ("10.1.2.3", False),
-        ("100.101.102.103", False), ("169.254.169.254", False), ("::1", False), ("fd7a:115c:a1e0::1", False),
-        ("::ffff:192.168.0.1", False), ("64:ff9b::7f00:1", False), ("2002:7f00:1::", False), ("0.0.0.0", False),
-        ("224.0.0.1", False),
-    ],
-)  # fmt: skip
-def test_only_public_numbers_are_asked(number: str, public: bool) -> None:
-    assert reader.is_public(number) is public
-
-
 def test_what_a_page_says() -> None:
     page = """<html><head><title>Beans &amp; more</title><style>p{}</style></head><body><nav>Home</nav><script>x()</script>
     <article><h1>Beans</h1><p>Sow them in <b>May</b>.</p><ul><li>water</li><li>sun</li></ul>

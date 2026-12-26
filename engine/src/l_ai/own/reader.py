@@ -6,19 +6,17 @@ person's router or to another program on this computer leads nowhere.
 """
 
 import asyncio
-import ipaddress
 import re
-import socket
 import tempfile
-from collections.abc import Iterable
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from urllib.parse import urljoin, urlsplit
 
 import httpcore2
 import httpx2
 
+from ..network import keep_outside, was_led_inside
 from . import NotThere
 
 if TYPE_CHECKING:
@@ -34,6 +32,8 @@ WHO = {
     "Accept": "text/html,application/xhtml+xml,text/plain,application/pdf;q=0.9,*/*;q=0.5",
     "Accept-Language": "en,*;q=0.5",
 }
+
+PRIVATE = "This is no public web page, so it can't be read."
 
 
 class Unreadable(Exception):
@@ -63,60 +63,14 @@ def public(address: str) -> str:
         or port not in (None, 80, 443)
         or re.search(r"\s", address)
     ):
-        raise NotThere("This is no public web page, so it can't be read.")
+        raise NotThere(PRIVATE)
     return address
 
 
-class _OnlyPublic(httpcore2.AsyncNetworkBackend):
-    """Looks a name up once, refuses private addresses, and connects to what it has checked."""
-
-    def __init__(self) -> None:
-        self._inner = httpcore2.AnyIOBackend()
-
-    async def connect_tcp(self, host: str, port: int, timeout: float | None = None,  # noqa: ASYNC109
-                          local_address: str | None = None,
-                          socket_options: Iterable[Any] | None = None) -> httpcore2.AsyncNetworkStream:  # fmt: skip
-        try:
-            found = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except OSError as error:
-            raise httpcore2.ConnectError(str(error)) from error
-        numbers = list(dict.fromkeys(str(one[4][0]) for one in found))
-        if not numbers or not all(is_public(one) for one in numbers):
-            raise NotThere("This is no public web page, so it can't be read.")
-        problem: Exception | None = None
-        for number in sorted(numbers, key=lambda one: ":" in one)[:3]:
-            try:
-                return await self._inner.connect_tcp(number, port, timeout, local_address, socket_options)
-            except (httpcore2.ConnectError, httpcore2.ConnectTimeout) as error:
-                problem = error
-        raise problem or httpcore2.ConnectError("no address")
-
-    async def connect_unix_socket(self, path: str, timeout: float | None = None,  # noqa: ASYNC109
-                                  socket_options: Iterable[Any] | None = None,
-                                  ) -> httpcore2.AsyncNetworkStream:  # fmt: skip
-        raise httpcore2.ConnectError("not here")
-
-    async def sleep(self, seconds: float) -> None:
-        await asyncio.sleep(seconds)
-
-
-def is_public(number: str) -> bool:
-    address = ipaddress.ip_address(number.split("%")[0])
-    if isinstance(address, ipaddress.IPv6Address):
-        inside = address.ipv4_mapped or address.sixtofour or (address.teredo[1] if address.teredo else None)
-        if address in ipaddress.ip_network("64:ff9b::/96"):  # an old address in a new coat
-            inside = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
-        if inside:
-            return is_public(str(inside))
-    return address.is_global and not address.is_multicast
-
-
 def client() -> httpx2.AsyncClient:
-    transport = httpx2.AsyncHTTPTransport(trust_env=False)
-    transport._pool = httpcore2.AsyncConnectionPool(  # the only way in for another way to connect
-        ssl_context=httpx2.create_ssl_context(), max_connections=4, network_backend=_OnlyPublic()
-    )
-    return httpx2.AsyncClient(transport=transport, headers=WHO, timeout=PATIENCE, follow_redirects=False)
+    # Without a proxy, because one would look the names up itself.
+    http = httpx2.AsyncClient(headers=WHO, timeout=PATIENCE, follow_redirects=False, trust_env=False)
+    return keep_outside(http)
 
 
 async def fetch(http: httpx2.AsyncClient, address: str, stand_in: str = "") -> tuple[str, str, bytes]:
@@ -147,6 +101,8 @@ async def read(address: str, files: "Files", stand_in: str = "") -> str:
         async with asyncio.timeout(PATIENCE * 1.5), httpx2.AsyncClient(headers=WHO) if stand_in else client() as http:
             address, kind, content = await fetch(http, address, stand_in)
     except (httpx2.HTTPError, httpcore2.NetworkError, httpcore2.TimeoutException, TimeoutError, ValueError) as error:
+        if was_led_inside(error):
+            raise NotThere(PRIVATE) from error
         raise Unreadable(type(error).__name__) from error
     title = ""
     if "pdf" in kind or content.startswith(b"%PDF-"):

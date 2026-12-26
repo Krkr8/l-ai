@@ -39,6 +39,10 @@ TEXTS: dict[str, tuple[str, str]] = {
         "The site where you signed in didn't answer. Start the sign-in again in L-Ai.",
         "لم يجب الموقع الذي سجّلت فيه الدخول. ابدأ تسجيل الدخول من جديد في L-Ai.",
     ),
+    "callback.sign_in_inside": (
+        "The site led to a device in your own network, so L-Ai stopped the sign-in.",
+        "قاد الموقع إلى جهاز داخل شبكتك، فأوقف L-Ai تسجيل الدخول.",
+    ),
     "callback.too_late": (
         "This sign-in is no longer open. Start it again in L-Ai.",
         "لم يعد تسجيل الدخول هذا مفتوحًا. ابدأه من جديد في L-Ai.",
