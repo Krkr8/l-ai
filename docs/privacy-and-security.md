@@ -30,7 +30,7 @@ Usage numbers and error reports aren't sent anywhere, because L-Ai doesn't make 
 
 - **Keys and sign-ins** are encrypted. On Windows, your Windows account protects them; on Linux, the keyring of your desktop does. Where there is no keyring, L-Ai asks before it keeps them in a file that only your account can open.
 - **Chats, files and the main file** are not encrypted by L-Ai. Other people with their own account on this computer can't open the folder, but whoever can use your account can read everything in it. Turn on the disk encryption of your system if you want protection from theft.
-- **Backups** are not encrypted either. They hold your chats, but no keys and no sign-ins.
+- **Backups** are not encrypted either, unless you set a password for them under **Settings**, then **Backup**. They hold your chats, but no keys and no sign-ins. With a password, they are locked in the open format [age](https://age-encryption.org), and L-Ai keeps the password like a key, for the backups it makes every week. If you forget it, those backups can't be opened by anyone.
 - **Logs** hold no chats and no keys. They can hold names of folders and models.
 - **What you typed but didn't send** stays on the device where you typed it, so that it's still there after a restart. It isn't in backups.
 - **Deleted chats** stay on the disk for seven days, in case you want them back. Then they are removed for good, with their files. So is a file that you take out of a project. **Recently deleted** in the settings, under **Chats**, lists them. There you can restore them, or remove them at once. Backups you made before still have them.

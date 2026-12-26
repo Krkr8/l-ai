@@ -8,11 +8,27 @@ deleted, so the same backup can be restored twice, and a backup can be restored 
 
 ## What is never in a backup
 
-Keys for models, sign-ins and tokens for connectors, the link of a calendar, the password for other devices and the devices that
+Keys for models, sign-ins and tokens for connectors, the link of a calendar, the password for backups, the password for other devices and the devices that
 are connected are never part of a backup.
 After restoring, enter keys again and sign in to connectors again. A backup also leaves out what belongs to one
 computer only: the folders L-Ai uses, the shortcut, whether L-Ai starts with the computer, which of its own tools are switched on, whether the main file
 may go to cloud models, and the models themselves.
+
+## With a password
+
+When a password for backups is set, the ZIP file is locked as a whole, in the format [age, version 1](https://age-encryption.org/v1),
+for a passphrase. Its name then ends in `.zip.age`. Nothing in this format is made by L-Ai: other programs open such a
+file too, for example [age](https://github.com/FiloSottile/age), which asks for the password:
+
+```sh
+age --decrypt -o backup.zip "L-Ai backup 2026-12-26 21.00.zip.age"
+```
+
+What comes out is the ZIP file that the rest of this page describes. A converter can lock what it writes in the same
+way, with `age --encrypt --passphrase`. The password is used in UTF-8 and in the Unicode form NFC. The work factor may
+be at most 21, and the file isn't in the ASCII form (`--armor`).
+
+Without the password, nothing in the file can be read, and nobody can bring the password back.
 
 ## The files inside
 

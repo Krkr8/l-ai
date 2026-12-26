@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from conftest import Check, World, world
-from l_ai import backup
+from l_ai import backup, locked
 from l_ai.backups import _tidy
 
 Live = Callable[[Check], None]
@@ -487,11 +487,124 @@ def test_only_the_newest_weekly_backups_stay(tmp_path: Path) -> None:
 
         os.utime(made, (stamp, stamp))
     (tmp_path / "L-Ai backup 2026-01-01 10.00.zip").write_bytes(b"x")
+    (tmp_path / "L-Ai weekly backup 2026-01-07.zip.age").write_bytes(b"x")
     _tidy(tmp_path, "weekly")
     assert sorted(one.name for one in tmp_path.iterdir()) == [
         "L-Ai backup 2026-01-01 10.00.zip",
-        *(f"L-Ai weekly backup 2026-01-0{n}.zip" for n in (3, 4, 5, 6)),
+        *(f"L-Ai weekly backup 2026-01-0{n}.zip" for n in (4, 5, 6)),
+        "L-Ai weekly backup 2026-01-07.zip.age",
     ]
+
+
+PASSWORD = "seven green boats"
+
+
+def test_a_backup_with_a_password(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(locked, "WORK", 8)
+
+    for name in ("one", "two"):
+        (tmp_path / name).mkdir()
+
+    async def go() -> None:
+        async with world(tmp_path / "one") as here:
+            here.engine.settings.change({"keys_in_file": True})
+            page = await here.chat("echo")
+            await here.send(page, "A very private thing")
+            await page.finished()
+            state = (await here.http.get("/api/state")).json()
+            assert state["backup"]["protected"] is False
+            for wrong in ("", "short", 12345678, "x" * 201):
+                answer = await here.http.put("/api/backup/password", json={"password": wrong})
+                assert answer.status_code in (400, 413)
+            assert (await here.http.put("/api/backup/password", json={"password": PASSWORD})).status_code == 200
+            state = (await here.http.get("/api/state")).json()
+            assert state["backup"]["protected"] is True and PASSWORD not in json.dumps(state)
+            made = (await here.http.post("/api/backup")).json()
+            assert made["name"].endswith(".zip.age")
+            content = await asyncio.to_thread(Path(made["path"]).read_bytes)
+            assert content.startswith(b"age-encryption.org/v1") and b"backup.json" not in content
+            assert [one.name for one in Path(made["path"]).parent.iterdir()] == [made["name"]], "nothing open beside it"
+            # The one who made it needs no password.
+            looked = (await here.http.post("/api/backup/look", content=content)).json()
+            assert looked["counts"]["chats"] == 1
+
+        async with world(tmp_path / "two") as here:
+            here.engine.settings.change({"keys_in_file": True})
+            looked = (await here.http.post("/api/backup/look", content=content)).json()
+            assert looked == {"token": looked["token"], "locked": True}
+            token = looked["token"]
+            answer = await here.http.post("/api/backup/restore", json={"token": token, "main": None})
+            assert (answer.status_code, answer.json()["problem"]) == (404, "gone"), "not before it is open"
+            answer = await here.http.post("/api/backup/open", json={"token": token, "password": "seven red boats"})
+            assert (answer.status_code, answer.json()["problem"]) == (400, "wrong_password")
+            looked = (await here.http.post("/api/backup/open", json={"token": token, "password": PASSWORD})).json()
+            assert (looked["token"], looked["counts"]["chats"]) == (token, 1)
+            done = (await here.http.post("/api/backup/restore", json={"token": token, "main": None})).json()
+            assert done["added"]["chats"] == 1
+            # New backups must not lie there open only because this is another computer.
+            assert done["protected"] is True and here.engine.backups.as_data()["protected"] is True
+            assert not list(here.engine.backups.uploads.iterdir())
+            before = Path(done["before"]["path"])
+            assert before.suffix == ".zip", "it was made before the password was known here"
+            # Without a password again
+            assert (await here.http.put("/api/backup/password", json={"password": None})).status_code == 200
+            made = (await here.http.post("/api/backup")).json()
+            assert made["name"].endswith(".zip") and zipfile.is_zipfile(made["path"])
+
+    asyncio.run(go())
+
+
+def test_a_backup_is_never_open_when_it_should_be_locked(live: Live, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(locked, "WORK", 8)
+
+    async def check(here: World) -> None:
+        here.engine.settings.change({"keys_in_file": True})
+        await here.http.put("/api/backup/password", json={"password": PASSWORD})
+        here.engine.store.run("DELETE FROM secrets")  # as when the keyring can't open it any more
+        answer = await here.http.post("/api/backup")
+        assert (answer.status_code, answer.json()["problem"]) == (400, "password_gone")
+        folder = here.engine.backups.folder()
+        assert not folder.exists() or not list(folder.iterdir())
+
+    live(check)
+
+
+def test_a_damaged_locked_backup_is_refused(live: Live, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(locked, "WORK", 8)
+
+    async def check(here: World) -> None:
+        def seal(data: bytes) -> bytes:
+            out = io.BytesIO()
+            with locked.Lock(out, PASSWORD) as box:
+                box.write(data)
+            return out.getvalue()
+
+        whole = seal(zipped({"backup.json": HEAD}))
+        for content, problem in (
+            (whole[:-3], "backup_damaged"),
+            (seal(b"no backup at all"), "backup_damaged"),
+            (whole[:40], "backup_damaged"),
+        ):
+            looked = await here.http.post("/api/backup/look", content=content)
+            assert looked.status_code == 200 and looked.json()["locked"]
+            answer = await here.http.post(
+                "/api/backup/open", json={"token": looked.json()["token"], "password": PASSWORD}
+            )
+            assert (answer.status_code, answer.json()["problem"]) == (400, problem)
+            assert not list(here.engine.backups.uploads.iterdir()), "nothing of it stays"
+        looked = (await here.http.post("/api/backup/look", content=whole)).json()
+        await here.http.post("/api/backup/forget", json={"token": looked["token"]})
+        assert not list(here.engine.backups.uploads.iterdir())
+        # The password that is known here is tried first. Another one is asked for.
+        here.engine.settings.change({"keys_in_file": True})
+        for known, still_locked in (("another password", True), (PASSWORD, False)):
+            await here.http.put("/api/backup/password", json={"password": known})
+            looked = (await here.http.post("/api/backup/look", content=whole)).json()
+            assert ("locked" in looked) is still_locked
+        looked = await here.http.post("/api/backup/look", content=whole[:-3])
+        assert (looked.status_code, looked.json()["problem"]) == (400, "backup_damaged")
+
+    live(check)
 
 
 def test_the_example_in_the_documentation_works(live: Live, tmp_path: Path) -> None:

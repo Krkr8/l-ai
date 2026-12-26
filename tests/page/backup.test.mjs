@@ -55,6 +55,54 @@ describe("backups", { concurrency: process.env.CI ? 1 : 2 }, () => {
     assert.deepEqual(second.problems, []);
   });
 
+  it("can have a password, and open nowhere without it", async (t) => {
+    const first = await world(t, { model: "echo", chats: [4], settings: { keys_in_file: true } });
+    await settings(first.page);
+    const section = first.page.locator("#backup");
+    await section.getByText("whoever gets the file can read your chats").waitFor();
+    await section.getByRole("button", { name: "Set a password" }).click();
+    const asked = first.page.getByRole("dialog", { name: "Password for backups" });
+    const type = async (one, again) => {
+      await asked.getByLabel("Password", { exact: true }).fill(one);
+      await asked.getByLabel("The same password once more").fill(again);
+      await asked.getByRole("button", { name: "Save" }).click();
+    };
+    await type("seven green boats", "seven green goats");
+    await asked.getByText("The two passwords aren't the same.").waitFor();
+    await type("boats", "boats");
+    await asked.getByText("Use at least 8 letters or digits.").waitFor();
+    await first.page.screenshot({ path: `${shots}/backup-password.png` });
+    await type("seven green boats", "seven green boats");
+    await asked.waitFor({ state: "detached" });
+    await section.getByText("New backups open only with your password.").waitFor();
+    await section.getByRole("button", { name: "Make a backup now" }).click();
+    await section.getByText(/^Saved as “L-Ai backup .*\.zip\.age”\.$/).waitFor();
+    const folder = join(first.engine.data, "Documents", "L-Ai backups");
+    const [made] = readdirSync(folder);
+
+    const { page, problems } = await world(t, { model: "echo", settings: { keys_in_file: true } });
+    await settings(page);
+    await page.locator("#backup input[type=file]").setInputFiles(join(folder, made));
+    const sheet = page.getByRole("dialog", { name: "Restore a backup" });
+    await sheet.getByText("This backup opens only with its password.").waitFor();
+    await sheet.getByLabel("Password").fill("seven red boats");
+    await page.keyboard.press("Enter");
+    await sheet.getByRole("alert").getByText("This isn't the password of this backup.").waitFor();
+    await page.screenshot({ path: `${shots}/backup-locked.png` });
+    await sheet.getByLabel("Password").fill("seven green boats");
+    await sheet.getByRole("button", { name: "Open" }).click();
+    await sheet.getByRole("button", { name: "Restore", exact: true }).click();
+    await sheet.getByText("New backups open with the same password.").waitFor();
+    await sheet.getByRole("button", { name: "Done" }).click();
+    // Without one again
+    await page.locator("#backup").getByText("New backups open only with your password.").waitFor();
+    await page.locator("#backup .setting", { hasText: "Password" }).getByRole("button").click();
+    await page.getByRole("button", { name: "Stop using a password" }).click();
+    await page.getByRole("button", { name: "Set a password" }).waitFor();
+    assert.deepEqual(first.problems, []);
+    assert.deepEqual(problems, []);
+  });
+
   it("asks a restored connector what it can do before it is used", async (t) => {
     const first = await world(t, { model: "echo", connectors: { Tasks: "tasks" } });
     await settings(first.page);

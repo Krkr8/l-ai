@@ -114,7 +114,8 @@ class Engine:
         self.notes_api = NotesApi(self.chats, self.main, self.projects, self.files, search)
         self.models_api = ModelsApi(self.sources, self.replies, Usage(shell is not None))
         self.backups = Backups(
-            self.store, self.hub, self.settings, self.chats, self.main, self.files, self.projects, self.sources, folder
+            self.store, self.hub, self.settings, self.chats, self.main, self.files, self.projects, self.sources, vault,
+            folder,
         )  # fmt: skip
         self.api.backups = self.backups
         self.api.deleted = self.deleted

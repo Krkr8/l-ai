@@ -20,6 +20,7 @@ from .chats import Chats
 from .dealing import Turns, wrapped
 from .files import Files
 from .hub import Hub
+from .locked import Broken, WrongPassword, is_locked, unlock
 from .mainfile import CantSave, MainFile
 from .models import ToolCall, Turn
 from .own.reminders import MOST as MOST_REMINDERS
@@ -29,6 +30,7 @@ from .settings import Settings
 from .sources import Sources
 from .store import Store, new_id
 from .toolbox import name_for
+from .vault import NoKeyring, Vault
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +39,8 @@ KEEP = {"weekly": 4, "before": 3}  # the newest of each kind stay
 NAMES = {"now": "L-Ai backup", "weekly": "L-Ai weekly backup", "before": "L-Ai before restoring"}
 UPLOAD_LARGEST = 64_000_000_000  # bytes
 UPLOADS_KEPT = 60 * 60  # seconds
+SECRET = "backup:password"  # noqa: S105 - only what it is called in the vault
+SHORTEST = 8  # letters of a password
 LOOKED = ("done", "unsure", "not_sent", "refused")  # how a lookup ended that was really tried
 
 
@@ -52,7 +56,7 @@ class CantBackUp(Exception):
 class Backups:
     def __init__(
         self, store: Store, hub: Hub, settings: Settings, chats: Chats, main: MainFile, files: Files,
-        projects: Projects, sources: Sources, data: Path,
+        projects: Projects, sources: Sources, vault: Vault, data: Path,
     ) -> None:  # fmt: skip
         self.store = store
         self.hub = hub
@@ -62,9 +66,11 @@ class Backups:
         self.files = files
         self.projects = projects
         self.sources = sources
+        self.vault = vault
         self.data = data
         self.uploads = data / "restoring"
         self.busy = False
+        self._typed: dict[str, str] = {}  # upload: the password that opened it, until it is restored
         shutil.rmtree(self.uploads, ignore_errors=True)  # from before the last start
 
     def folder(self) -> Path:
@@ -77,10 +83,37 @@ class Backups:
             "last": self.store.setting("backup_last"),
             "problem": self.store.setting("backup_problem"),
             "busy": self.busy,
+            "protected": self.protected,
         }
 
     def tell(self) -> None:
         self.hub.tell("backup", backup=self.as_data())
+
+    # --- the password
+
+    @property
+    def protected(self) -> bool:
+        return bool(self.store.setting("backup_protected", False))
+
+    async def protect(self, password: str | None) -> dict[str, Any]:
+        """From now on, backups open only with this password. It is kept for those that are made every week."""
+        if password is None:
+            self.vault.forget(SECRET)
+        elif len(password) < SHORTEST:
+            raise CantBackUp("password_short")
+        else:
+            await self.vault.keep(SECRET, password)
+        self.store.set("backup_protected", password is not None)
+        self.tell()
+        return {}
+
+    async def _password(self) -> str | None:
+        if not self.protected:
+            return None
+        password = await self.vault.get(SECRET)
+        if password is None:
+            raise CantBackUp("password_gone")  # an open backup would be worse than none
+        return password
 
     # --- making one
 
@@ -89,13 +122,16 @@ class Backups:
         folder = self.folder()
         stamp = datetime.now().strftime("%Y-%m-%d %H.%M" if kind != "weekly" else "%Y-%m-%d")
         settings = {name: self.settings[name] for name in SETTINGS}
+        password = await self._password()
         self.busy = True
         self.tell()
         try:
             await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
-            path = _free(folder, f"{NAMES[kind]} {stamp}")
+            path = _free(folder, f"{NAMES[kind]} {stamp}", ".zip.age" if password else ".zip")
             await asyncio.to_thread(check_room, folder, await asyncio.to_thread(self._size))
-            counts = await asyncio.to_thread(write, self.data, path, self.main.text, settings, f"L-Ai {__version__}")
+            counts = await asyncio.to_thread(
+                write, self.data, path, self.main.text, settings, f"L-Ai {__version__}", password
+            )
             if kind != "before":
                 self.store.set("backup_last", time.time())
             self.store.set("backup_problem", None)
@@ -142,7 +178,8 @@ class Backups:
     # --- restoring
 
     async def take(self, content: AsyncIterator[bytes]) -> dict[str, Any]:
-        """Takes in a file that may be a backup, and says what is in it. Nothing is restored yet."""
+        """Takes in a file that may be a backup, and says what is in it, or that it is locked. Nothing is restored
+        yet."""
         await asyncio.to_thread(self.uploads.mkdir, parents=True, exist_ok=True)
         await asyncio.to_thread(self._forget_old)
         token = secrets.token_hex(12)
@@ -156,21 +193,69 @@ class Backups:
                     if size > UPLOAD_LARGEST:
                         raise CantBackUp("too_big")
                     await asyncio.to_thread(file.write, part)
-            unfinished.replace(path)
-            plan = await asyncio.to_thread(read, path)
-        except Damaged as error:
+            locked = await asyncio.to_thread(is_locked, unfinished)
+            unfinished.replace(self._locked(token) if locked else path)
+        except OSError as error:
+            raise CantBackUp("no_room" if error.errno == errno.ENOSPC else "cant_write", str(error)) from error
+        finally:
+            unfinished.unlink(missing_ok=True)
+        if not locked:
+            return await self._look(token)
+        known = await self.vault.get(SECRET) if self.protected else None
+        if known:
+            try:
+                return await self.open(token, known)
+            except CantBackUp as problem:
+                if problem.code != "wrong_password":  # it may have another one
+                    raise
+        return {"token": token, "locked": True}
+
+    async def open(self, token: str, password: str) -> dict[str, Any]:
+        """Says what is in a locked file. With a wrong password, the person can try once more."""
+        path, locked = self._upload(token), self._locked(token)
+        if not locked.is_file():
+            raise CantBackUp("gone")
+
+        def unlocked() -> None:
+            check_room(self.data, locked.stat().st_size)
+            with locked.open("rb") as file, path.open("wb") as out:
+                unlock(file, password, out)
+
+        try:
+            await asyncio.to_thread(unlocked)
+        except WrongPassword as error:
             path.unlink(missing_ok=True)
+            raise CantBackUp("wrong_password") from error
+        except Broken as error:
+            self.forget(token)
+            raise CantBackUp("backup_damaged", str(error)) from error
+        except NoRoom as error:
+            self.forget(token)
+            raise CantBackUp("no_room") from error
+        except OSError as error:
+            self.forget(token)
+            raise CantBackUp("no_room" if error.errno == errno.ENOSPC else "cant_write", str(error)) from error
+        except BaseException:
+            self.forget(token)
+            raise
+        locked.unlink(missing_ok=True)
+        self._typed[token] = password
+        return await self._look(token)
+
+    async def _look(self, token: str) -> dict[str, Any]:
+        try:
+            plan = await asyncio.to_thread(read, self._upload(token))
+        except Damaged as error:
+            self.forget(token)
             log.info("not restored: %s", error)
             # Where the mistake is helps whoever wrote the file, but not somebody who picked a wrong one.
             raise CantBackUp("backup_damaged", "" if isinstance(error, Foreign) else str(error)) from error
         except OSError as error:
-            path.unlink(missing_ok=True)
-            raise CantBackUp("no_room" if error.errno == errno.ENOSPC else "cant_write", str(error)) from error
+            self.forget(token)
+            raise CantBackUp("cant_write", str(error)) from error
         except BaseException:
-            path.unlink(missing_ok=True)
+            self.forget(token)
             raise
-        finally:
-            unfinished.unlink(missing_ok=True)
         return {"token": token, **plan.about(), "main": self._main_choice(plan)}
 
     def _main_choice(self, plan: Plan) -> str:
@@ -182,18 +267,24 @@ class Backups:
         return "take" if self.main.unfilled else "ask"
 
     def _forget_old(self) -> None:
-        for one in self.uploads.glob("*.zip"):
+        for one in [*self.uploads.glob("*.zip"), *self.uploads.glob("*.age")]:
             with contextlib.suppress(OSError):
                 if time.time() - one.stat().st_mtime > UPLOADS_KEPT:
                     one.unlink()
+                    self._typed.pop(one.stem, None)
 
     def forget(self, token: str) -> None:
         self._upload(token).unlink(missing_ok=True)
+        self._locked(token).unlink(missing_ok=True)
+        self._typed.pop(token, None)
 
     def _upload(self, token: str) -> Path:
         if not token.isalnum() or len(token) != 24:
             raise CantBackUp("gone")
         return self.uploads / f"{token}.zip"
+
+    def _locked(self, token: str) -> Path:
+        return self._upload(token).with_suffix(".age")
 
     async def restore(self, token: str, take_main: bool | None) -> dict[str, Any]:
         """Saves how everything is now, then adds what is in the backup. [take_main]: the main file of the backup is
@@ -218,20 +309,27 @@ class Backups:
             raise CantBackUp("no_room" if error.errno == errno.ENOSPC else "cant_write", str(error)) from error
         finally:
             self.busy = False
-            path.unlink(missing_ok=True)  # to try again, the person chooses the file again
+            password = self._typed.get(token)
+            self.forget(token)  # to try again, the person chooses the file again
         main = False
         if plan.main is not None and plan.main.strip() and plan.main.strip() != self.main.text.strip():
             use = self.main.unfilled if take_main is None else take_main
             with contextlib.suppress(CantSave):
                 self.main.from_backup(plan.main, use)
                 main = use
+        if password and not self.protected:
+            # On another computer, the next backups must not lie there open: nobody would notice.
+            with contextlib.suppress(NoKeyring, CantBackUp):
+                await self.protect(password)
         self.hub.tell("settings", settings=self.settings.all())
         self.hub.tell("anew")  # every page loads everything again
         self.tell()
-        return {"added": added, "main": main, "before": before}
+        return {
+            "added": added, "main": main, "before": before, "protected": self.protected if password else None,
+        }  # fmt: skip
 
 
-def _free(folder: Path, name: str, ending: str = ".zip") -> Path:
+def _free(folder: Path, name: str, ending: str) -> Path:
     """A name that isn't taken yet."""
     path = folder / f"{name}{ending}"
     number = 2
@@ -244,7 +342,8 @@ def _free(folder: Path, name: str, ending: str = ".zip") -> Path:
 def _tidy(folder: Path, kind: str) -> None:
     if kind not in KEEP:
         return
-    found = sorted(folder.glob(f"{NAMES[kind]} *.zip"), key=lambda one: one.stat().st_mtime)
+    made = [one for ending in (".zip", ".zip.age") for one in folder.glob(f"{NAMES[kind]} *{ending}")]
+    found = sorted(made, key=lambda one: one.stat().st_mtime)
     for old in found[: -KEEP[kind]]:
         with contextlib.suppress(OSError):
             old.unlink()

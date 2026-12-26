@@ -16,6 +16,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - **Details** below a reply: how much the model read and wrote, how fast a model on your computer wrote it, and what it cost when the provider says so, as OpenRouter does.
 - **Size** in the settings of the desktop app, under **On this desktop**: how large the text and everything else in the window is. Ctrl with + and − changes it too.
 - The first start offers to save everything in a backup every week. It stays off until you want it.
+- A password for backups, in the settings under **Backup**. Whoever gets such a file can read nothing without it. The format is open, so other programs can open it with the password too.
 
 ### Changed
 

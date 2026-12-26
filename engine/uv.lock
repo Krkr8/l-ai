@@ -300,7 +300,7 @@ name = "l-ai-engine"
 version = "0.4.0"
 source = { editable = "." }
 dependencies = [
-    { name = "cryptography", marker = "sys_platform == 'linux'" },
+    { name = "cryptography" },
     { name = "httpx2" },
     { name = "icalendar" },
     { name = "jsonschema" },
@@ -325,7 +325,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cryptography", marker = "sys_platform == 'linux'", specifier = "==51.0.1" },
+    { name = "cryptography", specifier = "==51.0.1" },
     { name = "httpx2", specifier = "==2.18.1" },
     { name = "icalendar", specifier = "==7.3.3" },
     { name = "jsonschema", specifier = "==4.26.0" },

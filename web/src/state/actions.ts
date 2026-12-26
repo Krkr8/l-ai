@@ -125,9 +125,16 @@ export const addUpload = async (name: string, file: Blob) =>
   (await ask<{ file: FileBrief }>("POST", `/files?name=${encodeURIComponent(name)}`, file)).file;
 export const makeBackup = () => ask<Saved & { size: number }>("POST", "/backup");
 export const showSaved = (path: string) => ask("POST", "/backup/show", { path });
-export const lookAtBackup = (file: Blob) => ask<Looked>("POST", "/backup/look", file);
+/** null: the next ones open without one again. */
+export const protectBackups = (password: string | null) => ask("PUT", "/backup/password", { password });
+export const lookAtBackup = (file: Blob) =>
+  ask<Looked | { token: string; locked: true }>("POST", "/backup/look", file);
+export const openBackup = (token: string, password: string) =>
+  ask<Looked>("POST", "/backup/open", { token, password });
+/** `protected` says whether new backups open only with the password of this one. null: it had none. */
+type Restored = { added: Looked["counts"]; main: boolean; protected: boolean | null };
 export const restoreBackup = (token: string, main: "take" | "keep" | null) =>
-  ask<{ added: Looked["counts"]; main: boolean }>("POST", "/backup/restore", { token, main });
+  ask<Restored>("POST", "/backup/restore", { token, main });
 export const seenDamage = () => ask("POST", "/damaged/seen");
 export const forgetBackup = (token: string) => ask("POST", "/backup/forget", { token });
 /** In the app the file is saved where downloads go. Elsewhere the browser keeps it, from the address. */

@@ -29,7 +29,9 @@ class BackupApi:
         return [
             route("/backup", self.make, "POST", here=True),
             route("/backup/show", self.show, "POST", here=True),
+            route("/backup/password", self.password, "PUT", here=True),
             route("/backup/look", self.look, "POST", here=True),
+            route("/backup/open", self.open, "POST", here=True),
             route("/backup/restore", self.restore, "POST", here=True),
             route("/backup/forget", self.forget, "POST", here=True),
             route("/chats/{chat}/markdown", self.download),
@@ -47,6 +49,16 @@ class BackupApi:
             return {}
 
         return await self._done(show())
+
+    async def password(self, request: Request) -> Response:
+        """null takes it away again."""
+        values = await body(request)
+        password = None if values.get("password", "") is None else words(values, "password")
+        return await self._done(self.backups.protect(password))
+
+    async def open(self, request: Request) -> Response:
+        values = await body(request)
+        return await self._done(self.backups.open(words(values, "token", 100), words(values, "password")))
 
     async def look(self, request: Request) -> Response:
         """The file itself is the body."""
