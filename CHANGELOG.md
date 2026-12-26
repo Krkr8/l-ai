@@ -26,6 +26,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - A page with all chats, where you archive, move or delete several at once. It opens with the button beside **Chats** in the sidebar.
 - **Show details** in the settings, under **Version and updates**: what helps others to find a mistake, to copy into a report. It has the version, your system and the last errors, and nothing about you.
 - **Chats from ChatGPT or Claude** in the settings, under **Chats**: choose the ZIP file with your data that they send you, and your chats are added, with the pictures and files in it. You see what is in it first, and choosing it twice adds nothing twice.
+- Two more models by Google to choose from: Gemma 4 E4B, suggested for most computers, and Gemma 4 26B for graphics cards with 16 GB or more.
 
 ### Changed
 
