@@ -71,6 +71,8 @@ CHOICES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "speech": ("auto", _one_of("auto", *SPOKEN)),  # what the person speaks into the microphone
     "graphics": ("auto", _one_of("auto", "vulkan", "cuda", "cpu")),
     "rest_after": (15, _one_of(0, 5, 15, 30, 60)),  # minutes until an unused model leaves the memory; 0: never
+    # How many tokens of a chat a model on this computer holds; 0: as many as fit well
+    "room": (0, _one_of(0, 8192, 16_384, 32_768, 65_536, 131_072)),
     "models_folder": (None, _folder_or_nothing),
     "cloud_known": (False, _one_of(True, False)),  # whether the person was told what a cloud model means
     "main_to_clouds": (False, _one_of(True, False)),  # whether cloud models get the main file too

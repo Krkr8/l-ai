@@ -989,6 +989,12 @@ export const ar: Words = {
   "settings.rest_minutes": { few: "{count} دقائق", other: "{count} دقيقة" },
   "settings.rest_hour": "ساعة واحدة",
   "settings.rest_never": "يبقى محمّلًا",
+  "settings.room": "المساحة المتاحة للمحادثة",
+  "settings.room_why":
+    "عندما تطول المحادثة، يلخّص L-Ai الجزء الأقدم منها للنموذج. المساحة الأكبر تأخذ ذاكرة أكثر، وتبدأ المحادثات الطويلة أبطأ.",
+  "settings.room_auto": "الخيار الأفضل",
+  "settings.room_auto_now": "الخيار الأفضل (الآن نحو {count} صفحة)",
+  "settings.room_pages": "نحو {count} صفحة",
   "settings.graphics": "يعمل على",
   "settings.graphics_auto": "الخيار الأفضل",
   "settings.graphics_vulkan": "بطاقة الرسوميات (Vulkan)",

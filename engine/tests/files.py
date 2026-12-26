@@ -16,8 +16,10 @@ def gguf(
     size: int = 0,
     tools: bool = False,
     tables: tuple[tuple[str, int], ...] = (),
+    more: dict[str, int | list[int]] | None = None,
 ) -> Path:
-    """[tables] are the parts of the model with their sizes. They lie one after the other at the end."""
+    """[tables] are the parts of the model with their sizes. They lie one after the other at the end. [more] says how
+    it is built."""
     template = "{% if enable_thinking %}<think>{% endif %}" + ("{% if tools %}{% endif %}" if tools else "")
     facts = [
         _text("general.architecture") + struct.pack("<I", 8) + _text(kind),
@@ -28,6 +30,11 @@ def gguf(
         _text("tokenizer.ggml.tokens") + struct.pack("<IIQ", 9, 8, 3) + _text("x") * 3,
         _text("tokenizer.chat_template") + struct.pack("<I", 8) + _text(template),
     ]
+    for fact, value in (more or {}).items():
+        if isinstance(value, int):
+            facts.append(_text(f"{kind}.{fact}") + struct.pack("<II", 4, value))
+        else:
+            facts.append(_text(f"{kind}.{fact}") + struct.pack(f"<IIQ{len(value)}I", 9, 4, len(value), *value))
     list_, at = b"", 0
     for table, long in tables:
         list_ += _text(table) + struct.pack("<IQIQ", 1, long, 24, at)

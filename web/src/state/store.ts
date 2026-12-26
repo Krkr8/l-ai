@@ -54,6 +54,7 @@ let known: Known = {
     graphics: "auto",
     speech: "auto",
     rest_after: 15,
+    room: 0,
     models_folder: null,
     cloud_known: false,
     main_to_clouds: false,

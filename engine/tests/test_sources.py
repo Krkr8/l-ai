@@ -125,7 +125,9 @@ def test_ollama_holds_enough_and_thinks_when_asked(live: Live) -> None:
         quick = await ask(world, f"{source['id']}/thinking:latest")
         assert (said(quick, "thought"), said(quick)) == ("", "The answer is 42.")
         assert world.models.log[-1]["body"]["options"]["num_ctx"] == 16_384
+        await world.http.patch("/api/settings", json={"room": 65_536})
         slow = await ask(world, f"{source['id']}/thinking:latest", think=True)
+        assert world.models.log[-1]["body"]["options"]["num_ctx"] == 65_536
         assert said(slow, "thought").startswith("Let me think")
         error = await ask(world, f"{source['id']}/error-inside:latest")
         assert (said(error), error["problem"]["kind"]) == ("It starts well but ", "failed")

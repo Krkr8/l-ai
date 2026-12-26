@@ -8,7 +8,7 @@ import pytest
 from files import gguf
 from l_ai import catalog
 from l_ai.computer import GB, Card, Computer
-from l_ai.gguf import NotAModel, eyes_for, for_the_card, is_first, read
+from l_ai.gguf import NotAModel, eyes_for, for_the_card, is_first, note, read
 from l_ai.sources import drives, look_into
 
 
@@ -102,3 +102,20 @@ def test_word_tables_need_no_room_on_a_card(tmp_path: Path) -> None:
     broken = tmp_path / "c.gguf"
     broken.write_bytes(whole.read_bytes()[:150])
     assert for_the_card(broken) == 150
+
+
+def test_how_much_a_model_needs_for_its_notes(tmp_path: Path) -> None:
+    """Measured with llama.cpp: Qwen3.5 4B takes 256 MiB for 8192 tokens, and 1 GiB for 32768."""
+    qwen: dict[str, int | list[int]] = {
+        "block_count": 32, "embedding_length": 2560, "attention.head_count": 16, "attention.head_count_kv": 4,
+        "attention.key_length": 256, "attention.value_length": 256, "full_attention_interval": 4,
+    }  # fmt: skip
+    assert note(gguf(tmp_path / "a.gguf", more=qwen)) * 8192 == 256 * 1024**2
+    plain: dict[str, int | list[int]] = {"block_count": 2, "embedding_length": 64, "attention.head_count": 8}
+    assert note(gguf(tmp_path / "b.gguf", more=plain)) == 2 * 8 * (8 + 8) * 2
+    apart: dict[str, int | list[int]] = {**plain, "attention.head_count_kv": [4, 0]}
+    assert note(gguf(tmp_path / "c.gguf", more=apart)) == 4 * (8 + 8) * 2, "some parts keep no notes"
+    assert note(gguf(tmp_path / "d.gguf")) == 0, "it doesn't say"
+    broken = tmp_path / "e.gguf"
+    broken.write_bytes(b"GGUF")
+    assert note(broken) == 0

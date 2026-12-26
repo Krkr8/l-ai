@@ -242,10 +242,18 @@ function NewKey({ source, done }: { source: Source; done: () => void }) {
 // --- how they run here
 
 const RESTS = [5, 15, 30, 60, 0] as const;
+const ROOMS = [0, 8192, 16384, 32768, 65536, 131072] as const;
+const PAGE = 8192 / 25; // tokens
 
 function rest(minutes: Settings["rest_after"]): string {
   if (minutes === 0) return t("settings.rest_never");
   return minutes === 60 ? t("settings.rest_hour") : t("settings.rest_minutes", { count: minutes });
+}
+
+/** [now]: what the model that runs was given. */
+function room(tokens: Settings["room"], now: number): string {
+  if (tokens) return t("settings.room_pages", { count: tokens / PAGE });
+  return now ? t("settings.room_auto_now", { count: Math.round(now / PAGE) }) : t("settings.room_auto");
 }
 
 function inMemory(local: Local, name: string): string {
@@ -284,6 +292,18 @@ function ThisComputer() {
           value={settings.rest_after}
           options={RESTS.map((minutes) => ({ value: minutes, name: rest(minutes) }))}
           change={(rest_after) => attempt(actions.changeSettings({ rest_after }))}
+        />
+      </div>
+      <div className="setting">
+        <label htmlFor={`${base}-room`}>
+          {t("settings.room")}
+          <small>{t("settings.room_why")}</small>
+        </label>
+        <Choice
+          id={`${base}-room`}
+          value={settings.room}
+          options={ROOMS.map((one) => ({ value: one, name: room(one, settings.room ? 0 : local.limit) }))}
+          change={(room) => attempt(actions.changeSettings({ room }))}
         />
       </div>
       <div className="setting">
