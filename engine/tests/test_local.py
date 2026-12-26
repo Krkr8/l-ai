@@ -137,6 +137,7 @@ def test_a_model_starts_when_it_is_chosen(live: Live, tmp_path: Path) -> None:
         assert (await world.http.post("/api/soon", json={"model": "here/gone"})).status_code == 409
 
         # The program is fetched for a question, not for a look at the list.
+        await other.until(lambda: not world.engine.replies.titles and not server.users)  # it still names the chat
         shutil.rmtree(server.programs / f"llama-{catalog.BUILD}-cpu")
         await server.rest()
         await world.http.post("/api/soon", json=wren)

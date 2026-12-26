@@ -5,7 +5,6 @@ import os
 import socket
 import subprocess
 import sys
-import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -107,11 +106,10 @@ def test_only_this_user_can_read_the_secret(start: Start, tmp_path: Path) -> Non
 
 def test_a_crash_in_the_middle_of_a_reply_loses_nothing(start: Start, tmp_path: Path) -> None:
     fakes = Path(__file__).parents[2] / "tests" / "fakes" / "model_server.py"
-    with socket.socket() as free:
-        free.bind(("127.0.0.1", 0))
-        fake_port = free.getsockname()[1]
-    fake = subprocess.Popen([sys.executable, str(fakes), "--port", str(fake_port)])
+    fake = subprocess.Popen([sys.executable, str(fakes), "--port", "0"], stdout=subprocess.PIPE, text=True)
     try:
+        assert fake.stdout
+        fake_port = int(fake.stdout.readline())
         data = tmp_path / "data"
         data.mkdir()
         store = Store(data)
@@ -123,12 +121,6 @@ def test_a_crash_in_the_middle_of_a_reply_loses_nothing(start: Start, tmp_path: 
         )
         store.set("model", "fake/slow")
         store.close()
-        for _ in range(100):
-            try:
-                httpx2.get(f"{address}/models")
-                break
-            except httpx2.HTTPError:
-                time.sleep(0.05)
 
         engine, hello = start()
         with sign_in(hello["ready"]) as page:

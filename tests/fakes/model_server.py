@@ -5,7 +5,6 @@ Run it with `uv run --project engine python tests/fakes/model_server.py --port 9
 what happens; see `script`. So does the key: `wrong` and `empty` are refused. `GET /log` lists what was asked and whether the asker left early.
 """
 
-import argparse
 import asyncio
 import json
 import re
@@ -14,7 +13,6 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
 
-import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
@@ -575,7 +573,6 @@ class FakeModels:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=9100)
-    options = parser.parse_args()
-    uvicorn.run(FakeModels().app(), host="127.0.0.1", port=options.port, log_level="warning")
+    from serving import serve
+
+    serve(FakeModels().app(), 9100)

@@ -136,15 +136,12 @@ export class Engine {
 
 /** One of the fake servers: `model` or `connector`. */
 export async function startFake(kind) {
-  const port = await freePort();
+  const fake = start([join(root, `tests/fakes/${kind}_server.py`), "--port", "0"]);
+  const port = await new Promise((done, failed) => {
+    createInterface({ input: fake.stdout }).once("line", done);
+    fake.once("exit", () => failed(new Error(`the fake ${kind} server ended`)));
+  });
   const address = `http://127.0.0.1:${port}`;
-  const fake = start([join(root, `tests/fakes/${kind}_server.py`), "--port", String(port)]);
-  const answers = () =>
-    fetch(`${address}/${kind === "model" ? "log" : "control"}`).then(
-      () => true,
-      () => false,
-    );
-  await until(answers, `the fake ${kind} server`);
   const gone = new Promise((done) => fake.once("exit", done));
   return {
     address,

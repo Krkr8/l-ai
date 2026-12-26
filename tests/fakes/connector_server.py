@@ -16,7 +16,6 @@ calendar at `/calendar/home.ics`.
 Run it with `uv run --project engine python tests/fakes/connector_server.py --port 9200`.
 """
 
-import argparse
 import asyncio
 import base64
 import hashlib
@@ -29,7 +28,6 @@ from datetime import date, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import (
@@ -670,6 +668,6 @@ def _streamed(id: Any, result: dict[str, Any], headers: dict[str, str] | None = 
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=9200)
-    uvicorn.run(FakeConnectors().app(), host="127.0.0.1", port=parser.parse_args().port, log_level="warning")
+    from serving import serve
+
+    serve(FakeConnectors().app(), 9200)
