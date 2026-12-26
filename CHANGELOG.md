@@ -46,6 +46,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - Reminders and scheduled messages go on after a mistake, such as a full disk. One could stop them until the next start.
 - In languages other than English, German and Arabic, the assistant can set reminders and use the weather, the calendar and its other tools too.
 - On a computer with a slow disk, L-Ai no longer stands still for some seconds when the assistant uses a tool for the first time.
+- Speaking works on Windows when the name of your account has letters that Windows isn't set up for, such as Arabic ones.
 
 ## [0.4.0] - 2026-12-25
 

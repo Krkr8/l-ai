@@ -106,8 +106,11 @@ class Speech:
         await asyncio.to_thread(check, recording)
         seconds = len(recording) / 2 / RATE
         threads = min(4, max(2, (os.cpu_count() or 4) // 2))  # with more, a laptop only gets slower
+        # Seen from where it runs: on Windows it can't open a path with letters that the system isn't set up for, and
+        # the name of the person's account can have some.
+        model = os.path.join("..", MODEL.name)
         parts = [
-            str(self.home / PROGRAM), "--model", str(self.folder / MODEL.name), "--file", "-", "--language", language,
+            str(self.home / PROGRAM), "--model", model, "--file", "-", "--language", language,
             "--output-txt", "--no-timestamps", "--no-prints", "--suppress-nst", "--threads", str(threads),
             "--beam-size", "1", "--best-of", "1",
         ]  # fmt: skip
