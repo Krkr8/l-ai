@@ -113,10 +113,14 @@ export const decide = (message: string, part: number, add: boolean) =>
 
 export const createProject = async (name: string) =>
   (await ask<{ project: Project }>("POST", "/projects", { name })).project;
-export const changeProject = (project: string, changes: Partial<Omit<Project, "id">>) =>
+export const changeProject = (project: string, changes: Partial<Omit<Project, "id" | "files">>) =>
   ask("PATCH", `/projects/${project}`, changes);
 export const deleteProject = (project: string) => ask("DELETE", `/projects/${project}`);
 export const restoreProject = (project: string) => ask("POST", `/projects/${project}/restore`);
+export const addProjectFile = (project: string, file: string) =>
+  ask("POST", `/projects/${project}/files`, { file });
+export const removeProjectFile = (project: string, file: string) =>
+  ask("DELETE", `/projects/${project}/files/${file}`);
 export const addUpload = async (name: string, file: Blob) =>
   (await ask<{ file: FileBrief }>("POST", `/files?name=${encodeURIComponent(name)}`, file)).file;
 export const makeBackup = () => ask<Saved & { size: number }>("POST", "/backup");

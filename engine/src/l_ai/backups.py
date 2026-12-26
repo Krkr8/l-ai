@@ -24,6 +24,7 @@ from .mainfile import CantSave, MainFile
 from .models import ToolCall, Turn
 from .own.reminders import MOST as MOST_REMINDERS
 from .own.reminders import following, written
+from .projects import CantAdd, Projects
 from .settings import Settings
 from .sources import Sources
 from .store import Store, new_id
@@ -51,7 +52,7 @@ class CantBackUp(Exception):
 class Backups:
     def __init__(
         self, store: Store, hub: Hub, settings: Settings, chats: Chats, main: MainFile, files: Files,
-        sources: Sources, data: Path,
+        projects: Projects, sources: Sources, data: Path,
     ) -> None:  # fmt: skip
         self.store = store
         self.hub = hub
@@ -59,6 +60,7 @@ class Backups:
         self.chats = chats
         self.main = main
         self.files = files
+        self.projects = projects
         self.sources = sources
         self.data = data
         self.uploads = data / "restoring"
@@ -255,6 +257,7 @@ class Restoring:
         self.store = backups.store
         self.chats = backups.chats
         self.files = backups.files
+        self.projects = backups.projects
         self.sources = backups.sources
         self.settings = backups.settings
         self.turns = Turns(self.store)
@@ -272,6 +275,8 @@ class Restoring:
                 self._project(one)
             for one in self.plan.files:
                 self._file(one)
+            for one in self.plan.projects:
+                self._project_files(one)
             today = self.store.one("SELECT id FROM chats WHERE kind = 'today' AND deleted_at IS NULL")
             today_id = today["id"] if today else None
             for one in self.plan.chats:
@@ -330,6 +335,12 @@ class Restoring:
             one["updated"],
         )  # fmt: skip
         self.added["projects"] += 1
+
+    def _project_files(self, one: dict[str, Any]) -> None:
+        # When there are as many as a project can have, those that are here stay.
+        for file in one["files"]:
+            with contextlib.suppress(CantAdd):
+                self.projects.take_file(one["id"], file)
 
     def _reminder(self, one: dict[str, Any]) -> None:
         now = datetime.now()

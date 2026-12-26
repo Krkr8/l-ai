@@ -204,9 +204,10 @@ A list of objects:
 | `instructions`       | no     | What every chat of the project should know, up to 1000000 letters                                        |
 | `model`              | no     | The model of new chats in the project                                                                    |
 | `connectors`         | no     | A list of ids of connectors in `connectors.json` that the project may use. `null` (default): all of them |
+| `files`              | no     | A list of ids of files in `files.json`, up to 20. Each needs a `text`                                    |
 | `created`, `updated` | no     | Times                                                                                                    |
 
-A project whose id is in L-Ai already stays as it is; if it was deleted, it comes back.
+A project whose id is in L-Ai already stays as it is; if it was deleted, it comes back. Files that it doesn't have yet are added to it, up to 20 in all.
 
 ## connectors.json
 

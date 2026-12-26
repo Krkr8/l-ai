@@ -9,6 +9,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - More connectors let you sign in without a client ID made by hand: those that read about an app on its public page.
 - Word, Excel and PowerPoint files, the same kinds from LibreOffice, and e-books (EPUB) can be added to a message. The assistant can also read them in the folder you chose. Hidden sheets and slides are left out.
 - **Recently deleted** in the settings, under **Chats**: chats and projects that you deleted can be restored for seven days, or deleted for good at once. Until now, that was only possible for a few seconds.
+- A project can have files. Every chat in it can use what they say, without attaching them again.
 
 ### Changed
 

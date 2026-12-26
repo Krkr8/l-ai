@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from .context import tokens
+from .toolbox import SMALL
 from .words import plain, wanted
 
 PIECE = 900  # letters
+LEAST = 60  # tokens of each long file, so that a model knows what it is about
 GAP = "[…]"
 PAGE = re.compile(r"^\[Page \d+\]$", re.M)
 
@@ -30,7 +32,7 @@ class Cut:
     sizes: tuple[int, ...]
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=24)  # as many as a project can have, and some
 def cut(text: str) -> Cut:
     pieces: list[str] = []
     now = ""
@@ -54,13 +56,8 @@ def cut(text: str) -> Cut:
     return Cut(tuple(pieces), tuple(map(plain, pieces)), tuple(pages), tuple(tokens(one) + 4 for one in pieces))
 
 
-def choose(text: str, question: str, room: int, given: frozenset[int] = frozenset(), more: bool = False) -> Used:
-    """As much of [text] as fits into [room] tokens: the beginning, and what the question seems to be about.
-
-    With [more], the model read a part of it already; then only what fits the question is added.
-    """
-    if not more and (tokens(text) <= room):
-        return Used(text, frozenset(), 1.0)
+def _scores(text: str, question: str) -> list[float]:
+    """How much each piece has to do with the question."""
     whole = cut(text)
     count = len(whole.pieces)
     words = [word for word in wanted(question) if len(word) > 2 or word.isdecimal()]
@@ -71,6 +68,66 @@ def choose(text: str, question: str, room: int, given: frozenset[int] = frozense
             rare = math.log(1 + count / len(there)) - math.log(2) + 0.01
             for index in there:
                 scores[index] += rare * (1 + 0.3 * min(whole.plain[index].count(word) - 1, 4))
+    return scores
+
+
+# Beside those that say nothing in any sentence
+_ASKING = """
+about any could did does give had many more most much should some tell than their them then there they was were where
+why would gibt hat sind viel viele wann war warum was wer wie wieviel wo كم ما ماذا متي هل من اين كيف لماذا
+"""
+ASKING = SMALL | frozenset(_ASKING.split())
+
+
+def is_about(question: str, texts: list[str]) -> bool:
+    """Whether some words of the question stand in the texts, other than words that are everywhere in them."""
+    words = {re.sub(r"(?<=\w{3})(ing|ed|es|s)$", "", word) for word in wanted(question) if word not in ASKING}
+    words = {word for word in words if len(word) > 2}
+    found: set[str] = set()
+    for pieces in (cut(text).plain for text in texts):
+        for word in words - found:
+            there = sum(word in piece for piece in pieces)
+            if there and (there <= len(pieces) / 2 or len(pieces) < 4):
+                found.add(word)
+    return bool(found) and len(found) * 3 >= len(words)
+
+
+def share_out(texts: list[str], question: str, room: int, given: list[frozenset[int]] | None = None) -> list[Used]:
+    """What of several files fits into [room] tokens together: small ones as they are, and more of a long one the more
+    it has to do with the question. With [given], the model read those parts already; then only what fits is added."""
+    best = [
+        max((one for index, one in enumerate(_scores(text, question)) if not given or index not in given[n]), default=0)
+        for n, text in enumerate(texts)
+    ]
+    found = [Used("", frozenset(), 0.0)] * len(texts)
+    sizes = [tokens(text) for text in texts]
+    order = sorted(range(len(texts)), key=lambda n: sizes[n])
+    left = room
+    while order and not given and sizes[order[0]] <= left // len(order):
+        n = order.pop(0)
+        found[n] = Used(texts[n], frozenset(), 1.0)
+        left -= sizes[n]
+    order.sort(key=lambda n: -best[n])
+    for place, n in enumerate(order):
+        rest = len(order) - place - 1
+        share = left // (rest + 1)
+        if best[n]:
+            share = max(share, min(left // 2, left - rest * LEAST))
+        found[n] = choose(texts[n], question, max(0, share), given[n] if given else frozenset(), bool(given))
+        left -= tokens(found[n].text)
+    return found
+
+
+def choose(text: str, question: str, room: int, given: frozenset[int] = frozenset(), more: bool = False) -> Used:
+    """As much of [text] as fits into [room] tokens: the beginning, and what the question seems to be about.
+
+    With [more], the model read a part of it already; then only what fits the question is added.
+    """
+    if not more and (tokens(text) <= room):
+        return Used(text, frozenset(), 1.0)
+    whole = cut(text)
+    count = len(whole.pieces)
+    scores = _scores(text, question)
     chosen: set[int] = set()
     left = room
 

@@ -64,8 +64,8 @@ class Engine:
         self.settings = Settings(self.store, self.hub)
         self.chats = Chats(self.store, self.hub)
         self.chats.recover()
-        self.projects = Projects(self.store, self.hub)
         self.files = Files(self.store, folder)
+        self.projects = Projects(self.store, self.hub, self.files)
         self.deleted = Deleted(self.store, self.files)
         self.deleted.tidy()
         self.main = MainFile(self.store, self.hub, folder, self.settings.say)
@@ -114,7 +114,7 @@ class Engine:
         self.notes_api = NotesApi(self.chats, self.main, self.projects, self.files, search)
         self.models_api = ModelsApi(self.sources, self.replies, Usage(shell is not None))
         self.backups = Backups(
-            self.store, self.hub, self.settings, self.chats, self.main, self.files, self.sources, folder
+            self.store, self.hub, self.settings, self.chats, self.main, self.files, self.projects, self.sources, folder
         )  # fmt: skip
         self.api.backups = self.backups
         self.api.deleted = self.deleted

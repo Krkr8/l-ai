@@ -3,7 +3,10 @@
 import os
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
+
+import pytest
 
 from conftest import Check, World
 
@@ -91,6 +94,43 @@ def test_deleted_for_good_at_once(live: Live) -> None:
         await world.http.delete(f"/api/chats/{other}")
         assert (await world.http.delete("/api/deleted")).status_code == 200
         assert (await listed(world))["deleted"] == [] and not [*world.engine.files.folder.iterdir()]
+
+    live(check)
+
+
+def test_a_file_that_is_being_read_goes_a_little_later(live: Live, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def check(world: World) -> None:
+        chat, _ = await chat_with_file(world, "roses.txt", b"red")
+        await world.http.delete(f"/api/chats/{chat}")
+
+        def refused(path: Path, missing_ok: bool = False) -> None:
+            raise PermissionError("as Windows says it")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "unlink", refused)
+            assert (await world.http.delete(f"/api/deleted/{chat}")).status_code == 200
+            world.engine.deleted.tidy()
+        assert [*world.engine.files.folder.iterdir()], "it couldn't be deleted yet"
+        world.engine.deleted.tidy()
+        assert not [*world.engine.files.folder.iterdir()]
+
+    live(check)
+
+
+def test_a_file_that_came_back_meanwhile_stays(live: Live, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def check(world: World) -> None:
+        chat, _ = await chat_with_file(world, "roses.txt", b"red")
+        await world.http.delete(f"/api/chats/{chat}")
+
+        def refused(path: Path, missing_ok: bool = False) -> None:
+            raise PermissionError("as Windows says it")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "unlink", refused)
+            await world.http.delete(f"/api/deleted/{chat}")
+        _, again = await chat_with_file(world, "roses.txt", b"red")
+        world.engine.deleted.tidy()
+        assert (await world.http.get(f"/api/files/{again}")).content == b"red"
 
     live(check)
 

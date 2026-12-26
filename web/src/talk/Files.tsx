@@ -25,7 +25,7 @@ export function Chips({ place }: { place: string }) {
   );
 }
 
-function Chip({ one, remove }: { one: Attached; remove: () => void }) {
+export function Chip({ one, remove }: { one: Attached; remove: () => void }) {
   const { file } = one;
   return (
     <li className="chip" data-busy={(!file && !one.problem) || undefined} data-problem={one.problem}>

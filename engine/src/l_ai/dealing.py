@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote
 
 from . import dates, facts, toolbox, topics
 from .actions import Actions, meant
@@ -183,6 +184,10 @@ SAID_NO = (
 ONLY_BEFORE = (
     "Nothing was sent, and no card was shown: the person asks what was looked up or found before, and not for a new "
     "search. Tell them that."
+)
+A_FILE = (
+    "That is a file that the person added, and no web page. What the app gave you of it stands between <file> marks "
+    "already, so answer from there."
 )
 ONLY_ASKED = (
     "Nothing was sent, and no card was shown: the person said no to looking something up, and never asked for a "
@@ -809,6 +814,8 @@ class Dealing:
         self.reminded = False  # once in a reply, that a change was asked for
         self.count: dict[str, Any] | None = None  # what the app says when the model can't count
         self.with_files = False  # whether files came along with it
+        self.in_files = False  # whether it is about something that stands in the files of the project
+        self.file_names: set[str] = set()  # of all files that the model got to read
         self.when = datetime.now()
         self.origins = Origins()
         self.known_dates: set[date] = set()
@@ -841,7 +848,7 @@ class Dealing:
             usable = []
         if only_asks_if_it_can(self.said):  # a small model would search for anything, just to show it
             usable = []
-        if self.with_files and not asks_for_search(self.said) and not names_the_web(self.said):
+        if (self.with_files or self.in_files) and not asks_for_search(self.said) and not names_the_web(self.said):
             # What somebody asks about a file stands in the file. Each of these would bring a card for nothing.
             usable = [one for one in usable if one.changes or not one.only_asked]
         usable = [one for one in usable if self.fits(one.connector)]
@@ -1058,6 +1065,8 @@ class Dealing:
         values, wrong = toolbox.checked(values, usable.inputs)
         if wrong:
             return self._answer(call, f"Nothing was sent, because the values don't fit: {wrong}", True)
+        if usable.connector == WEB and self._is_a_file(str(values.get("address") or "")):
+            return self._answer(call, A_FILE, True)
         if doubt := self._guessed(usable, values) or self._odd_date(usable, values) or self._made_up(usable, values):
             return self._answer(call, doubt, True)
         more: dict[str, Any] = {}
@@ -1097,6 +1106,10 @@ class Dealing:
             self.actions.add(usable, values, self.chat, self.message, call.id, "asking", why=why)
             return None
         await self._look_up(call, usable, values, spent)
+
+    def _is_a_file(self, address: str) -> bool:
+        kind, _, name = address.strip().rpartition("://")
+        return kind.lower() == "file" or unquote(name).strip("/").casefold() in self.file_names
 
     async def _look_up(self, call: ToolCall, usable: Usable, values: dict[str, Any], spent: float) -> None:
         id = self.actions.add(usable, values, self.chat, self.message, call.id, "running", spent)

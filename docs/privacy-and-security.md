@@ -4,7 +4,7 @@ L-Ai has no accounts, no server of its own, no tracking and no crash reports. Yo
 
 ## What leaves your computer, and when
 
-**To the model of a chat.** A model file, Ollama and LM Studio on this computer keep everything here. A model in a cloud, or on another computer, gets with every message: the chat so far or a summary of it, attached files, the instructions of the project, what connectors answered in this chat, today's date, and the name of the assistant. A line above the message box names where that goes. It doesn't get the main file, unless you allow it, and nothing from connectors that are set to **Only with local models**. At first this is on for **Files**, so what stands in your folder stays here.
+**To the model of a chat.** A model file, Ollama and LM Studio on this computer keep everything here. A model in a cloud, or on another computer, gets with every message: the chat so far or a summary of it, attached files, the instructions and files of the project, what connectors answered in this chat, today's date, and the name of the assistant. A line above the message box names where that goes. It doesn't get the main file, unless you allow it, and nothing from connectors that are set to **Only with local models**. At first this is on for **Files**, so what stands in your folder stays here.
 
 **To Parallel or Exa.** When the assistant searches the web, the words of the search go to [Parallel](https://parallel.ai), or to [Exa](https://exa.ai) when that doesn't answer. Both are search companies. That happens when you ask for a search, or after your click on a card that shows exactly those words. A page is asked for by your computer itself, so that website sees it like a visit; only when that fails, its address goes to one of the two. If you want none of this, switch **Web** off under **Settings**, then **Connectors**.
 
@@ -33,7 +33,7 @@ Usage numbers and error reports aren't sent anywhere, because L-Ai doesn't make 
 - **Backups** are not encrypted either. They hold your chats, but no keys and no sign-ins.
 - **Logs** hold no chats and no keys. They can hold names of folders and models.
 - **What you typed but didn't send** stays on the device where you typed it, so that it's still there after a restart. It isn't in backups.
-- **Deleted chats** stay on the disk for seven days, in case you want them back. Then they are removed for good, with their files. **Recently deleted** in the settings, under **Chats**, lists them. There you can restore them, or remove them at once. Backups you made before still have them.
+- **Deleted chats** stay on the disk for seven days, in case you want them back. Then they are removed for good, with their files. So is a file that you take out of a project. **Recently deleted** in the settings, under **Chats**, lists them. There you can restore them, or remove them at once. Backups you made before still have them.
 
 ## How L-Ai is protected
 

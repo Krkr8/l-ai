@@ -65,7 +65,7 @@ flowchart LR
 ### What happens with a message
 
 1. The page sends the text to the engine, with a key of its own, so that sending twice doesn't write it twice.
-2. The engine saves it and starts the reply. It puts together what the model gets: the main file, the instructions of the project, the chat or a summary of its older part, and the tools that fit.
+2. The engine saves it and starts the reply. It puts together what the model gets: the main file, the instructions and files of the project, the chat or a summary of its older part, and the tools that fit.
 3. The model answers in pieces. Each one is saved and sent to every open page as an event.
 4. If the model asks for a tool, `dealing.py` decides. A lookup runs at once, unless `origins.py` finds words in it that didn't come from the person. A change becomes a card and waits.
 5. After a click on **Do it**, the engine reads the values of the card from the database and sends exactly those. Then the model goes on with the result.

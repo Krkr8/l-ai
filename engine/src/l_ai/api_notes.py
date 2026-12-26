@@ -12,7 +12,7 @@ from .api import LONGEST, Refused, body, maybe, route, words
 from .chats import Chats, NotFound
 from .files import Files
 from .mainfile import CantSave, Changed, MainFile
-from .projects import Projects
+from .projects import CantAdd, Projects
 from .search import Search
 
 LONGEST_NAME = 80
@@ -40,6 +40,8 @@ class NotesApi:
             route("/projects/{id}", self.change_project, "PATCH"),
             route("/projects/{id}", self.delete_project, "DELETE"),
             route("/projects/{id}/restore", self.restore_project, "POST"),
+            route("/projects/{id}/files", self.add_project_file, "POST"),
+            route("/projects/{id}/files/{file}", self.remove_project_file, "DELETE"),
             route("/files", self.add_file, "POST"),
             route("/files/{id}", self.file),
             route("/search", self.find),
@@ -140,6 +142,18 @@ class NotesApi:
 
     async def restore_project(self, request: Request) -> Response:
         self.projects.restore(request.path_params["id"])
+        return JSONResponse({})
+
+    async def add_project_file(self, request: Request) -> Response:
+        """A file that came in through /files, like one for a message."""
+        try:
+            self.projects.add_file(request.path_params["id"], words(await body(request), "file"))
+        except CantAdd as error:
+            raise Refused(error.code, 415 if error.code == "no_words" else 409) from error
+        return JSONResponse({}, 201)
+
+    async def remove_project_file(self, request: Request) -> Response:
+        self.projects.remove_file(request.path_params["id"], request.path_params["file"])
         return JSONResponse({})
 
     # --- files

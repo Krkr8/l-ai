@@ -173,6 +173,11 @@ export const en = {
   "project.deleted": "Project deleted. Its chats are still there.",
   "project.instructions": "Instructions",
   "project.instructions_hint": "What should every chat in this project know or do?",
+  "project.files": "Files",
+  "project.files_add": "Add files",
+  "project.files_why":
+    "Every chat in this project can use them. A model in the cloud gets their text with each message.",
+  "project.file_removed": "{name} was removed from this project",
   "project.no_chats": "Chats you start here will be listed here.",
   "project.all_chats": "All {count} chats",
   "project.fold": "Chats in {name}",
@@ -615,6 +620,9 @@ export const en = {
     "The main file can't be written. Check that the disk isn't full and that your account may change it.",
   "problem.file_too_big": "Too big. Files up to 100 MB can be used, and texts up to 20 MB.",
   "problem.file_empty": "There is nothing to read in this file.",
+  "problem.no_words":
+    "There is no text in this file. Attach pictures and scans to a message instead: models see them there.",
+  "problem.too_many_files": "A project can have up to 20 files. Remove one first.",
   "problem.file_unknown":
     "This kind of file can't be read. Text, code, PDF, Office files, e-books and pictures can.",
   "problem.picture_broken": "This picture can't be read. Save it as JPEG or PNG, then try again.",

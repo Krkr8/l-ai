@@ -23,6 +23,7 @@ from typing import IO, Any
 from . import office
 from .dates import MOST_DAYS
 from .files import LARGEST, LARGEST_TEXT
+from .projects import MOST_FILES
 
 FORMAT = "l-ai-backup"
 VERSION = 2  # 1 for as long as a backup holds nothing that older versions of L-Ai don't know
@@ -309,7 +310,14 @@ def _read(box: zipfile.ZipFile, keep: Callable[[str, Any], None] | None) -> Plan
                         ("files.json", files), ("chats", chats)):  # fmt: skip
         _unique([one["id"] for one in found], kind)
     _unique([message["id"] for chat in chats for message in chat["messages"]], "chats (message ids)")
-    known_files = {one["id"] for one in files}
+    known_files = {one["id"]: one for one in files}
+    for project in projects:
+        _unique(project["files"], f"{project['where']}.files")
+        for n, id in enumerate(project["files"]):
+            if id not in known_files:
+                raise Damaged(f"{project['where']}.files[{n}]", f'names the file "{id}", which isn\'t in files.json')
+            if not known_files[id]["text"].strip():
+                raise Damaged(f"{project['where']}.files[{n}]", f'names the file "{id}", which has no text')
     for chat in chats:
         for message in chat["messages"]:
             for part in message["parts"]:
@@ -402,6 +410,7 @@ def _project(value: Any, where: str) -> dict[str, Any]:
     return {
         "where": where, "id": found.id("id"), "name": " ".join(found.words("name", 80).split()),
         "instructions": found.text("instructions", 1_000_000), "model": _model(found), "connectors": connectors,
+        "files": [an_id(one, f"{found.at('files')}[{n}]") for n, one in enumerate(found.list("files", MOST_FILES))],
         "created": created, "updated": found.number("updated", created),
     }  # fmt: skip
 
@@ -683,13 +692,6 @@ def _write(
     """How many of each kind, and the version of the format that this takes."""
     box.writestr("settings.json", _json(settings))
     box.writestr("main.md", main)
-    rows = db.execute("SELECT * FROM projects WHERE deleted_at IS NULL ORDER BY created_at").fetchall()
-    projects = {row["id"] for row in rows}
-    box.writestr("projects.json", _json([{
-        "id": row["id"], "name": row["name"], "instructions": row["instructions"], "model": row["model"],
-        "connectors": json.loads(row["connectors"]) if row["connectors"] else None, "created": row["created_at"],
-        "updated": row["updated_at"],
-    } for row in rows]))  # fmt: skip
     rows = db.execute("SELECT * FROM connectors WHERE address NOT LIKE 'l-ai:%' ORDER BY created_at").fetchall()
     connectors = len(rows)
     box.writestr("connectors.json", _json([{
@@ -725,8 +727,21 @@ def _write(
             "text": row["text"], "about": about, "created": row["created_at"],
         }  # fmt: skip
 
-    private = _private(db)
     used: set[str] = set()
+    of_projects: dict[str, list[str]] = {}
+    for row in db.execute("SELECT project, file FROM project_files ORDER BY added_at, rowid"):
+        if row["file"] in kept:
+            of_projects.setdefault(row["project"], []).append(row["file"])
+    rows = db.execute("SELECT * FROM projects WHERE deleted_at IS NULL ORDER BY created_at").fetchall()
+    projects = {row["id"] for row in rows}
+    box.writestr("projects.json", _json([{
+        "id": row["id"], "name": row["name"], "instructions": row["instructions"], "model": row["model"],
+        "connectors": json.loads(row["connectors"]) if row["connectors"] else None,
+        "files": of_projects.get(row["id"], []), "created": row["created_at"], "updated": row["updated_at"],
+    } for row in rows]))  # fmt: skip
+    used.update(*(of_projects.get(id, []) for id in projects))
+
+    private = _private(db)
     chats = messages = 0
     for chat in db.execute("SELECT * FROM chats WHERE deleted_at IS NULL ORDER BY created_at").fetchall():
         found = _chat_out(db, chat, private, kept, used)

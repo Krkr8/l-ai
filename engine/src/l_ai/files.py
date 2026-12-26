@@ -40,6 +40,7 @@ class Files:
     def __init__(self, store: Store, folder: Path) -> None:
         self.store = store
         self.folder = folder / "files"
+        self._held: set[str] = set()  # contents that Windows didn't delete, because somebody was reading them
 
     async def add(self, name: str, content: AsyncIterator[bytes]) -> dict[str, Any]:
         """Takes the file in, and finds out what is in it."""
@@ -180,6 +181,7 @@ class Files:
     def _keep(self, content: bytes) -> str:
         hash = hashlib.sha256(content).hexdigest()
         path = self.folder / hash
+        self._held.discard(hash)
         if path.exists():
             os.utime(path)  # it is needed again, so it isn't cleared away before it is written down where
         else:
@@ -212,11 +214,13 @@ class Files:
 
     def brief(self, id: str) -> dict[str, Any]:
         """What goes along with a message."""
-        row = self.row(id)
+        row = self.store.one("SELECT id, name, size, length(text) AS letters, about FROM files WHERE id = ?", id)
+        if row is None:
+            raise NotFound(id)
         about = json.loads(row["about"])
         scans = len(about.pop("pictures", []))
         more = {"scans": scans} if scans else {}
-        return {"id": row["id"], "name": row["name"], "size": row["size"], "letters": len(row["text"]), **about, **more}
+        return {"id": row["id"], "name": row["name"], "size": row["size"], "letters": row["letters"], **about, **more}
 
     def content(self, id: str) -> tuple[Path, str, str]:
         """(path, type, name)"""
@@ -237,29 +241,41 @@ class Files:
         if not self.folder.is_dir():
             return
         needed = self._needed()
+        self._delete(self._held - needed)
         for path in self.folder.iterdir():
             with contextlib.suppress(OSError):
                 if path.name not in needed and path.stat().st_mtime < old:  # a newer one may just be coming in
                     path.unlink()
 
     def forget(self, ids: list[str]) -> None:
-        """Those of these files that no message speaks of any more."""
+        """Those of these files that no message speaks of any more, and no project has."""
         gone = self.store.all(
             f"DELETE FROM files WHERE id IN (SELECT value FROM json_each(?)) AND {UNKNOWN} RETURNING hash, about",
             json.dumps(ids),
         )
         if gone:
-            for name in set().union(*map(_contents, gone)) - self._needed():
-                with contextlib.suppress(OSError):
-                    (self.folder / name).unlink()
+            self._delete(set().union(*map(_contents, gone)) - self._needed())
+
+    def _delete(self, names: set[str]) -> None:
+        self._held -= names
+        for name in names:
+            try:
+                (self.folder / name).unlink(missing_ok=True)
+            except OSError:
+                self._held.add(name)  # it is tried again when L-Ai tidies up next
+
+    def let_go(self, id: str) -> None:
+        """It isn't used from now on, but can be taken back for as long as one that was never sent."""
+        self.store.run("UPDATE files SET created_at = ? WHERE id = ?", time.time(), id)
 
     def _needed(self) -> set[str]:
         """The names of all contents that belong to a file."""
         return set().union(*map(_contents, self.store.all("SELECT hash, about FROM files")))
 
 
-# No message in any chat has it, and no answer has it as the picture that it looked at
+# No message in any chat has it, no project has it, and no answer has it as the picture that it looked at
 UNKNOWN = """id NOT IN (SELECT json_extract(data, '$.id') FROM parts WHERE kind = 'file')
+AND id NOT IN (SELECT file FROM project_files)
 AND id NOT IN (SELECT json_extract(data, '$.picture.id') FROM parts
   WHERE kind = 'action' AND data LIKE '%"picture"%')"""
 

@@ -13,6 +13,7 @@ import pytest
 
 from conftest import Check, Page, World
 from l_ai import languages, search
+from l_ai.files import Files
 from l_ai.hub import Hub
 from l_ai.mainfile import Changed, MainFile, added, headings, outline
 from l_ai.material import choose
@@ -506,7 +507,7 @@ def test_searching_ten_thousand_messages_is_quick(tmp_path: Path) -> None:
             )
             store.run("INSERT INTO parts (message, position, kind, text) VALUES (?, 0, 'text', ?)", f"m{number}", text)
             store.run("INSERT INTO said (message, plain) VALUES (?, ?)", f"m{number}", plain(text))
-    finder = Search(store, Projects(store, Hub()), MainFile(store, Hub(), tmp_path, in_english))
+    finder = Search(store, Projects(store, Hub(), Files(store, tmp_path)), MainFile(store, Hub(), tmp_path, in_english))
     for query, count in (
         ("swing", 1),
         ("ارجوحه", 1),
