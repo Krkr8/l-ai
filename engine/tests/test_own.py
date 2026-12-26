@@ -234,6 +234,23 @@ def test_a_reminder_comes_once(book: Reminders, clock: Clock, told: list[tuple[s
     assert book.all() == []
 
 
+def test_later_is_only_about_this_once(book: Reminders, clock: Clock, told: list[tuple[str, str]]) -> None:
+    book.add("Take the vitamins", "", "18:00", None, "day", None)
+    for day in range(3):
+        clock.now = datetime(2027, 3, 5 + day, 18, 0)
+        book.look()
+        (now,) = [one for one in book.all() if one["told"]]
+        book.seen(now["id"], later=True)
+        assert [one["again"] for one in book.all()] == ["", "day"], "in ten minutes once, and tomorrow as always"
+        clock.now += timedelta(minutes=10)
+        book.look()
+        (now,) = [one for one in book.all() if one["told"]]
+        book.seen(now["id"], later=False)
+        (left,) = book.all()
+        assert left["at"] == f"2027-03-{6 + day:02}T18:00"
+    assert len(told) == 6
+
+
 def test_what_was_missed_is_said_afterwards(book: Reminders, clock: Clock, told: list[tuple[str, str]]) -> None:
     book.add("Water the plants", "", "18:00", None, "day", None)
     clock.now += timedelta(days=3)

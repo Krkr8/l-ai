@@ -4,6 +4,10 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Fixed
+
+- **In 10 minutes** under a reminder that comes every day no longer makes a second one that comes every day.
+
 ## [0.4.0] - 2026-12-25
 
 ### Added
