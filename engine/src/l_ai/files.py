@@ -40,6 +40,7 @@ class Files:
     def __init__(self, store: Store, folder: Path) -> None:
         self.store = store
         self.folder = folder / "files"
+        self._held: set[str] = set()  # contents that Windows didn't delete, because somebody was reading them
 
     async def add(self, name: str, content: AsyncIterator[bytes]) -> dict[str, Any]:
         """Takes the file in, and finds out what is in it."""
@@ -180,6 +181,7 @@ class Files:
     def _keep(self, content: bytes) -> str:
         hash = hashlib.sha256(content).hexdigest()
         path = self.folder / hash
+        self._held.discard(hash)
         if path.exists():
             os.utime(path)  # it is needed again, so it isn't cleared away before it is written down where
         else:
@@ -239,6 +241,7 @@ class Files:
         if not self.folder.is_dir():
             return
         needed = self._needed()
+        self._delete(self._held - needed)
         for path in self.folder.iterdir():
             with contextlib.suppress(OSError):
                 if path.name not in needed and path.stat().st_mtime < old:  # a newer one may just be coming in
@@ -251,9 +254,15 @@ class Files:
             json.dumps(ids),
         )
         if gone:
-            for name in set().union(*map(_contents, gone)) - self._needed():
-                with contextlib.suppress(OSError):
-                    (self.folder / name).unlink()
+            self._delete(set().union(*map(_contents, gone)) - self._needed())
+
+    def _delete(self, names: set[str]) -> None:
+        self._held -= names
+        for name in names:
+            try:
+                (self.folder / name).unlink(missing_ok=True)
+            except OSError:
+                self._held.add(name)  # it is tried again when L-Ai tidies up next
 
     def let_go(self, id: str) -> None:
         """It isn't used from now on, but can be taken back for as long as one that was never sent."""

@@ -179,6 +179,7 @@ def test_a_file_stays_as_long_as_its_project_has_it(live: Live) -> None:
         await world.http.delete(f"/api/projects/{project['id']}")
         await world.http.delete(f"/api/deleted/{project['id']}")
         assert (await world.http.get(f"/api/files/{seeds}")).status_code == 404
+        world.engine.deleted.tidy()  # Windows keeps a file for as long as somebody reads it
         assert not [*world.engine.files.folder.iterdir()]
 
     live(check)
