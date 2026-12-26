@@ -183,6 +183,7 @@ def test_some_things_only_work_at_the_computer_itself(live: Live, net: Net) -> N
             ("PATCH", "/settings", {"style": "onyx", "start_with_system": True}),
             ("PATCH", "/settings", {"models_folder": "/"}),
             ("PATCH", "/settings", {"weekly_backups": True}),
+            ("PATCH", "/settings", {"zoom": 200}),
             ("POST", "/backup", {}),
             ("POST", "/backup/look", {}),
             ("POST", "/backup/restore", {"token": "x"}),
@@ -383,10 +384,12 @@ def test_the_desktop_of_the_laptop_stays_its_own(two: Any) -> None:
         await laptop.http.post("/api/window", json={"to": HOST})
         page = await laptop.follow(chat.chat)
         patch = laptop.http.patch
-        assert (await patch("/api/settings", json={"shortcut": "Ctrl+Shift+J", "start_with_system": True})).is_success
+        mine = {"shortcut": "Ctrl+Shift+J", "start_with_system": True, "zoom": 125}
+        assert (await patch("/api/settings", json=mine)).is_success
         await page.until(lambda: any(one["kind"] == "own_settings" for one in page.events))
         assert laptop.shell[-1]["desktop"]["keys"] == "Ctrl+Shift+J"
-        assert computer.engine.settings["shortcut"] == "Ctrl+Alt+Space"
+        assert laptop.shell[-1]["desktop"]["zoom"] == 125
+        assert (computer.engine.settings["shortcut"], computer.engine.settings["zoom"]) == ("Ctrl+Alt+Space", 100)
         assert (await laptop.http.get("/api/state")).json()["settings"]["shortcut"] == "Ctrl+Shift+J"
         # The look is that of the computer, and what comes with it doesn't change what is the laptop's own.
         assert (await patch("/api/settings", json={"style": "onyx"})).is_success

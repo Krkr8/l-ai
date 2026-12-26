@@ -65,6 +65,7 @@ CHOICES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "language": ("system", _one_of("system", *languages.LANGUAGES)),
     "style": ("graphite", _one_of(*STYLES)),
     "mode": ("system", _one_of(*MODES)),
+    "zoom": (100, _one_of(80, 90, 100, 110, 125, 150, 175, 200)),  # how large the window of the desktop app shows all
     "name": ("L-Ai", _name),
     "welcomed": (False, _one_of(True, False)),
     "model": (None, _text_or_nothing),

@@ -219,6 +219,9 @@ fn take(app: &AppHandle, choices: Value) {
     if !same("mode") && !(before.is_null() && choices["mode"] == "system") {
         windows::dress(app, &choices["mode"]);
     }
+    if !same("zoom") && !(before.is_null() && choices["zoom"] == 100) {
+        windows::enlarge(app);
+    }
     if !same("start")
         && let Ok(program) = start::program(&app.env())
     {

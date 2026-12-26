@@ -38,7 +38,7 @@ OWN = {
     "/away.css",
     "/icon.svg",
 }
-OWN_SETTINGS = ("shortcut", "keep_running", "start_with_system", "look_for_updates")
+OWN_SETTINGS = ("shortcut", "keep_running", "start_with_system", "look_for_updates", "zoom")
 PASSED_ON = {"accept", "content-type", "content-length", "if-none-match", "last-event-id", "range", "accept-encoding"}
 GIVEN_BACK = {"content-type", "content-length", "content-encoding", "etag", "last-modified", "cache-control",
               "content-disposition", "content-security-policy", "vary"}  # fmt: skip

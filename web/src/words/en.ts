@@ -969,6 +969,8 @@ export const en = {
   "settings.folder": "Folder for downloaded models",
   "settings.folder_change": "Change",
   "desktop.title": "On this desktop",
+  "desktop.zoom": "Size",
+  "desktop.zoom_why": "Of the text and everything else in the window. Ctrl with + and − changes it too.",
   "desktop.keep": "Keep running when the window is closed",
   "desktop.keep_tray": "L-Ai stays beside the clock, so it opens at once and your scheduled messages arrive.",
   "desktop.keep_no_tray":

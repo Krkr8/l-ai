@@ -48,6 +48,7 @@ let known: Known = {
     language: "system",
     style: "graphite",
     mode: "system",
+    zoom: 100,
     name: "L-Ai",
     welcomed: true,
     model: null,

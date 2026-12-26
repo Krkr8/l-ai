@@ -20,9 +20,10 @@ import { shortName } from "./settings/Devices";
 import { SettingsPage } from "./settings/SettingsPage";
 import { ChatMenu, ChatName, goTo, Sidebar, titleOf } from "./side/Sidebar";
 import * as actions from "./state/actions";
-import { drawer, finding, notice, renaming, say } from "./state/page";
+import { attempt, drawer, finding, notice, renaming, say } from "./state/page";
 import { go, route } from "./state/route";
 import { get, useDesktop, useKnown } from "./state/store";
+import { ZOOMS } from "./state/types";
 import { Top } from "./Top";
 import { Box } from "./talk/Box";
 import { Conversation, type Handle } from "./talk/Conversation";
@@ -200,6 +201,18 @@ function useNoStrayFiles() {
   }, []);
 }
 
+/** In a browser these keys are the browser's. The window of the desktop app has nobody else who listens to them. */
+function zoomBy({ key, code }: KeyboardEvent): boolean {
+  const step =
+    "+=".includes(key) || code === "NumpadAdd" ? 1 : key === "-" || code === "NumpadSubtract" ? -1 : 0;
+  const usual = code === "Digit0" || code === "Numpad0";
+  if (!step && !usual) return false;
+  const now = get().settings.zoom;
+  const zoom = usual ? 100 : ZOOMS[ZOOMS.indexOf(now) + step];
+  if (zoom && zoom !== now) void attempt(actions.changeSettings({ zoom }));
+  return true;
+}
+
 function useKeys() {
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
@@ -216,6 +229,8 @@ function useKeys() {
         goTo(null);
       } else if (control && !event.shiftKey && !event.altKey && event.code === "KeyA") {
         everything(event);
+      } else if ("inDesktopApp" in window && control && !event.altKey && zoomBy(event)) {
+        event.preventDefault();
       } else if (event.key in PAGES && !control && !event.altKey && !event.shiftKey) {
         leaf(event);
       } else if (event.key === "Tab") {

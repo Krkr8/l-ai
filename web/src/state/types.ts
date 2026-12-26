@@ -282,11 +282,14 @@ export type Chat = {
 export const STYLES = ["graphite", "onyx", "emerald", "burgundy", "petrol", "cognac"] as const;
 export type Style = (typeof STYLES)[number];
 export type Mode = "system" | "light" | "dark";
+export const ZOOMS = [80, 90, 100, 110, 125, 150, 175, 200] as const;
 
 export type Settings = {
   language: Language;
   style: Style;
   mode: Mode;
+  /** How large the window of the desktop app shows everything, in percent. */
+  zoom: (typeof ZOOMS)[number];
   name: string;
   welcomed: boolean;
   /** The model of new chats, as `source/model`. */

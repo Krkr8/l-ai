@@ -420,6 +420,14 @@ const checks = {
       assert.equal(modelServers().length, 1);
       console.log(`     the file: ${path}, the data: ${data}`);
       assert.ok(!existsSync(join(data, "models", "a small model.gguf")), "the file was copied");
+      // The page has less room when everything in it is larger.
+      const wide = () => run("return innerWidth");
+      const usual = await wide();
+      const zoom = (percent) => run(`${API} await api("/settings", { zoom: ${percent} }, "PATCH")`);
+      await zoom(200);
+      await until("everything to be twice as large", async () => Math.abs((await wide()) * 2 - usual) < 4);
+      await zoom(100);
+      await until("the usual size", async () => (await wide()) === usual);
       await run(`${API} await api("/pause", { on: true })`);
       await until("its memory to be free", () => modelServers().length === 0, 2);
       await run(`${API} await api("/pause", { on: false }); await api("/messages/${reply.id}/retry", {})`);
