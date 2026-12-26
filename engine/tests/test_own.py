@@ -47,6 +47,17 @@ def test_days() -> None:
         sums.days("soon")
 
 
+def test_one_day_alone_is_counted_from_today() -> None:
+    """A small model that forgot the other day made up a number, because nobody told it."""
+    today = date(2026, 12, 27)
+    later = sums.days("2027-03-28", today=today)
+    assert "28 March 2027: 91 days" in later and "from today" in later
+    assert "5 days, backwards" in sums.days("2026-12-22", today=today)
+    with pytest.raises(NotThere, match=r"Nothing was counted.*as the end"):
+        sums.days("2026-12-27", today=today)
+    assert "from today" not in sums.days("2027-03-28", add={"weeks": 1}, today=today)
+
+
 # --- a page of the web
 
 

@@ -192,7 +192,8 @@ TOOLS: dict[str, tuple[OwnTool, ...]] = {
         ),
         OwnTool(
             "count_days", "Count days",
-            "Counts the days between two dates, or tells which day it is some time after or before one.",
+            "Counts the days between two dates, or tells which day it is some time after or before one. If you don't "
+            "know one of the dates, look it up first.",
             _inputs(
                 "start", start="The first day as YYYY-MM-DD",
                 end="The last day as YYYY-MM-DD, to count what lies between",
