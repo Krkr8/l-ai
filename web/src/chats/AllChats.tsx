@@ -23,7 +23,7 @@ export function AllChats() {
   const placeOf = (chat: Chat) => names.get(chat.project ?? "") ?? "";
   const words = simple(text).split(/\s+/).filter(Boolean);
   const shown = all
-    .filter((chat) => !chat.today && chat.archived === archived)
+    .filter((chat) => !chat.today && !chat.temporary && chat.archived === archived)
     .filter((chat) => {
       const there = simple(`${titleOf(chat)} ${placeOf(chat)}`);
       return words.every((word) => there.includes(word));

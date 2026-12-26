@@ -7,6 +7,7 @@ import {
   History,
   ListChecks,
   MessageSquare,
+  MessageSquareDashed,
   MessageSquareText,
   MonitorSmartphone,
   Moon,
@@ -25,7 +26,7 @@ import {
 } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { goTo, hasLocal, titleOf } from "../side/Sidebar";
+import { goTemporary, goTo, hasLocal, titleOf } from "../side/Sidebar";
 import * as actions from "../state/actions";
 import { adding, attempt, connecting, finding, founding, seeking, seekingLine } from "../state/page";
 import { go } from "../state/route";
@@ -74,7 +75,7 @@ function Find() {
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
   const known = useKnown((known) => known.chats);
-  const chats = useMemo(() => known.filter((chat) => !chat.today), [known]);
+  const chats = useMemo(() => known.filter((chat) => !chat.today && !chat.temporary), [known]);
   const loaded = useKnown((known) => known.loaded);
   const paused = useKnown((known) => known.local.paused);
   const local = useKnown(hasLocal);
@@ -90,6 +91,13 @@ function Find() {
         name: t("side.new"),
         icon: <SquarePen size={17} />,
         run: () => goTo(null),
+      },
+      {
+        key: "temporary",
+        group: "actions",
+        name: t("temporary.new"),
+        icon: <MessageSquareDashed size={17} />,
+        run: () => goTemporary(true),
       },
       {
         key: "today",

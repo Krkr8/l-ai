@@ -3,6 +3,7 @@
 import re
 from typing import Any
 
+from .chats import KEPT
 from .files import OVER, SLICE
 from .mainfile import MainFile
 from .projects import Projects
@@ -45,7 +46,7 @@ class Search:
         }
 
     def _chats(self, words: list[str]) -> list[dict[str, Any]]:
-        rows = self.store.all("SELECT id, title FROM chats WHERE deleted_at IS NULL ORDER BY updated_at DESC")
+        rows = self.store.all(f"SELECT id, title FROM chats WHERE {KEPT} ORDER BY updated_at DESC")
         found = []
         for row in rows:
             title = plain(row["title"])
@@ -68,7 +69,7 @@ class Search:
         score = " + ".join("(instr(said.plain, ?) > 0)" for _ in words)
         rows = self.store.all(
             f"SELECT said.message, {score} AS begins FROM said JOIN messages ON messages.id = said.message "
-            f"JOIN chats ON chats.id = messages.chat WHERE {' AND '.join(tests)} AND chats.deleted_at IS NULL "
+            f"JOIN chats ON chats.id = messages.chat WHERE {' AND '.join(tests)} AND {KEPT} "
             "ORDER BY begins DESC, messages.created_at DESC LIMIT ?",
             *[f" {word}" for word in words], *values, MOST,
         )  # fmt: skip
@@ -149,7 +150,7 @@ class Search:
         if row := self.store.one(
             "SELECT messages.id, chat, title FROM parts JOIN messages ON messages.id = message "
             "JOIN chats ON chats.id = chat WHERE parts.kind = 'file' AND json_extract(data, '$.id') = ? "
-            "AND chats.deleted_at IS NULL ORDER BY shown DESC, messages.created_at DESC LIMIT 1",
+            f"AND {KEPT} ORDER BY shown DESC, messages.created_at DESC LIMIT 1",
             file,
         ):
             return {"project": None, "chat": row["chat"], "message": row["id"], "title": row["title"]}

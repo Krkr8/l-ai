@@ -2,7 +2,7 @@
 import { shared } from "./little";
 
 export type Route =
-  | { at: "chat"; chat: string | null }
+  | { at: "chat"; chat: string | null; temporary?: true }
   | { at: "project"; project: string }
   | { at: "main" }
   | { at: "today" }
@@ -23,6 +23,7 @@ function read(): Route {
   if (first === "main") return { at: "main" };
   if (first === "project" && second) return { at: "project", project: second };
   if (first === "chat" && second) return { at: "chat", chat: second };
+  if (first === "temporary") return { at: "chat", chat: null, temporary: true };
   return { at: "chat", chat: null };
 }
 
@@ -36,7 +37,8 @@ function address(to: Route) {
   if (to.at === "activity" || to.at === "deleted" || to.at === "chats") return `#/${to.at}`;
   if (to.at === "connector") return `#/connector/${to.connector}`;
   if (to.at === "project") return `#/project/${to.project}`;
-  return to.chat ? `#/chat/${to.chat}` : "#/";
+  if (to.chat) return `#/chat/${to.chat}`;
+  return to.temporary ? "#/temporary" : "#/";
 }
 
 export function go(to: Route, replace = false) {

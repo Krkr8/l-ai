@@ -11,7 +11,7 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from . import __version__
-from .chats import Chats, NotFound
+from .chats import TEMPORARY, Chats, NotFound
 from .connectors import CantConnect, Connectors
 from .desktop import Desktop
 from .files import CantRead
@@ -301,8 +301,10 @@ class Api:
         if "key" not in values:
             return JSONResponse(self.chats.open(self.chats.create(model, project)), 201)
         text, files = said(values)
-        think = yes_no_or_nothing(values, "think")
-        chat = self.replies.begin(model, project, text, words(values, "key"), think, files)
+        think, temporary = yes_no_or_nothing(values, "think"), bool(yes_no_or_nothing(values, "temporary"))
+        if project and temporary:
+            raise Refused("not_understood")  # a project is there to keep things
+        chat = self.replies.begin(model, project, text, words(values, "key"), think, files, temporary)
         return JSONResponse(self.chats.open(chat), 201)
 
     async def open_chat(self, request: Request) -> Response:
@@ -312,6 +314,14 @@ class Api:
         values = await body(request)
         chat = request.path_params["chat"]
         changes: dict[str, Any] = {}
+        temporary = self.chats.row(chat)["kind"] == TEMPORARY
+        if "temporary" in values:
+            if yes_or_no(values, "temporary") or not temporary:
+                raise Refused("not_understood")  # what is kept can't become temporary: it would be gone in a moment
+            self.replies.keep(chat)
+            return JSONResponse({})
+        if temporary and values.keys() & {"project", "pinned", "archived"}:
+            raise Refused("not_understood")  # these are for chats in the list
         if "title" in values:
             changes |= {"title": words(values, "title"), "titled_by": "person"}
         if "model" in values:
@@ -338,7 +348,10 @@ class Api:
         self.chats.row(chat)
         await self.replies.stop(chat)
         self.replies.actions.drop(chat)
-        self.chats.delete(chat)
+        if self.chats.row(chat)["kind"] == TEMPORARY:
+            self.deleted.end_temporary(chat)
+        else:
+            self.chats.delete(chat)
         return JSONResponse({})
 
     async def change_several(self, request: Request) -> Response:

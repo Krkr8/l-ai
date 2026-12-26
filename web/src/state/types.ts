@@ -279,6 +279,8 @@ export type Chat = {
   waiting: boolean;
   /** The chat that collects the scheduled messages. */
   today: boolean;
+  /** It isn't kept: nobody finds it, and it is gone when it ends. */
+  temporary: boolean;
 };
 
 export const STYLES = ["graphite", "onyx", "emerald", "burgundy", "petrol", "cognac"] as const;

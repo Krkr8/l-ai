@@ -47,6 +47,19 @@ export const en = {
     one: "1 chat saved in Downloads as “{name}”.",
     other: "{count} chats saved in Downloads as “{name}”.",
   },
+
+  "temporary.new": "Temporary chat",
+  "temporary.title": "Temporary chat",
+  "temporary.section": "Temporary",
+  "temporary.why":
+    "The search and your backups leave it out. It is gone for good when you end it, when L-Ai quits, or 12 hours after its last message. What it changes in your main file or a connector stays.",
+  "temporary.keep": "Keep",
+  "temporary.keep_why": "It moves to your chats",
+  "temporary.kept": "This chat is now in your list",
+  "temporary.end": "End",
+  "temporary.end_why": "It is gone for good",
+  "temporary.end_name": "End “{title}”",
+
   "chats.title": "All chats",
   "chats.tip": "All chats: archive, move or delete several",
   "chats.short": "Archive, move or delete several chats at once.",

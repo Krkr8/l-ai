@@ -14,6 +14,8 @@ Row = sqlite3.Row
 State = Literal["writing", "waiting", "done", "stopped", "failed", "interrupted"]
 
 KEEP_DELETED = 7 * 24 * 60 * 60  # seconds
+TEMPORARY = "temporary"  # the kind of a chat that isn't kept
+KEPT = "chats.deleted_at IS NULL AND chats.kind IS NOT 'temporary'"  # for whatever looks through all of them
 
 # From the first message down, always following the version that is shown.
 PATH = """
@@ -79,6 +81,7 @@ class Chats:
             "pinned": row["pinned_at"] is not None,
             "archived": row["archived_at"] is not None,
             "today": row["kind"] == "today",
+            "temporary": row["kind"] == TEMPORARY,
             "updated": row["updated_at"],
             "writing": "writing" in busy,
             "waiting": "waiting" in busy,
@@ -159,7 +162,7 @@ class Chats:
         there = {
             row["id"]
             for row in self.store.all(
-                "SELECT id FROM chats WHERE kind IS NOT 'today' AND (deleted_at IS NOT NULL) = ? "
+                "SELECT id FROM chats WHERE kind IS NULL AND (deleted_at IS NOT NULL) = ? "
                 "AND id IN (SELECT value FROM json_each(?))", deleted is False, json.dumps(chats),
             )
         }  # fmt: skip
@@ -247,8 +250,20 @@ class Chats:
             self.index(message)
         return message
 
+    def keep(self, chat: str) -> None:
+        """Makes a usual chat of a temporary one. From now on it is in the list, and can be found."""
+        self.store.run("UPDATE chats SET kind = NULL WHERE id = ? AND kind = ?", chat, TEMPORARY)
+        for row in self.store.all("SELECT id FROM messages WHERE chat = ? AND state != 'writing'", chat):
+            self.index(row["id"])
+        self.tell_chat(chat)
+
     def index(self, message: str) -> None:
-        """Makes the words of a message findable."""
+        """Makes the words of a message findable, unless they are nobody's business."""
+        if self.store.one(
+            "SELECT 1 FROM messages JOIN chats ON chats.id = chat WHERE messages.id = ? AND kind = ?",
+            message, TEMPORARY,
+        ):  # fmt: skip
+            return
         rows = self.store.all(
             "SELECT text FROM parts WHERE message = ? AND kind IN ('text', 'file', 'facts') ORDER BY position", message
         )

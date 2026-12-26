@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .chats import Chats
+from .chats import KEPT, Chats
 from .projects import Projects
 
 FORBIDDEN = re.compile(r'[\\/:*?"<>|\x00-\x1f]')  # in file names, on Windows and elsewhere
@@ -96,7 +96,7 @@ class _Names:
 async def write_all(path: Path, chats: Chats, projects: Projects, assistant: str, say: Callable[..., str]) -> int:
     """Writes a ZIP with every chat in it, in a folder for each project. Says how many there are."""
     rows = chats.store.all(
-        "SELECT * FROM chats WHERE deleted_at IS NULL AND EXISTS (SELECT 1 FROM messages WHERE chat = chats.id) "
+        f"SELECT * FROM chats WHERE {KEPT} AND EXISTS (SELECT 1 FROM messages WHERE chat = chats.id) "
         "ORDER BY created_at, rowid"
     )
     if not rows:

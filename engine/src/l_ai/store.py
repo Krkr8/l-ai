@@ -70,6 +70,7 @@ class Store:
         self.db.execute("PRAGMA synchronous = NORMAL")
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.execute("PRAGMA busy_timeout = 5000")
+        self.db.execute("PRAGMA secure_delete = ON")  # what is deleted is written over, not only left out
         self._migrate(migrations())
 
     def _put_aside(self) -> Path:
@@ -141,6 +142,10 @@ class Store:
             return self.run(sql, *values)
         finally:
             self.db.execute("PRAGMA synchronous = NORMAL")
+
+    def settle(self) -> None:
+        """Moves everything into the main file now. What was deleted stands in the other one until then."""
+        self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def one(self, sql: str, *values: Any) -> sqlite3.Row | None:
         row: sqlite3.Row | None = self.db.execute(sql, values).fetchone()

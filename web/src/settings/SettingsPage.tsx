@@ -163,7 +163,7 @@ const Preview = ({ style }: { style: Style }) => (
 /** Every chat as text, for reading them without L-Ai. */
 function SaveAll() {
   const here = useKnown((known) => known.here);
-  const some = useKnown((known) => known.chats.length > 0);
+  const some = useKnown((known) => known.chats.some((chat) => !chat.temporary));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{ name: string; path: string; chats: number }>();
   if (!here || !some) return null;

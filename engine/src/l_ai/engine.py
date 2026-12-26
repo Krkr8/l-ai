@@ -66,7 +66,8 @@ class Engine:
         self.chats.recover()
         self.files = Files(self.store, folder)
         self.projects = Projects(self.store, self.hub, self.files)
-        self.deleted = Deleted(self.store, self.files)
+        self.deleted = Deleted(self.store, self.hub, self.files)
+        self.deleted.end_temporary()  # those that were open when L-Ai ended without a goodbye
         self.deleted.tidy()
         self.main = MainFile(self.store, self.hub, folder, self.settings.say)
         self._watching: list[asyncio.Task[None]] = []
@@ -163,6 +164,7 @@ class Engine:
         await self.window.end()
         await self.devices.end()
         await self.replies.end()
+        self.deleted.end_temporary()
         await self.connectors.end()
         await self.microphone.stop()
         await self.downloads.end()

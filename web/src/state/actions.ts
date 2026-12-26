@@ -34,12 +34,14 @@ export async function startChat(
   writing: Writing,
   project: string | null,
   model: string | null,
+  temporary = false,
 ): Promise<string> {
   const think = freshThink.get();
   const opened = await ask<Opened>("POST", "/chats", {
     ...writing,
     project,
     think,
+    ...(temporary ? { temporary } : {}),
     ...(model ? { model } : {}),
   });
   freshThink.set(null);
@@ -61,6 +63,8 @@ export const changeChat = (
 export type ForSeveral = { archived: boolean } | { project: string | null } | { deleted: boolean };
 export const changeChats = (chats: string[], how: ForSeveral) =>
   ask("POST", "/chats/several", { chats, ...how });
+/** A temporary chat becomes a usual one. */
+export const keepChat = (chat: string) => ask("PATCH", `/chats/${chat}`, { temporary: false });
 export const deleteChat = (chat: string) => ask("DELETE", `/chats/${chat}`);
 export const restoreChat = (chat: string) => ask("POST", `/chats/${chat}/restore`);
 export const deleted = () => ask<{ days: number; deleted: Deleted[] }>("GET", "/deleted");

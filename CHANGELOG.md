@@ -20,6 +20,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - Pictures that a connector answers with are shown in the chat, and models that can see look at them.
 - **Save all chats** in the settings, under **Chats**: one ZIP with a Markdown file for each chat, sorted by project.
 - **Archive** in the menu of a chat: it leaves the list and can still be found. Writing in it brings it back.
+- **Temporary chat**, with the button at the top of a new chat: the search and backups leave it out, and it is gone for good when you end it or quit L-Ai. **Keep** makes a usual chat of it.
 - A page with all chats, where you archive, move or delete several at once. It opens with the button beside **Chats** in the sidebar.
 
 ### Changed
