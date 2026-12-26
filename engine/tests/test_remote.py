@@ -188,6 +188,9 @@ def test_some_things_only_work_at_the_computer_itself(live: Live, net: Net) -> N
             ("POST", "/backup/look", {}),
             ("POST", "/backup/restore", {"token": "x"}),
             ("POST", "/backup/show", {"path": "/etc/passwd"}),
+            ("POST", "/import/look", {}),
+            ("POST", "/import", {"token": "x"}),
+            ("POST", "/import/stop", {}),
         ]:
             answer = await ask(here, f"{target}/api{path}", method, values)
             assert (answer.status_code, answer.json()) == (403, {"problem": "only_there"}), path

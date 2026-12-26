@@ -48,6 +48,43 @@ export const en = {
     other: "{count} chats saved in Downloads as “{name}”.",
   },
 
+  "import.title": "Chats from ChatGPT or Claude",
+  "import.why":
+    "Ask for your data there: in ChatGPT in the settings under “Data controls”, in Claude under “Privacy”. Then choose the ZIP file they send you.",
+  "import.choose": "Choose file",
+  "import.add_title": "Add chats",
+  "import.found": {
+    one: "1 chat from {source}, from {first} to {last}.",
+    other: "{count} chats from {source}, from {first} to {last}.",
+  },
+  "import.here": {
+    one: "1 of them is here already. Only what is new in it is added.",
+    other: "{count} of them are here already. Only what is new in them is added.",
+  },
+  "import.left": {
+    one: "1 more is empty or can't be read. It is left out.",
+    other: "{count} more are empty or can't be read. They are left out.",
+  },
+  "import.none": "There are no chats in this file that can be added.",
+  "import.what":
+    "Other versions of a question or an answer come along, and so do the pictures and files that are in the ZIP file. Thoughts, searches, canvases and artifacts are left out.",
+  "import.local": "The file is only read on this computer.",
+  "import.add": "Add chats",
+  "import.adding": "Adding chats: {done} of {of}",
+  "import.stop": "Stop",
+  "import.done": { one: "1 chat added.", other: "{count} chats added." },
+  "import.more": {
+    one: "1 new message added to chats that were here.",
+    other: "{count} new messages added to chats that were here.",
+  },
+  "import.nothing": "Everything in this file is here already. Nothing was added.",
+  "import.missing": {
+    one: "1 picture or file wasn't in the ZIP file or can't be read. Its name stands in the chat.",
+    other:
+      "{count} pictures or files weren't in the ZIP file or can't be read. Their names stand in the chats.",
+  },
+  "import.stopped": "You stopped it. Choose the same file again to add the rest.",
+
   "temporary.new": "Temporary chat",
   "temporary.title": "Temporary chat",
   "temporary.section": "Temporary",
@@ -711,6 +748,10 @@ export const en = {
   "problem.password_gone": "The password for backups can't be read any more. Set it again in Settings.",
   "problem.no_chats": "There are no chats yet.",
   "problem.wrong_password": "This isn't the password of this backup.",
+  "problem.import_unknown":
+    "There are no chats from ChatGPT or Claude in this file. Choose the ZIP file that they sent you.",
+  "problem.import_damaged": "This file is damaged or incomplete. Download it once more, then try again.",
+  "problem.import_busy": "Chats are being added right now. Try again when that is done.",
   "problem.backup_busy": "A backup is being made or restored right now. Try again in a moment.",
   "problem.no_room": "There isn't enough room on the disk. Make some room, then try again.",
   "problem.cant_write":

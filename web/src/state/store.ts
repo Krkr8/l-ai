@@ -88,6 +88,7 @@ let known: Known = {
   local: { state: "off", model: null, paused: false, on_card: "", limit: 0, answering: null },
   downloads: [],
   backup: null,
+  importing: null,
   damaged: null,
   talks: {},
 };
@@ -215,6 +216,8 @@ function take(number: number, event: Event) {
       return set({ remote: event.remote });
     case "backup":
       return known.backup ? set({ backup: event.backup }) : undefined; // not for other devices
+    case "importing":
+      return known.here ? set({ importing: event.importing }) : undefined;
     case "own_settings": // from this computer, while everything else comes from another one
       return set({ settings: { ...known.settings, ...event.settings } });
     case "reload":

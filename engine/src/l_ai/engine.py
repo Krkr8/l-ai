@@ -28,6 +28,7 @@ from .downloads import Downloads
 from .files import Files
 from .guard import Keys
 from .hub import Hub
+from .imports import Imports
 from .local import LocalServer
 from .mainfile import MainFile
 from .own.programs import Programs
@@ -119,14 +120,15 @@ class Engine:
             self.store, self.hub, self.settings, self.chats, self.main, self.files, self.projects, self.sources, vault,
             folder,
         )  # fmt: skip
-        self.api.backups = self.backups
+        self.imports = Imports(self.backups)
+        self.api.backups, self.api.imports = self.backups, self.imports
         self.api.deleted = self.deleted
         self.api.report = Report(self.store, self.sources, self.connectors, self.settings, self.desktop)
         self.api.speech = self.speech
         self.api.devices = self.devices
         self.devices_api = DevicesApi(self.devices)
         self.speech_api = SpeechApi(self.speech, self.microphone, self.settings)
-        self.backup_api = BackupApi(self.backups, self.chats, self.projects, self.settings)
+        self.backup_api = BackupApi(self.backups, self.imports, self.chats, self.projects, self.settings)
 
     def app(self, keys: Keys, port: int, page: Path) -> ASGIApp:
         self.connectors.port = self.remote.port = self.devices.port = port
@@ -161,6 +163,7 @@ class Engine:
         """Called while the server still runs, so that open pages hear about it."""
         for task in self._watching:
             task.cancel()
+        self.imports.stop()
         await self.scheduled.end()
         await self.remote.end()
         await self.window.end()

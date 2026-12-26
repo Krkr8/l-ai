@@ -573,7 +573,7 @@ def _usage(found: Fields) -> dict[str, float] | None:
 
 def _part(value: Any, where: str, role: str, number: int) -> dict[str, Any]:
     found = Fields(value, where)
-    of_reply = ("text", "thought", "step", "note", "suggestion", "action", "scheduled", "facts")
+    of_reply = ("text", "file", "thought", "step", "note", "suggestion", "action", "scheduled", "facts")
     allowed = ("quote", "text", "file") if role == "person" else of_reply
     kind = found.choice("kind", allowed)
     words = found.text("text", MOST_TEXT) or ""
@@ -762,12 +762,15 @@ def _write(
 
     private = _private(db)
     chats = messages = 0
+    newer = False  # whether there is something in it that version 1 doesn't know
     for chat in db.execute(f"SELECT * FROM chats WHERE {KEPT} ORDER BY created_at").fetchall():
         found = _chat_out(db, chat, private, kept, used)
         found["project"] = chat["project"] if chat["project"] in projects else None
         box.writestr(f"chats/{chat['id']}.json", _json(found))
         chats += 1
         messages += len(found["messages"])
+        replies = (one for one in found["messages"] if one["role"] == "assistant")
+        newer = newer or any(part["kind"] == "file" for one in replies for part in one["parts"])
     listed = [kept[id] for id in kept if id in used]
     box.writestr("files.json", _json(listed))
     written: set[str] = set()
@@ -781,7 +784,8 @@ def _write(
         "chats": chats, "messages": messages, "projects": len(projects), "connectors": connectors, "files": len(listed),
         "scheduled": db.execute("SELECT count(*) FROM scheduled").fetchone()[0], "reminders": reminders,
     }  # fmt: skip
-    return counts, VERSION if any(one["type"] not in FIRST_TYPES for one in listed) else 1
+    newer = newer or any(one["type"] not in FIRST_TYPES for one in listed)
+    return counts, VERSION if newer else 1
 
 
 def _private(db: sqlite3.Connection) -> set[str]:

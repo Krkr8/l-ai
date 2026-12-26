@@ -96,6 +96,11 @@ TEXTS: dict[str, tuple[str, str]] = {
     # A chat saved as a Markdown file.
     "export.you": ("You", "أنت"),
     "export.file": ("File: {name}", "ملف: {name}"),
+    # In place of a reply from another assistant that had no words.
+    "import.not_shown": (
+        "This reply only had something that L-Ai can't show, such as a search or a canvas.",
+        "لم يكن في هذا الرد إلا ما لا يستطيع L-Ai عرضه، مثل بحث أو لوحة.",
+    ),
     "export.entry": ("Entry", "العنصر"),
     "export.no": ("Not done, because you said no.", "لم يُنفَّذ، لأنك قلت لا."),
     "export.done": ("Done.", "تم."),

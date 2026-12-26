@@ -79,6 +79,17 @@ To stop asking, switch off **Look for new versions**.
 
 Everything is in there: chats, main file, settings, attached files and downloaded models. Model files you added from elsewhere stay where they are. Backups go to `L-Ai backups` in your documents.
 
+## Bring your chats from ChatGPT or Claude
+
+Both give you your chats when you ask for them:
+
+- ChatGPT: **Settings**, then **Data controls**, then **Export data**. The link comes by email.
+- Claude: **Settings**, then **Privacy**, then **Export data**. The link comes by email, too.
+
+Download the ZIP file, then choose it in L-Ai under **Settings**, then **Chats**, then **Choose file**. L-Ai says how many chats are in it before it adds them. Later you can do the same with a newer file: only what is new is added.
+
+Every version of a question or an answer comes along, and so do the pictures and files that are in the ZIP file. Claude leaves most of them out, so only their names are there, and what a document said. What the model thought, what it looked up, and canvases or artifacts are left out.
+
 ## Remove L-Ai
 
 - Windows: **Settings** of Windows, then **Apps**, then **L-Ai**, then **Uninstall**.
