@@ -1,6 +1,6 @@
 // Builds what a phone opens from the web into dist-phone: a small page that connects to the person's computer, the
-// program for that, and L-Ai's page of this version in a folder of its own. Needs `cargo` with the target
-// wasm32-unknown-unknown and `wasm-bindgen` of the version in link/Cargo.lock.
+// program for that, and L-Ai's page of this version in a folder of its own. The public page about L-Ai as a client goes
+// along. Needs `cargo` with the target wasm32-unknown-unknown and `wasm-bindgen` of the version in link/Cargo.lock.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -96,4 +96,6 @@ for (const name of [
   "manifest.webmanifest",
 ])
   rmSync(join(page, name), { force: true });
+// 4. What L-Ai says about itself to the places where people sign in to their connectors: see signing.py in the engine.
+copyFileSync(join(root, "docs", "client.json"), join(out, "client.json"));
 console.log(`The page for phones is ready in ${out}`);

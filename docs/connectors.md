@@ -98,4 +98,4 @@ In a project you can choose which connectors its chats may use.
 
 ## For people who run their own server
 
-L-Ai speaks MCP over HTTP: the specification of 2026-07-28 and the older ones back to 2024-11-05. Addresses have to begin with `https`, except for a server on the same computer. For signing in, L-Ai uses OAuth with PKCE. It takes the client ID you enter, or registers itself if your server allows dynamic client registration. Servers that run as a local command aren't supported.
+L-Ai speaks MCP over HTTP: the specification of 2026-07-28 and the older ones back to 2024-11-05. Addresses have to begin with `https`, except for a server on the same computer. For signing in, L-Ai uses OAuth with PKCE. It takes the client ID you enter. Without one, it gives its public page `https://krkr8.github.io/l-ai/client.json` as the client ID if your server reads those, or registers itself if your server allows dynamic client registration. Servers that run as a local command aren't supported.

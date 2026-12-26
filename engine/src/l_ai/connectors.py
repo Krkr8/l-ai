@@ -31,7 +31,9 @@ log = logging.getLogger(__name__)
 
 FRESH = 60  # seconds a list of tools is believed
 LOOKUP, CHANGE = 60.0, 120.0  # seconds to wait for an answer
-DESCRIPTION = ""  # the public page about L-Ai as a client (docs/client.json). It exists once the repository is public
+# The public page about L-Ai as a client, for places that read it there instead of having L-Ai register. It is made
+# from docs/client.json, and comes along with the page for phones.
+DESCRIPTION = "https://krkr8.github.io/l-ai/client.json"
 SIGN_IN_PROBLEMS = ("sign_in", "sign_in_ended", "more_access")
 
 
@@ -50,7 +52,6 @@ class Connectors:
         self.vault = vault
         self.open_page = open_page
         self.port = 8750
-        self.description = DESCRIPTION
         self.own: BuiltIn | None = None  # the tools that L-Ai brings along
         self._signing: Signing | None = None
         self._challenges: dict[str, Any] = {}  # what a server wants to have allowed
@@ -444,7 +445,9 @@ class Connectors:
         if self._signing is None:
             from .signing import Signing
 
-            self._signing = Signing(self.store, self.vault, self.port, self.description, self._where)
+            # It names the way back to the usual port. With another one, that would lead to a different program.
+            description = DESCRIPTION if self.port == 8750 else ""
+            self._signing = Signing(self.store, self.vault, self.port, description, self._where)
         return self._signing
 
     def _where(self, id: str) -> "Where | None":

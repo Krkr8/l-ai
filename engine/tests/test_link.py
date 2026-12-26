@@ -142,13 +142,29 @@ def test_the_library_s_own_server(alone: Alone) -> None:
     alone(check)
 
 
+PUBLIC = json.loads((Path(__file__).parents[2] / "docs" / "client.json").read_text())
+
+
+def test_the_public_page_is_only_named_where_it_is_true(alone: Alone) -> None:
+    """It says where the browser comes back to. With another port, that would lead to whatever uses the usual one."""
+
+    async def check(it: Here) -> None:
+        assert it.connectors.port == 8750
+        it.connectors.port = 8751
+        it.fake.descriptions[PUBLIC["client_id"]] = PUBLIC
+        added = await it.add("describes")
+        with pytest.raises(CantConnect) as refused:
+            await it.connectors.sign_in(added["id"])
+        assert refused.value.code == "needs_client_id" and not it.opened
+
+    alone(check)
+
+
 @pytest.mark.parametrize("kind", ["registers", "describes", "fixed"])
 def test_signing_in(alone: Alone, kind: str) -> None:
     async def check(it: Here) -> None:
         if kind == "describes":
-            it.connectors.description = "https://l-ai.example/client.json"
-            about = json.loads((Path(__file__).parents[2] / "docs" / "client.json").read_text())
-            it.fake.descriptions[it.connectors.description] = about
+            it.fake.descriptions[PUBLIC["client_id"]] = PUBLIC
         added = await it.add(kind, client_id=FIXED_ID if kind == "fixed" else None)
         id = added["id"]
         assert (added["state"], added["tools"]) == ("sign_in", [])

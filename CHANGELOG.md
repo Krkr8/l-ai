@@ -4,6 +4,10 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+
+- More connectors let you sign in without a client ID made by hand: those that read about an app on its public page.
+
 ### Fixed
 
 - **In 10 minutes** under a reminder that comes every day no longer makes a second one that comes every day.
