@@ -17,8 +17,8 @@ import pytest
 
 from conftest import Check, Page, World, world
 from l_ai import facts, lookups, ready, wording, words
-from l_ai.link import LinkProblem, Outcome
 from l_ai.models import ModelProblem
+from l_ai.outcomes import LinkProblem, Outcome
 from l_ai.scheduled import coming, slots
 from l_ai.toolbox import Usable
 

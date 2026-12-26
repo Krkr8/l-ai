@@ -17,6 +17,7 @@ from .builtin import CALENDAR, FILES, IDS, NOBODY, PROGRAMS, SAVE, SCHEME, WEB, 
 from .chats import NotFound
 from .hub import Hub
 from .models.base import is_this_computer
+from .outcomes import LinkProblem, Outcome, loaded
 from .store import Store, new_id
 from .toolbox import BUILT_IN, Usable
 from .vault import Vault
@@ -24,7 +25,7 @@ from .words import plain
 
 if TYPE_CHECKING:  # loading these takes a moment, so it happens when a connector is used
     from .builtin import BuiltIn
-    from .link import Found, LinkProblem, Outcome
+    from .link import Found
     from .signing import Signing, Where
 
 log = logging.getLogger(__name__)
@@ -251,14 +252,15 @@ class Connectors:
 
     # --- tools
 
-    async def look(self, id: str, quiet: bool = False) -> "LinkProblem | None":
+    async def look(self, id: str, quiet: bool = False) -> LinkProblem | None:
         """Asks for the tools again. What changed has to be confirmed again."""
-        from .link import LinkProblem, look
-
         async with self._looking.setdefault(id, asyncio.Lock()):
             row = self.row(id)
             if is_built_in(row):
                 return None
+            await loaded()
+            from .link import look
+
             try:
                 found = await look(row["address"], await self._auth(row))
                 self._take(id, found)
@@ -442,9 +444,10 @@ class Connectors:
     # --- signing in
 
     async def _sign(self) -> "Signing":
-        if self._signing is None:
-            from .signing import Signing
+        await loaded(f"{__package__}.signing")
+        from .signing import Signing
 
+        if self._signing is None:
             # It names the way back to the usual port. With another one, that would lead to a different program.
             description = DESCRIPTION if self.port == 8750 else ""
             self._signing = Signing(self.store, self.vault, self.port, description, self._where)
@@ -502,10 +505,8 @@ class Connectors:
 
     # --- using them
 
-    async def call(self, usable: Usable, values: dict[str, Any], asker: Asker = NOBODY) -> "Outcome":
+    async def call(self, usable: Usable, values: dict[str, Any], asker: Asker = NOBODY) -> Outcome:
         """Sends exactly these values, once."""
-        from .link import LinkProblem, Outcome, call
-
         row = self.row(usable.connector)
         if is_built_in(row):
             assert self.own
@@ -513,6 +514,10 @@ class Connectors:
             self._set(usable.connector, used_at=time.time())
             self.tell()
             return outcome
+        await loaded()
+        from .link import call
+
+        row = self.row(usable.connector)  # it can have been removed meanwhile
         server = json.loads(row["server"])
         patience = CHANGE if usable.changes else LOOKUP
         outcome = await call(row["address"], await self._auth(row), server, usable.name, values, patience)
