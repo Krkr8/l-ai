@@ -206,12 +206,24 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
         const frames = [];
         const from = performance.now();
         const [bottom, talk] = [".bottom", ".conversation"].map((one) => document.querySelector(one));
-        while (performance.now() - from < 700) {
-          await new Promise(requestAnimationFrame);
-          await new Promise((done) => setTimeout(done)); // after it was drawn
+        const look = () => {
           const left = talk.scrollHeight - talk.clientHeight - talk.scrollTop;
           const early = window.told - performance.now(); // how long before the iPhone says that the keyboard goes
           frames.push([Math.round(bottom.getBoundingClientRect().bottom), Math.round(left), early]);
+        };
+        const moves = () => new Set(frames.slice(-5).map(([place]) => place)).size > 1;
+        while (performance.now() - from < 700 || moves()) {
+          await new Promise(requestAnimationFrame);
+          // Such a watcher is told when everything has its place in this frame, after the page's own. A moment later,
+          // a slow computer may be on its way to the next frame, and says where things are that nobody ever sees.
+          await new Promise((done) => {
+            const watcher = new ResizeObserver(() => {
+              look();
+              watcher.disconnect();
+              done();
+            });
+            watcher.observe(document.body);
+          });
         }
         return frames;
       };
