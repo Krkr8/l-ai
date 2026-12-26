@@ -85,7 +85,7 @@ flowchart LR
 
 ## The page
 
-`web/src`, in React and TypeScript, built with Vite. The same page runs in the window, in a browser and on a phone. `state/store.ts` holds what is known and applies the events of the engine; everything else shows a part of that. All texts are in `words/`, in English and Arabic, and a test checks that none is missing.
+`web/src`, in React and TypeScript, built with Vite. The same page runs in the window, in a browser and on a phone. `state/store.ts` holds what is known and applies the events of the engine; everything else shows a part of that. All texts are in `words/`, in English, German and Arabic, and a test checks that none is missing.
 
 A reply that is being written is split into blocks, so that only the last one is drawn again. Long chats draw only the messages near the visible part.
 

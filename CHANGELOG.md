@@ -28,6 +28,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - **Chats from ChatGPT or Claude** in the settings, under **Chats**: choose the ZIP file with your data that they send you, and your chats are added, with the pictures and files in it. You see what is in it first, and choosing it twice adds nothing twice.
 - Two more models by Google to choose from: Gemma 4 E4B, suggested for most computers, and Gemma 4 26B for graphics cards with 16 GB or more.
 - **Read aloud** below a reply: your computer speaks it, in 31 languages and with ten voices. It needs a download of 140 MB first. Code, formulas and addresses are left out.
+- The interface is in German too. It follows the language of your system, or you choose **Deutsch** in the settings, under **Look**.
 
 ### Changed
 
@@ -48,6 +49,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - On a computer with a slow disk, L-Ai no longer stands still for some seconds when the assistant uses a tool for the first time.
 - Speaking works on Windows when the name of your account has letters that Windows isn't set up for, such as Arabic ones.
 - The name of a model to download no longer stands squeezed beside what is said about it.
+- A scheduled message that begins with “Guten Morgen” no longer looks up tomorrow too, because of the word.
 
 ## [0.4.0] - 2026-12-25
 

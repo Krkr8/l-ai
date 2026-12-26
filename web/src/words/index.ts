@@ -9,11 +9,12 @@ type Forms = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
 export type Words = Record<Word, string | Forms>;
 
 /** The languages of the page, each by its own name. Only the one that is used is loaded. */
-export const LANGUAGES = { en: "English", ar: "العربية" };
+export const LANGUAGES = { en: "English", de: "Deutsch", ar: "العربية" };
 type Spoken = keyof typeof LANGUAGES;
 export type Language = Spoken | "system";
 const load: Record<Spoken, () => Promise<Words>> = {
   en: async () => en,
+  de: async () => (await later(() => import("./de"))).de,
   ar: async () => (await later(() => import("./ar"))).ar,
 };
 
@@ -82,7 +83,8 @@ export const useLanguage = () =>
 /** For dates and numbers. */
 export const language = () => locale;
 
-const OTHER_WAY = { en: /[\u0590-\u08ff\ufb1d-\ufefc]/, ar: /[A-Za-z\u00c0-\u02af]/ };
+const TO_THE_LEFT = /[\u0590-\u08ff\ufb1d-\ufefc]/;
+const OTHER_WAY = { en: TO_THE_LEFT, de: TO_THE_LEFT, ar: /[A-Za-z\u00c0-\u02af]/ };
 
 /** A name that is written the other way round must not mix with the text around it. */
 const apart = (value: string) => (OTHER_WAY[spoken].test(value) ? `\u2068${value}\u2069` : value);

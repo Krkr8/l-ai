@@ -71,6 +71,7 @@ def test_a_wish_covers_the_days_it_speaks_of() -> None:
         "Is tomorrow quiet?": 1, "What is on today? And am I free tomorrow?": 1, "Which day is free?": 7,
         "What comes this week?": 7, "What did I do last week?": 0,
         "What is on today?": 0, "ماذا لدي غدًا؟": 1, "ماذا ينتظرني هذا الأسبوع؟": 7, "ماذا أنجزت الأسبوع الماضي؟": 0,
+        "Was steht morgen an?": 1, "Guten Morgen, was steht heute an?": 0, "Was kommt diese Woche?": 7,
     }.items():  # fmt: skip
         assert ready.days_for(wish, 0, NOW.date()) == days, wish
         assert ready.days_for(wish, 7, NOW.date()) == 7
@@ -97,6 +98,11 @@ def test_it_says_how_far_it_counted() -> None:
         "Overdue: **Pay the bill**. Tomorrow: **Pick up 12 chairs** and **Return 3 books**. One more comes after that."
     )
     assert ready.plainly(mixed("كم مهمة لدي هذا الشهر؟", 9)).startswith("المجموع حتى 31 ديسمبر: 6، منها متأخر: 1. ")
+    assert ready.plainly(mixed("Wie viele Aufgaben habe ich diesen Monat?", 9)) == (
+        "Insgesamt bis 31. Dezember: 6, davon überfällig: 1. Heute: **Dentist** und **Water the plants**. "
+        "Überfällig: **Pay the bill**. Morgen: **Pick up 12 chairs** und **Return 3 books**. "
+        "Danach kommt noch eine Sache."
+    )
     empty = wording.Material("How many tasks are left this month?", NOW, [], [], True, 9)
     assert ready.plainly(empty) == "Nothing is due up to December 31."
 

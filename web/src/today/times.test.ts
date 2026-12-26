@@ -29,8 +29,8 @@ describe("days and times of scheduled messages", () => {
   it("writes a time like the language does", () => {
     expect(clock("19:05")).toMatch(/^7:05\sPM$/);
   });
-  it("reads what it wrote itself, in both languages", async () => {
-    for (const one of ["en", "ar"] as const) {
+  it("reads what it wrote itself, in every language", async () => {
+    for (const one of ["en", "de", "ar"] as const) {
       await speak(one);
       for (const time of ["00:00", "07:30", "12:15", "19:05"]) expect(readTime(clock(time))).toBe(time);
     }

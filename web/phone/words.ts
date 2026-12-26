@@ -62,3 +62,38 @@ export const ar: typeof en = {
   old: "هذا المتصفح أقدم من أن يشغّل L-Ai",
   old_why: "يحتاج إلى iOS 17.4 أو أحدث، أو متصفح من عام 2024 أو بعده.",
 };
+
+export const de: typeof en = {
+  connecting: "Verbindung zu deinem Computer wird hergestellt…",
+  keep: "Leg L-Ai auf deinen Home-Bildschirm",
+  keep_share:
+    "Tippe auf „Teilen“. Auf neueren iPhones steht es hinter den drei Punkten oder Linien neben der Adresse.",
+  keep_add: "Wähle „Zum Home-Bildschirm“. Vielleicht steht es weiter unten oder unter „Mehr anzeigen“.",
+  keep_open: "Öffne L-Ai von dort. Es verbindet sich von selbst.",
+  keep_why: "Dort füllt es den ganzen Bildschirm, und das iPhone vergisst es nicht.",
+  keep_here: "Hier in Safari nutzen",
+  keep_there: "Ist es schon auf deinem Home-Bildschirm? Kopiere den Code und füge ihn dort ein.",
+  copy: "Code kopieren",
+  copied: "Kopiert",
+  paste: "Mit deinem Computer verbinden",
+  paste_how:
+    "Öffne auf deinem Computer L-Ai, dann „Einstellungen“, dann „Andere Geräte“, und klick auf „Gerät hinzufügen“. Scanne den Code mit der Kamera, oder füge ihn hier ein.",
+  code: "Code",
+  connect: "Verbinden",
+  not_a_code: "Das ist kein Code von L-Ai. Kopiere ihn ganz.",
+  used: "Dieser Code funktioniert nicht mehr. Jeder funktioniert einmal und 15 Minuten lang. Erstelle auf deinem Computer einen neuen.",
+  away: "Dein Computer ist nicht erreichbar",
+  away_why:
+    "L-Ai läuft auf deinem Computer. Vielleicht ist er aus oder im Ruhezustand, oder L-Ai läuft dort nicht. Prüfe auch, ob dieses Handy und der Computer Internet haben.",
+  again: "Noch einmal versuchen",
+  told: "Es öffnet sich von selbst, sobald der Computer wieder da ist.",
+  other: "Einen anderen Code nehmen",
+  removed: "Dieses Gerät wurde entfernt",
+  removed_why:
+    "Es wurde auf deinem Computer von der Liste genommen. Um es wieder zu nutzen, erstelle dort einen neuen Code.",
+  newer: "Diese Version ist noch nicht im Web",
+  newer_why:
+    "Dein Computer hat L-Ai {version}. Die Seite dafür ist für Handys noch nicht da. Versuch es später noch einmal.",
+  old: "Dieser Browser ist zu alt für L-Ai",
+  old_why: "Nötig ist iOS 17.4 oder neuer, oder ein Browser ab 2024.",
+};

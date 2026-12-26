@@ -67,8 +67,16 @@
   color: var(--soft);
   text-wrap: pretty;
 }
+/* Beside its two buttons there isn't room for the name in every language: then it goes to a line that isn't seen. */
 .top .passing {
+  flex-wrap: wrap;
+  align-content: flex-start;
   padding-inline-start: 4px;
+  overflow: hidden;
+}
+.top .passing > * {
+  height: 34px;
+  line-height: 34px;
 }
 .talk[data-start] .bottom {
   flex: 1.35 1 0;

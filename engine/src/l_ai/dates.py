@@ -351,7 +351,7 @@ def without(text: str, today: date) -> str:
 
 
 # Words that say for how many days a message is meant.
-NEXT_DAY = re.compile(r"\b(?:tomorrow|morgen)\b|غدا")
+NEXT_DAY = re.compile(r"\b(?:tomorrow|(?<!guten )(?<!heute )(?<!jeden )(?<!am )morgen)\b|غدا")
 DAYS_ON = re.compile(
     r"\b(?:(?<!last )(?<!past )week|weekend|which day|what day|(?:next|coming|following) (?:few |\w+ )?days|"
     r"mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|(?<!letzte )(?<!letzten )woche|wochenende|"

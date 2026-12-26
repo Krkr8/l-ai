@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from . import dates
 from .dates import DAYS_ON, MOST_DAYS, NEXT_DAY, NEXT_MONTH, SPAN, THIS_MONTH
 from .facts import Entry
-from .wording import DONE, FULLEST, Material, count_days, filled, fullest_days
+from .wording import DONE, FULLEST, GERMAN, Material, count_days, filled, fullest_days
 from .words import HOW_MANY, LATE, plain
 
 # What they ask for, as the page writes it. Whoever changes a word of it gets a model.
@@ -21,10 +21,14 @@ WISHES = {
     "تحية صباح قصيرة، ثم ما هو مطلوب اليوم وما هو متأخر.": ("ar", "morning"),
     "ما بقي مفتوحًا من اليوم، وما يأتي غدًا.": ("ar", "evening"),
     "كيف يبدو الأسبوع القادم، وأي يوم هو الأكثر ازدحامًا.": ("ar", "weekly"),
+    "Eine kurze Begrüßung, dann was heute ansteht und was überfällig ist.": ("de", "morning"),
+    "Was heute noch offen ist und was morgen kommt.": ("de", "evening"),
+    "Wie die kommende Woche aussieht und welcher Tag am vollsten ist.": ("de", "weekly"),
 }
 NAMES = {
     "en": {"morning": "Morning", "evening": "Evening", "weekly": "The week ahead"},
     "ar": {"morning": "الصباح", "evening": "المساء", "weekly": "الأسبوع القادم"},
+    "de": {"morning": "Am Morgen", "evening": "Am Abend", "weekly": "Die Woche im Blick"},
 }
 TEXTS = {
     "en": {
@@ -119,10 +123,57 @@ TEXTS = {
         "comma": "، ",
         "more": "{what} و{count} غيرها",
     },
+    "de": {
+        "good_morning": "Guten Morgen.",
+        "good_afternoon": "Guten Tag.",
+        "good_evening": "Guten Abend.",
+        "today": "Heute: {what}.",
+        "nothing_today": "Heute steht nichts an.",
+        "open": "Heute noch offen: {what}.",
+        "nothing_open": "Heute ist nichts mehr offen.",
+        "late": "Überfällig: {what}.",
+        "nothing_late": "Nichts ist überfällig.",
+        "tomorrow": "Morgen: {what}.",
+        "nothing_tomorrow": "Morgen kommt nichts.",
+        "later": "Der Rest kommt in den Tagen danach.",
+        "one_later": "Danach kommt noch eine Sache.",
+        "nothing_later": "In den nächsten sieben Tagen kommt sonst nichts.",
+        "nothing_week": "Heute und in den nächsten sieben Tagen steht nichts an.",
+        "nothing_until": "Bis {day} steht nichts an.",
+        "nothing_later_until": "Bis {day} kommt sonst nichts.",
+        "counted": "Insgesamt bis {day}: {count}.",
+        "counted_late": "Insgesamt bis {day}: {count}, davon überfällig: {late}.",
+        "fullest": "Am vollsten ist {day}: {what}.",
+        "fullest_told": "Am vollsten ist {day}.",
+        "no_fullest": "Mehrere Tage sind gleich voll.",
+        "one_each": "An keinem Tag steht mehr als eine Sache an.",
+        "first": "Am {day} kommt als Erstes: {what}.",
+        "first_ones": "Am {day} kommt als Erstes: {what}.",
+        "two_fullest": "Am vollsten sind {day} und {other}.",
+        "on_day": "Am {day}: {what}.",
+        "on_day_counted": "Am {day}, insgesamt {count}: {what}.",
+        "nothing_on_day": "Am {day} steht nichts an.",
+        "in_days": "Vom {day}: {what}.",
+        "in_days_counted": "Vom {day}, insgesamt {count}: {what}.",
+        "nothing_in_days": "Vom {day} steht nichts an.",
+        "from_to": "{day} bis {last}",
+        "day_and_date": "{day}, {date}",
+        "undated": "Ohne Datum: {what}.",
+        "done": "Heute erledigt: {what}.",
+        "name_today": "heute",
+        "name_tomorrow": "morgen",
+        "name_next": "{day} nächster Woche",
+        "date": "{day}. {month}",
+        "together": "Zusammen: {count}.",
+        "and": " und ",
+        "comma": ", ",
+        "more": "{what} und {count} weitere",
+    },
 }
 DAYS = {
     "en": dates.DAYS,
     "ar": ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"),
+    "de": ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"),
 }
 
 MONTHS = {
@@ -141,7 +192,27 @@ MONTHS = {
         "نوفمبر",
         "ديسمبر",
     ),
+    "de": (
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ),
 }
+
+
+# A wish is short and may have none of the small words of a whole text: "Was steht an?"
+IN_GERMAN = re.compile(
+    rf"{GERMAN.pattern}|\b(?:steht|wie|wieviele?|welcher?|ich|habe|meine|woche|tage?n?|uber|fallig|uberfallig|aufgaben?|termine?)\b"
+)
 
 
 def is_ready(material: Material) -> bool:
@@ -160,7 +231,8 @@ def plainly(material: Material) -> str:
     """The same for a wish of somebody's own, when no model has said it right: what there is on the days it covers."""
     if not material.asked or material.texts or (not material.groups and not material.whole):
         return ""
-    language = "ar" if re.search(r"[\u0600-\u06ff]", material.wish) else "en"
+    asks = plain(material.wish)
+    language = "ar" if re.search(r"[\u0600-\u06ff]", asks) else "de" if IN_GERMAN.search(asks) else "en"
     if days := asked_days(material.wish, material.now.date()):
         return filled(_Teller(material, language).tell_days(days), material.numbered)
     kind = "weekly" if material.ahead > 1 else "evening" if material.ahead else "morning"

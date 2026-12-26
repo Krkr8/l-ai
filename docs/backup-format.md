@@ -206,7 +206,7 @@ when nobody has chosen it in this L-Ai yet; what was chosen here stays.
 | Key              | Value                                                                                         |
 | ---------------- | --------------------------------------------------------------------------------------------- |
 | `name`           | The name of the assistant, 1 to 40 letters                                                    |
-| `language`       | `"system"`, `"en"` or `"ar"`                                                                  |
+| `language`       | `"system"`, `"en"`, `"de"` or `"ar"`                                                          |
 | `style`          | `"graphite"`, `"onyx"`, `"emerald"`, `"burgundy"`, `"petrol"` or `"cognac"`                   |
 | `mode`           | `"system"`, `"light"` or `"dark"`                                                             |
 | `notify`         | `true` or `false`: whether scheduled messages show up on the desktop                          |

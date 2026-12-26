@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { link, ownRelay, phoneSite, withoutPhone } from "./link.mjs";
 import { problems } from "./looks.mjs";
-import { shots, until, world } from "./world.mjs";
+import { locale, shots, until, world } from "./world.mjs";
 
 const PHONE = {
   viewport: { width: 390, height: 844 },
@@ -13,7 +13,7 @@ const PHONE = {
   isMobile: true,
   userAgent:
     "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1",
-  ...(process.env.L_AI_LANGUAGE === "ar" ? { locale: "ar-IQ" } : {}),
+  ...(locale ? { locale } : {}),
 };
 const SAID = "Remind me to water the plants";
 // Chromium's own stand-in for a microphone, which beeps.
