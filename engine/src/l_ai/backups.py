@@ -17,7 +17,6 @@ from . import __version__, dates, places
 from .backup import SETTINGS, Damaged, Foreign, NoRoom, Plan, check_room, copy_into, read, write
 from .builtin import IDS
 from .chats import Chats
-from .dealing import Turns, wrapped
 from .files import Files
 from .hub import Hub
 from .locked import Broken, WrongPassword, is_locked, unlock
@@ -30,6 +29,7 @@ from .settings import Settings
 from .sources import Sources
 from .store import Store, new_id
 from .toolbox import name_for
+from .turns import Turns, wrapped
 from .vault import NoKeyring, Vault
 
 log = logging.getLogger(__name__)

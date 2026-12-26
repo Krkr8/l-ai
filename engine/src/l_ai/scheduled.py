@@ -21,13 +21,13 @@ from typing import Any
 from . import dates, facts, lookups, ready, telling, wording
 from .chats import Chats, Kept, NotFound
 from .connectors import Connectors
-from .dealing import wrapped
 from .hub import Hub
 from .mainfile import MainFile
 from .models import ModelProblem, ToolCall, Turn
 from .replies import NoModel, Replies
 from .settings import Settings
 from .store import new_id
+from .turns import wrapped
 from .words import HOW_MANY, is_about_their_day, plain, visible
 
 log = logging.getLogger(__name__)

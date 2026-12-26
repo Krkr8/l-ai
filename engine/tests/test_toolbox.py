@@ -7,9 +7,10 @@ import pytest
 
 from connector_server import MANY, TASKS
 from l_ai import dates, toolbox
-from l_ai.dealing import claims_a_change, claims_it_saved, claims_it_wrote, is_raw, only_asks, promises_more
+from l_ai.claims import claims_a_change, claims_it_saved, claims_it_wrote, is_raw, promises_more
 from l_ai.models.base import strict_json
 from l_ai.origins import asks_for_search, forbids_search
+from l_ai.questions import only_asks
 from l_ai.toolbox import Usable
 
 WEDNESDAY = date(2026, 3, 18)
