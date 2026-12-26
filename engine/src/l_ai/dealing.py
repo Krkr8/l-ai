@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote
 
-from . import dates, facts, toolbox, topics
+from . import dates, facts, tongues, toolbox, topics
 from .actions import Actions, meant
 from .builtin import (
     APPS,
@@ -851,7 +851,11 @@ class Dealing:
         if (self.with_files or self.in_files) and not asks_for_search(self.said) and not names_the_web(self.said):
             # What somebody asks about a file stands in the file. Each of these would bring a card for nothing.
             usable = [one for one in usable if one.changes or not one.only_asked]
-        usable = [one for one in usable if self.fits(one.connector)]
+        # Nobody here can tell what a message in Spanish is about, so the model decides.
+        unread = tongues.is_another(self.origins.person)
+        usable = [
+            one for one in usable if self.fits(one.connector) or (unread and (one.connector != SCREEN or self.sees))
+        ]
         if not topics.about_models(self.origins.person):  # or a small model tells about them to everybody
             usable = [one for one in usable if one.name != MODELS_TOOL or one.connector != COMPUTER]
         self.offer = toolbox.offer(usable, room, self.said, self.sticky)
