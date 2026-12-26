@@ -8,6 +8,10 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 - More connectors let you sign in without a client ID made by hand: those that read about an app on its public page.
 
+### Changed
+
+- With many chats, opening one and the first word of an answer no longer get slower over time.
+
 ### Fixed
 
 - **In 10 minutes** under a reminder that comes every day no longer makes a second one that comes every day.
