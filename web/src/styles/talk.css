@@ -61,6 +61,15 @@
   line-height: 1.3;
   text-wrap: balance;
 }
+.start p {
+  max-width: 34rem;
+  margin-top: -10px;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+.top .passing {
+  padding-inline-start: 4px;
+}
 .talk[data-start] .bottom {
   flex: 1.35 1 0;
 }

@@ -30,7 +30,7 @@ from .builtin import (
     WEATHER,
     WEB,
 )  # fmt: skip
-from .chats import Chats, NotFound
+from .chats import TEMPORARY, Chats, NotFound
 from .claims import tells_a_number
 from .connectors import Connectors
 from .context import Memory, Said, shorten, tokens, weight, with_summary
@@ -349,6 +349,7 @@ class Replies:
         sent_key: str,
         think: bool | None,
         files: list[str] | None = None,
+        temporary: bool = False,
     ) -> str:
         """A new chat with its first message."""
         known = self.chats.store.one("SELECT chat FROM messages WHERE sent_key = ?", sent_key)
@@ -360,7 +361,7 @@ class Replies:
         model = model or self.usual(project)
         self.models.find(model)  # complains before there is a chat
         parts = self._parts(text, files)
-        chat = self.chats.create(model, project, think)
+        chat = self.chats.create(model, project, think, TEMPORARY if temporary else None)
         self._send(chat, text, sent_key, parts)
         return chat
 
@@ -637,8 +638,10 @@ class Replies:
 
     def _find_title(self, chat: str, name: str | None) -> None:
         """Asks the same model for a short title, once the first answer is there."""
-        path = self.chats.path(chat)
-        titled = self.chats.row(chat)["titled_by"]
+        path, row = self.chats.path(chat), self.chats.row(chat)
+        if row["kind"] == TEMPORARY:
+            return  # its first words will do for as long as it is there
+        titled = row["titled_by"]
         # Another answer to the very first question can be about something else: "Code not found" above the code.
         again = titled == "model" and len(path) == 2 and len(path[1]["versions"]) > 1
         if (titled != "nobody" and not again) or len(path) > 4:
@@ -667,6 +670,12 @@ class Replies:
                     del self.titles[chat]
 
         self.titles[chat] = (name, asyncio.create_task(find()))
+
+    def keep(self, chat: str) -> None:
+        """A temporary chat becomes a usual one, with a title as they have."""
+        self.chats.keep(chat)
+        self.untitled[chat] = self.chats.row(chat)["model"]
+        self._find_waiting_titles()
 
     def _find_waiting_titles(self) -> None:
         if any(not self.models.is_away(job.model) for job in self.jobs.values()):

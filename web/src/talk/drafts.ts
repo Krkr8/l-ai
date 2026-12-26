@@ -1,5 +1,6 @@
 /** What was typed but not sent, for each chat. It is still there after a restart, and stays on this device. */
 import type { Quote } from "../state/actions";
+import { at, MOST, put } from "../state/attached";
 import { shared } from "../state/little";
 import { get, subscribe } from "../state/store";
 
@@ -7,6 +8,12 @@ const OURS = "l-ai draft ";
 const QUOTES = "l-ai quote ";
 const LONGEST = 100_000; // letters. More than that is remembered only as long as the window is open
 const now = new Map<string, string>();
+
+/** The place of a temporary chat that has no message yet. */
+export const TEMPORARY = "temporary";
+/** What belongs to a temporary chat is only remembered as long as the window is open. */
+const passing = (place: string) =>
+  place === TEMPORARY || Boolean(get().chats.find((one) => one.id === place)?.temporary);
 
 export function draftOf(place: string): string {
   const known = now.get(place);
@@ -19,11 +26,20 @@ export function draftOf(place: string): string {
 export function keepDraft(place: string, text: string) {
   now.set(place, text);
   try {
-    if (text && text.length <= LONGEST) localStorage.setItem(OURS + place, text);
+    if (text && text.length <= LONGEST && !passing(place)) localStorage.setItem(OURS + place, text);
     else localStorage.removeItem(OURS + place);
   } catch {
     // The browser has no room for it. It is still known here.
   }
+}
+
+/** What is written and attached goes along when somebody decides otherwise about the chat it is for. */
+export function moveDraft(from: string, to: string) {
+  const text = [draftOf(to), draftOf(from)].filter(Boolean).join("\n\n");
+  keepDraft(from, "");
+  keepDraft(to, text);
+  put(to, [...at(to), ...at(from)].slice(0, MOST));
+  put(from, []);
 }
 
 /** The place whose draft was changed by something else than its message box, and how many times that happened. */
@@ -65,7 +81,7 @@ export function keepQuotes(place: string, found: Marked[]) {
   quotes.set(place, found);
   changes.set(changes.get() + 1);
   try {
-    if (found.length) localStorage.setItem(QUOTES + place, JSON.stringify(found));
+    if (found.length && !passing(place)) localStorage.setItem(QUOTES + place, JSON.stringify(found));
     else localStorage.removeItem(QUOTES + place);
   } catch {
     // The browser has no room for it. It is still known here.

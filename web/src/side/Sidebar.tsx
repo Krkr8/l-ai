@@ -44,6 +44,7 @@ import { go, route } from "../state/route";
 import { get, type Known, load, useKnown } from "../state/store";
 import type { Chat, Project } from "../state/types";
 import { addressOf } from "../state/way";
+import { moveDraft, TEMPORARY } from "../talk/drafts";
 import { t } from "../words";
 
 export const titleOf = (chat: Chat | undefined) => chat?.title || t("chat.untitled");
@@ -56,6 +57,21 @@ export function goTo(chat: string | null) {
   if (!chat) requestAnimationFrame(() => dispatchEvent(new Event("write-now")));
 }
 
+/** The start of a chat that isn't kept, or of a usual one again. What is written there goes along. */
+export function goTemporary(on: boolean) {
+  const here = route.get();
+  if (here.at === "chat" && !here.chat && Boolean(here.temporary) !== on)
+    moveDraft(on ? "" : TEMPORARY, on ? TEMPORARY : "");
+  go({ at: "chat", chat: null, ...(on ? { temporary: true } : {}) });
+}
+
+/** A chat that isn't kept ends: nothing of it is left, so there is no way back. */
+export async function endTemporary(chat: string) {
+  if (!(await attempt(actions.deleteChat(chat)))) return;
+  const here = route.get();
+  if (here.at === "chat" && here.chat === chat) go({ at: "chat", chat: null }, true);
+}
+
 export function Sidebar() {
   const [chats, calm] = useCalm(useKnown((known) => known.chats));
   const loaded = useKnown((known) => known.loaded);
@@ -66,6 +82,7 @@ export function Sidebar() {
   const nav = useRef<HTMLElement>(null);
   useEffect(() => (nav.current ? pushAway(nav.current, () => drawer.set(false)) : undefined), []);
   const archived = chats.some((chat) => chat.archived);
+  const temporary = chats.filter((chat) => chat.temporary);
   const { pinned, others, inside } = useMemo(() => sorted(chats, projects), [chats, projects]);
   return (
     <>
@@ -85,7 +102,7 @@ export function Sidebar() {
         </header>
         <Entry
           icon={<SquarePen size={17} />}
-          on={here.at === "chat" && !here.chat}
+          on={here.at === "chat" && !here.chat && !here.temporary}
           onClick={() => goTo(null)}
           keys="Ctrl ⇧ O"
         >
@@ -106,6 +123,37 @@ export function Sidebar() {
           {t("main.title")}
         </Entry>
         <div className="list" {...calm}>
+          {temporary.length > 0 && (
+            <section>
+              <h2>{t("temporary.section")}</h2>
+              <ul>
+                {temporary.map((chat) => (
+                  <li key={chat.id} className="chat" data-on={chat.id === current || undefined}>
+                    <button
+                      type="button"
+                      className="open"
+                      onClick={() => goTo(chat.id)}
+                      aria-current={chat.id === current ? "page" : undefined}
+                    >
+                      <span className="one" dir="auto">
+                        {titleOf(chat)}
+                      </span>
+                    </button>
+                    <Doing chat={chat} />
+                    <button
+                      type="button"
+                      className="icon always"
+                      onClick={() => endTemporary(chat.id)}
+                      aria-label={t("temporary.end_name", { title: titleOf(chat) })}
+                      data-tip={t("temporary.end_why")}
+                    >
+                      <X size={17} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section>
             <header>
               <h2>{t("side.projects")}</h2>
@@ -148,7 +196,9 @@ export function Sidebar() {
               </button>
             </Group>
           )}
-          {loaded && !chats.some((chat) => !chat.today) && <p className="none">{t("side.none")}</p>}
+          {loaded && !chats.some((chat) => !chat.today && !chat.temporary) && (
+            <p className="none">{t("side.none")}</p>
+          )}
         </div>
         <FetchingEntry onClick={() => drawer.set(false)} />
         <NewerEntry />
@@ -194,7 +244,7 @@ function sorted(chats: Chat[], projects: Project[]) {
   const pinned: Chat[] = [];
   const others: Chat[] = [];
   for (const chat of chats) {
-    if (chat.today || chat.archived) continue; // they have places of their own
+    if (chat.today || chat.archived || chat.temporary) continue; // they have places of their own
     const group = chat.project ? inside.get(chat.project) : undefined;
     (chat.pinned ? pinned : (group ?? others)).push(chat);
   }

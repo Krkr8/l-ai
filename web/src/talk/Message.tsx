@@ -486,9 +486,16 @@ function Versions({ message, free }: { message: Message; free: boolean }) {
   );
 }
 
-type IconButtonProps = { label: string; onClick: () => void; disabled?: boolean; children: ReactNode };
+type IconButtonProps = {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  /** For a button that switches something on and off. */
+  pressed?: boolean;
+  children: ReactNode;
+};
 
-export const IconButton = ({ label, onClick, disabled, children }: IconButtonProps) => (
+export const IconButton = ({ label, onClick, disabled, pressed, children }: IconButtonProps) => (
   <button
     type="button"
     className="icon"
@@ -496,6 +503,7 @@ export const IconButton = ({ label, onClick, disabled, children }: IconButtonPro
     data-tip={label}
     onClick={onClick}
     disabled={disabled}
+    aria-pressed={pressed}
   >
     {children}
   </button>

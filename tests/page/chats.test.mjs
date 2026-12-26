@@ -47,6 +47,80 @@ describe("chats", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(problems, []);
   });
 
+  it("that are temporary leave nothing behind", async (t) => {
+    const { page, problems } = await world(t, { model: "echo", chats: [2, 2] });
+    const side = page.locator(".side");
+    const box = page.getByRole("textbox", { name: "Message" });
+    const stored = () => page.evaluate(() => JSON.stringify(localStorage));
+    // Whoever thinks of it after writing takes along what is written.
+    await box.fill("A walrus");
+    await page
+      .locator("input[type=file]")
+      .first()
+      .setInputFiles({
+        name: "bath.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("It is full."),
+      });
+    await page.locator(".chip").waitFor();
+    assert.ok((await stored()).includes("walrus"));
+    await button(page, "Temporary chat").click();
+    await page.getByRole("heading", { name: "Temporary chat" }).waitFor();
+    assert.equal(await button(page, "Temporary chat").getAttribute("aria-pressed"), "true");
+    assert.equal(await box.inputValue(), "A walrus");
+    assert.equal(await page.locator(".chip").count(), 1);
+    assert.ok(!(await stored()).includes("walrus"));
+    await box.fill("A walrus in the bath");
+    assert.ok(!(await stored()).includes("walrus"), "what is typed there isn't kept either");
+    await page.keyboard.press("Enter");
+    const row = side
+      .locator("section", { has: page.getByRole("heading", { name: "Temporary" }) })
+      .locator(".chat");
+    await row.getByText("A walrus in the bath").waitFor();
+    await page.locator(".reply").first().waitFor();
+    assert.equal(await side.locator(".chat").count(), 3);
+
+    // It is still there after a look at something else, and not among the others.
+    await box.fill("The walrus sings");
+    await page.evaluate(() => {
+      location.hash = "#/chats";
+    });
+    await page.getByRole("heading", { name: "All chats" }).waitFor();
+    assert.equal(await page.locator(".many li").count(), 2);
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox").fill("walrus");
+    await page.getByText("Nothing matches “walrus”.").waitFor();
+    await page.keyboard.press("Escape");
+    await row.locator(".open").click();
+    assert.equal(await box.inputValue(), "The walrus sings");
+    assert.ok(!(await stored()).includes("walrus"));
+
+    await button(page.locator("main header"), "End").click();
+    await row.waitFor({ state: "detached" });
+    await page.getByRole("heading", { name: "What would you like to talk about?" }).waitFor();
+    assert.equal(await button(page, "Temporary chat").getAttribute("aria-pressed"), "false");
+    const there = await page.evaluate(async () => JSON.stringify(await (await fetch("/api/deleted")).json()));
+    assert.ok(!there.includes("walrus"), "it can't be restored");
+    assert.deepEqual(problems, []);
+  });
+
+  it("that are temporary can be kept", async (t) => {
+    const { page, problems } = await world(t, { model: "echo", chats: [2] });
+    const side = page.locator(".side");
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox").fill("temporary");
+    await page.getByRole("option", { name: "Temporary chat" }).click();
+    await page.getByRole("heading", { name: "Temporary chat" }).waitFor();
+    await page.getByRole("textbox", { name: "Message" }).fill("Worth keeping");
+    await page.keyboard.press("Enter");
+    await button(page.locator("main header"), "Keep").click();
+    await page.getByText("This chat is now in your list").waitFor();
+    await side.getByRole("heading", { name: "Temporary" }).waitFor({ state: "detached" });
+    assert.equal(await side.locator(".chat").count(), 2);
+    await page.locator("main header .title[aria-haspopup]").waitFor();
+    assert.deepEqual(problems, []);
+  });
+
   it("can be changed several at once", async (t) => {
     const { page, problems } = await world(t, { model: "echo", chats: [4, 2, 6, 2, 2] });
     await page.evaluate(() =>

@@ -1,4 +1,4 @@
-import { ChevronDown, Folder } from "lucide-react";
+import { ChevronDown, Folder, MessageSquareDashed, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AllChats } from "./chats/AllChats";
 import { DeletedPage } from "./chats/DeletedPage";
@@ -19,7 +19,7 @@ import { ProjectPage } from "./projects/ProjectPage";
 import { Damaged } from "./settings/Backup";
 import { shortName } from "./settings/Devices";
 import { SettingsPage } from "./settings/SettingsPage";
-import { ChatMenu, ChatName, goTo, Sidebar, titleOf } from "./side/Sidebar";
+import { ChatMenu, ChatName, endTemporary, goTemporary, goTo, Sidebar, titleOf } from "./side/Sidebar";
 import * as actions from "./state/actions";
 import { attempt, drawer, finding, notice, renaming, say } from "./state/page";
 import { go, route } from "./state/route";
@@ -28,7 +28,7 @@ import { ZOOMS } from "./state/types";
 import { Top } from "./Top";
 import { Box } from "./talk/Box";
 import { Conversation, type Handle } from "./talk/Conversation";
-import { Announce } from "./talk/Message";
+import { Announce, IconButton } from "./talk/Message";
 import { Scheduling } from "./today/Scheduling";
 import { TodayPage, TodayTop } from "./today/TodayPage";
 import { Welcome } from "./welcome/Welcome";
@@ -118,7 +118,7 @@ export function App() {
           <TodayPage />
         )
       ) : (
-        <Talk chat={here.chat} />
+        <Talk chat={here.chat} temporary={here.temporary} />
       )}
       <Palette />
       <Add />
@@ -253,12 +253,61 @@ function useKeys() {
   }, []);
 }
 
+async function keep(chat: string) {
+  if (await attempt(actions.keepChat(chat))) say(t("temporary.kept"));
+}
+
 /** What is open, and the project it belongs to. */
-function ChatTop({ chat }: { chat: string | null }) {
+function ChatTop({ chat, temporary }: { chat: string | null; temporary?: boolean | undefined }) {
   const found = useKnown((known) => known.chats.find((one) => one.id === chat));
   const project = useKnown((known) => known.projects.find((one) => one.id === found?.project));
   const [menu, setMenu] = useState(false);
   const name = renaming.use();
+  if (!chat)
+    return (
+      <Top
+        end={
+          <IconButton
+            label={t("temporary.new")}
+            pressed={temporary ?? false}
+            onClick={() => goTemporary(!temporary)}
+          >
+            <MessageSquareDashed size={19} />
+          </IconButton>
+        }
+      />
+    );
+  if (found?.temporary)
+    return (
+      <Top
+        end={
+          <>
+            <button
+              type="button"
+              className="button"
+              onClick={() => keep(found.id)}
+              data-tip={t("temporary.keep_why")}
+            >
+              {t("temporary.keep")}
+            </button>
+            <button
+              type="button"
+              className="button"
+              onClick={() => endTemporary(found.id)}
+              data-tip={t("temporary.end_why")}
+            >
+              <X size={16} />
+              {t("temporary.end")}
+            </button>
+          </>
+        }
+      >
+        <span className="title passing">
+          <MessageSquareDashed size={16} />
+          <span className="one">{t("temporary.title")}</span>
+        </span>
+      </Top>
+    );
   return (
     <Top>
       {found && project && (
@@ -293,14 +342,16 @@ function ChatTop({ chat }: { chat: string | null }) {
   );
 }
 
-function Talk({ chat, today }: { chat: string | null; today?: boolean }) {
+type TalkProps = { chat: string | null; today?: boolean; temporary?: boolean };
+
+function Talk({ chat, today, temporary }: TalkProps) {
   const handle = useRef<Handle>(null);
   const writing = useKnown((known) => known.chats.find((one) => one.id === chat)?.writing ?? false);
   const name = useKnown((known) => known.settings.name);
   const bottom = useTravel(chat === null);
   return (
     <main className="talk" data-start={chat === null || undefined} id="talk">
-      {today ? <TodayTop chat={chat} /> : <ChatTop chat={chat} />}
+      {today ? <TodayTop chat={chat} /> : <ChatTop chat={chat} temporary={temporary} />}
       {chat ? (
         <div className="stage">
           <Conversation key={chat} chat={chat} handle={handle} />
@@ -308,13 +359,15 @@ function Talk({ chat, today }: { chat: string | null; today?: boolean }) {
       ) : (
         <div className="start">
           <Mark size={52} />
-          <h1>{t("chat.start")}</h1>
+          <h1>{t(temporary ? "temporary.title" : "chat.start")}</h1>
+          {temporary && <p>{t("temporary.why")}</p>}
         </div>
       )}
       <div className="bottom" ref={bottom}>
         <Connection />
         <Box
           chat={chat}
+          temporary={temporary}
           writing={writing}
           sent={(to) => {
             if (chat) handle.current?.toEnd();

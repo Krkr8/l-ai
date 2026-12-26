@@ -20,4 +20,11 @@ everyLook("chats", { model: "echo", chats: [2, 2, 2, 2, 2] }, async (w, { look }
   await look("deleted-sure");
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
+  await to("#/temporary");
+  await page.locator(".start p").waitFor();
+  await look("temporary-start");
+  await page.getByRole("textbox").fill("What can I give a friend who has everything?");
+  await page.locator("button[type=submit]").click();
+  await page.locator(".reply:not([data-arriving])").waitFor();
+  await look("temporary");
 });

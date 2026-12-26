@@ -4,6 +4,7 @@ import re
 from datetime import datetime
 from typing import Any
 
+from ..chats import KEPT
 from ..store import Store
 from ..toolbox import SMALL
 from ..words import plain
@@ -32,7 +33,7 @@ def search(store: Store, words: str, now: str | None, cloud: bool) -> str:
     rows = store.all(
         f"SELECT * FROM (SELECT said.message, messages.chat, messages.role, messages.created_at AS at, chats.title, "
         f"{score} AS hits FROM said JOIN messages ON messages.id = said.message JOIN chats ON chats.id = messages.chat "
-        f"WHERE chats.deleted_at IS NULL AND chats.id IS NOT ?{OPEN_CHATS if cloud else ''}) "
+        f"WHERE {KEPT} AND chats.id IS NOT ?{OPEN_CHATS if cloud else ''}) "
         "WHERE hits > 0 ORDER BY hits DESC, at DESC LIMIT 60",
         *wanted, now,
     )  # fmt: skip
@@ -72,9 +73,7 @@ def _around(store: Store, message: str, wanted: list[str]) -> str:
 
 
 def read(store: Store, chats: Any, id: str, cloud: bool) -> str:
-    row = store.one(
-        f"SELECT id, title FROM chats WHERE id = ? AND deleted_at IS NULL{OPEN_CHATS if cloud else ''}", id.strip()
-    )
+    row = store.one(f"SELECT id, title FROM chats WHERE id = ? AND {KEPT}{OPEN_CHATS if cloud else ''}", id.strip())
     if row is None:
         raise NotThere("There is no chat with this id. Search for it first.")
     said, size = [], 0

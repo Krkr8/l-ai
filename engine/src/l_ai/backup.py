@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import IO, Any
 
 from . import office
+from .chats import KEPT
 from .dates import MOST_DAYS
 from .files import LARGEST, LARGEST_TEXT
 from .locked import Lock
@@ -761,7 +762,7 @@ def _write(
 
     private = _private(db)
     chats = messages = 0
-    for chat in db.execute("SELECT * FROM chats WHERE deleted_at IS NULL ORDER BY created_at").fetchall():
+    for chat in db.execute(f"SELECT * FROM chats WHERE {KEPT} ORDER BY created_at").fetchall():
         found = _chat_out(db, chat, private, kept, used)
         found["project"] = chat["project"] if chat["project"] in projects else None
         box.writestr(f"chats/{chat['id']}.json", _json(found))

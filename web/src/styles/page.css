@@ -192,6 +192,10 @@ main:focus-visible {
 .icon:disabled {
   opacity: 0.4;
 }
+.icon[aria-pressed="true"] {
+  background: var(--bubble);
+  color: var(--tone);
+}
 
 .button {
   padding: 6px 14px;
@@ -352,7 +356,7 @@ kbd {
   margin-inline-end: 4px;
   opacity: 0;
 }
-.chat .icon:is(:focus-visible, [data-state="open"]) {
+.chat .icon:is(:focus-visible, [data-state="open"], .always) {
   opacity: 1;
 }
 .chat[data-on],

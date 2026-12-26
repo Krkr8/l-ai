@@ -11,7 +11,7 @@ import { useChosen } from "../state/models";
 import { attempt, finding, freshModel, say } from "../state/page";
 import { get, Problem, useKnown } from "../state/store";
 import { problem, t } from "../words";
-import { added, addToDraft, draftOf, keepDraft, keepQuotes, quotesOf, useQuotes } from "./drafts";
+import { added, addToDraft, draftOf, keepDraft, keepQuotes, quotesOf, TEMPORARY, useQuotes } from "./drafts";
 import { Blind, Chips } from "./Files";
 import { Quoting } from "./Quote";
 import { Speak } from "./Speak";
@@ -21,6 +21,7 @@ const keyboard = matchMedia("(hover: hover) and (pointer: fine)");
 export function Box({
   chat,
   project = null,
+  temporary = false,
   writing,
   plain,
   sent,
@@ -28,12 +29,14 @@ export function Box({
   chat: string | null;
   /** Where a new chat will belong. */
   project?: string | null;
+  /** Whether a new chat won't be kept. */
+  temporary?: boolean;
   writing: boolean;
   /** Without the choice of a model, where there is no room for it. */
   plain?: boolean;
   sent: (chat: string) => void;
 }) {
-  const place = chat ?? (project ? `project ${project}` : plain ? "quick" : "");
+  const place = chat ?? (project ? `project ${project}` : plain ? "quick" : temporary ? TEMPORARY : "");
   const [text, setText] = useState(() => draftOf(place));
   const [trouble, setTrouble] = useState("");
   const [sending, setSending] = useState(false);
@@ -146,7 +149,8 @@ export function Box({
     change(""); // at once: what is written from now on belongs to the next message
     try {
       const to =
-        chat ?? (await actions.startChat(writes, project, project || plain ? null : freshModel.get()));
+        chat ??
+        (await actions.startChat(writes, project, project || plain ? null : freshModel.get(), temporary));
       if (chat) await actions.send(chat, writes);
       key.current = { text: "", key: "" };
       const since = draftOf(place);
