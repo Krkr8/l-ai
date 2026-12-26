@@ -139,7 +139,8 @@ class Reminders:
             return
         if later:
             again = (self._here() + timedelta(minutes=LATER)).replace(microsecond=0)
-            self.store.run("UPDATE reminders SET at = ?, told = NULL WHERE id = ?", written(again), id)
+            # The next time of one that repeats was written down when this one rang. Now it is only about this once.
+            self.store.run("UPDATE reminders SET at = ?, told = NULL, again = '' WHERE id = ?", written(again), id)
         else:
             self.store.run("DELETE FROM reminders WHERE id = ?", id)
         self._changed.set()
