@@ -68,7 +68,7 @@ L-Ai asks GitHub every six hours whether there is a newer version. When there is
 
 The `.deb` can't replace itself. There, the button leads to the download, and you install the new file like the first one.
 
-To stop the daily question, switch off **Look for new versions**.
+To stop asking, switch off **Look for new versions**.
 
 ## Where your things are
 

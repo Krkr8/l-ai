@@ -47,7 +47,7 @@ To keep your own chats apart from your experiments, choose another data folder w
 npm run check
 ```
 
-This runs formatting, linting, type checks and unit tests for all three parts. `npm run check engine` runs only one part: `repo`, `web`, `engine` or `desktop`. `npm run format` fixes the formatting.
+This runs formatting, linting, type checks and unit tests for all parts. `npm run check engine` runs only one of them: `repo`, `web`, `engine`, `desktop` or `link`. `npm run format` fixes the formatting.
 
 The page is also tested in a real browser, with invented chats and a pretend model. These tests need Node.js 24 or newer:
 
@@ -60,7 +60,7 @@ npm run test:page
 
 The first two lines are needed only once. They fetch the browser for the tests and what the engine needs.
 
-The check for secrets needs [gitleaks](https://github.com/gitleaks/gitleaks), and the checks of the window need Rust. Without them, these checks are skipped on your computer and run on GitHub.
+The check for secrets needs [gitleaks](https://github.com/gitleaks/gitleaks), and the checks of the window and the link need Rust with `rustfmt` and `clippy`. Without them, these checks are skipped on your computer and run on GitHub.
 
 ## Build the installers
 
@@ -77,6 +77,7 @@ On Windows this makes the installer, on Linux an AppImage and a `.deb`. Build Li
 | `engine`  | Python: chats, models, connectors, files and the local web server                   |
 | `web`     | React and TypeScript: the only interface, for the window, the browser and the phone |
 | `desktop` | Rust and Tauri: the window around the engine                                        |
+| `link`    | Rust and iroh: the way between a person's own devices                               |
 | `tests`   | Tests of the whole app                                                              |
 | `scripts` | Building, packaging and checking                                                    |
 
