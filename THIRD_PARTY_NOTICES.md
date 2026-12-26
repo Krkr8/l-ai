@@ -64,6 +64,8 @@ These are not part of the app. L-Ai downloads them from their makers, and checks
 | [Python for WebAssembly](https://github.com/brettcannon/cpython-wasi-build), built by Brett Cannon                                                                         | Runs small programs, closed off   | PSF-2.0                                                            |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp)                                                                                                                     | Writes down what is spoken        | MIT                                                                |
 | [Whisper](https://github.com/openai/whisper), the small model by OpenAI                                                                                                    | What it hears with                | MIT                                                                |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with ONNX Runtime by Microsoft                                                                                       | Reads replies aloud               | Apache-2.0 and MIT                                                 |
+| [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) by Supertone                                                                                                 | The voices                        | OpenRAIL-M, which forbids harmful uses                             |
 
 ## Asked over the internet
 

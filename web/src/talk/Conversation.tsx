@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { quiet } from "../state/aloud";
 import { seeking } from "../state/page";
 import { load, useKnown } from "../state/store";
 import type { Message } from "../state/types";
@@ -164,6 +165,8 @@ function Shown({ chat, messages, handle }: { chat: string; messages: Message[]; 
       open.delete(chat);
     };
   }, [chat, down]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a chat that isn't open any more isn't read on
+  useEffect(() => quiet, [chat]);
   // The end was only drawn after `toEnd` when messages had been left out.
   useLayoutEffect(() => {
     if (range.beyond === 0 && following.current) toEnd(true);

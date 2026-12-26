@@ -169,6 +169,7 @@ class Api:
         self.backups: Any = None  # set when everything is there
         self.imports: Any = None
         self.speech: Any = None  # as well
+        self.voice: Any = None
         self.deleted: Any = None
         self.report: Any = None
         self.prompts: Any = None
@@ -226,6 +227,7 @@ class Api:
                 "damaged": None if from_afar(request) else self.chats.store.setting("damaged"),
                 "places": places(),
                 "speech": self.speech.as_data(),
+                "voice": self.voice.as_data(),
                 "local": self.sources.server.as_data(),
                 "downloads": [one.as_data() for one in self.sources.downloads.all.values()],
                 "now": self.hub.now,

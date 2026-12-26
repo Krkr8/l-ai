@@ -12,6 +12,7 @@ import { get, useKnown } from "../state/store";
 import type { FileBrief, Message, Part, ScheduledData } from "../state/types";
 import { Facts, Heading, Trouble, WayOut, why } from "../today/Facts";
 import { problem, t, type Word, when } from "../words";
+import { Aloud } from "./Aloud";
 import { useArrival } from "./arrival";
 import { Details } from "./Details";
 import { Sent } from "./Files";
@@ -242,6 +243,7 @@ function Reply({ message, free, signed }: Shown) {
         <Versions message={message} free={free} />
         <div className="extra">
           {text && <CopyButton text={withoutSlashes(text)} label={t("message.copy")} />}
+          {text && <Aloud message={message.id} text={text} />}
           {text && <Keep text={text} />}
           {free && !["failed", "waiting"].includes(message.state) && <Retry message={message} />}
           <Details message={message} model={model} />

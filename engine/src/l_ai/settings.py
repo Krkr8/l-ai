@@ -7,6 +7,7 @@ from typing import Any
 
 from . import languages
 from .hub import Hub
+from .own.voicing import VOICES
 from .store import Store
 
 STYLES = ("graphite", "onyx", "emerald", "burgundy", "petrol", "cognac")
@@ -70,6 +71,7 @@ CHOICES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "welcomed": (False, _one_of(True, False)),
     "model": (None, _text_or_nothing),
     "speech": ("auto", _one_of("auto", *SPOKEN)),  # what the person speaks into the microphone
+    "voice": (0, _one_of(*range(VOICES))),  # which one reads aloud
     "graphics": ("auto", _one_of("auto", "vulkan", "cuda", "cpu")),
     "rest_after": (15, _one_of(0, 5, 15, 30, 60)),  # minutes until an unused model leaves the memory; 0: never
     # How many tokens of a chat a model on this computer holds; 0: as many as fit well

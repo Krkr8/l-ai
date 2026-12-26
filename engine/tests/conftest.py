@@ -33,6 +33,7 @@ def own_folders(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Nor into their documents and downloads."""
     monkeypatch.setenv("L_AI_DOCUMENTS", str(tmp_path / "documents"))
     monkeypatch.setenv("L_AI_MICROPHONE", "/nowhere/at/all")
+    monkeypatch.setenv("L_AI_SPEAKER", "/nowhere/at/all")
     monkeypatch.setenv("L_AI_DOWNLOADS", str(tmp_path / "downloads"))
 
 

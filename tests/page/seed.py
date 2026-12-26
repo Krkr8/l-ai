@@ -11,6 +11,8 @@ from l_ai.hub import Hub
 from l_ai.own.programs import PYTHON
 from l_ai.own.speech import BUILD, PROGRAM
 from l_ai.own.speech import MODEL as SPEECH
+from l_ai.own.voice import BUILD as VOICE
+from l_ai.own.voicing import FILES, LIBRARY
 from l_ai.store import Store
 
 KINDS = ["echo", "slow", "steady", "fast", "bursts", "rich", "thinking", "waits", "patient", "tools", "suggests", "doer", "speaks", "plays", "broken-json", "cut-off",
@@ -91,7 +93,33 @@ def main() -> None:
         script = f"#!{sys.executable}\nimport sys, time\nsize = len(sys.stdin.buffer.read())\ntime.sleep(0.6)\n"
         (home / PROGRAM).write_text(f"{script}print({said!r} if size > 20_000 else '')\n", "utf-8")
         (home / PROGRAM).chmod(0o755)
+    if plan.get("voice"):
+        voice(folder / "voice")
     store.close()
+
+
+def voice(folder: Path) -> None:
+    """A stand-in for what reads aloud. It hums for as long as the text would take, and writes down what it got."""
+    for path in (folder / f"sherpa-onnx-{VOICE}" / LIBRARY, folder / "supertonic-3" / FILES["vocoder"]):
+        path.parent.mkdir(parents=True)
+        path.touch()
+    program = folder / "stand-in"
+    program.write_text(f"""#!{sys.executable}
+import array, io, json, math, struct, sys, wave
+for line in sys.stdin.buffer:
+    with open({str(folder / "asked")!r}, "a", encoding="utf-8") as asked:
+        asked.write(line.decode())
+    said = json.loads(line)
+    seconds = 0.2 + len(said["text"]) / 60
+    out = io.BytesIO()
+    with wave.open(out, "wb") as file:
+        file.setparams((1, 2, 44100, 0, "NONE", ""))
+        file.writeframes(array.array("h", (int(900 * math.sin(at / 40)) for at in range(int(44100 * seconds)))).tobytes())
+    sound = b"L-AiADP1" + bytes(int(11025 * seconds)) if said["small"] else out.getvalue()
+    sys.stdout.buffer.write(struct.pack("<I", len(sound)) + sound)
+    sys.stdout.flush()
+""", "utf-8")
+    program.chmod(0o755)
 
 
 main()

@@ -58,7 +58,7 @@ flowchart LR
 | `connectors.py`, `link.py`, `signing.py` | Connectors, the MCP protocol, signing in                                                                  |
 | `outcomes.py`                            | How a call of a tool ended, and loading the large MCP library without stopping anything else              |
 | `network.py`                             | Keeps addresses that somebody else names out of the person's own network                                  |
-| `builtin.py`, `own/`                     | What comes with L-Ai: the web, files, reminders, the calculator and the others, and hearing speech        |
+| `builtin.py`, `own/`                     | What comes with L-Ai: the web, files, reminders, the calculator and the others, hearing and speaking      |
 | `dealing.py`, `actions.py`               | What a reply does with tools: what happens at once, what waits for a click                                |
 | `reach.py`, `seen.py`, `turns.py`        | Which tools go along with a reply, what came back, and how that is kept                                   |
 | `checks.py`, `claims.py`, `remarks.py`   | Whether an answer can stay: what it claims, and what the model hears when that isn't so                   |

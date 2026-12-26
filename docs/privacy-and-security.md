@@ -16,7 +16,7 @@ L-Ai has no accounts, no server of its own, no tracking and no crash reports. Yo
 
 **To GitHub.** Every six hours, a question for the newest version. You can switch it off under **Settings**, then **Version and updates**. Also the download of a new version when you click **Install and restart**, and the download of the program that runs model files before you use one for the first time, or when you choose CUDA.
 
-**To Hugging Face.** The download of a model, when you click **Download**. What hears your speech comes from there and from GitHub, when you click **Download** for that. Your speech itself is written down on your computer and kept nowhere.
+**To Hugging Face.** The download of a model, when you click **Download**. What hears your speech comes from there and from GitHub, when you click **Download** for that. Your speech itself is written down on your computer and kept nowhere. What reads replies aloud comes from GitHub, also after a click on **Download**, and speaks on your computer.
 
 **To your other devices.** What they show, encrypted from one device to the other, if you added one. Two computers talk directly where they can. Otherwise, and always with a phone, a relay by the makers of [iroh](https://www.iroh.computer) passes it on. The relay can't read any of it; it sees the internet addresses of both, when they talk and how much. So that the devices find each other, the key of your computer and the relay it uses stand in a list of theirs while a device is added. With [a relay of your own](other-devices.md#a-relay-of-your-own), nobody else is asked for anything. The page for the phone comes from GitHub and has nothing of yours in it.
 

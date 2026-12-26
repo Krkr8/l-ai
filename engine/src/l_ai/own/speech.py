@@ -1,6 +1,5 @@
 """Speaking in the place of typing: whisper.cpp turns a recording into words, on this computer."""
 
-import array
 import asyncio
 import contextlib
 import io
@@ -21,6 +20,7 @@ from ..catalog import File
 from ..children import dependent, environment
 from ..downloads import Download, Downloads
 from ..hub import Hub
+from .sound import PACKED, RATE, as_wave, unpacked
 
 log = logging.getLogger(__name__)
 
@@ -40,11 +40,9 @@ MODEL = File(  # half as large as the full one and twice as fast, and it hears a
     "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f",
 )  # fmt: skip
 PROGRAM = "whisper-cli.exe" if sys.platform == "win32" else "whisper-cli"
-RATE = 16_000  # what the model was made for
 LONGEST = 300  # seconds in one recording
 LARGEST = LONGEST * RATE * 2 + 100_000  # bytes
 PATIENCE = 600  # seconds
-PACKED = b"L-AiADP1"  # a recording that `packed` in the page made small for a slow way
 FORGOTTEN = 20  # seconds without a page that asks how loud it is
 NOTHING = 0.0005  # of the loudest that a recording can hold: less than any voice
 QUIET = 0.01  # below this it may be a quiet voice or only the room
@@ -104,7 +102,7 @@ class Speech:
         if not self.ready():
             raise CantHear("speech_missing")
         if recording.startswith(PACKED):
-            recording = await asyncio.to_thread(unpacked, recording)
+            recording = await asyncio.to_thread(unpacked, recording[: len(PACKED) + LONGEST * RATE // 2])
         await asyncio.to_thread(check, recording)
         seconds = len(recording) / 2 / RATE
         threads = min(4, max(2, (os.cpu_count() or 4) // 2))  # with more, a laptop only gets slower
@@ -161,37 +159,6 @@ def loud(samples: Sequence[int]) -> float:
     """Between 0 and 1."""
     some = samples[::4]
     return math.sqrt(sum(one * one for one in some) / max(len(some), 1)) / 32768
-
-
-def _steps() -> list[int]:
-    steps = [7]
-    while len(steps) < 89:
-        steps.append(min(32767, steps[-1] * 11 // 10 + 1))
-    return steps
-
-
-def unpacked(recording: bytes) -> bytes:
-    """Each half byte says how far the next sample is away, in steps that grow and shrink with the sound (ADPCM)."""
-    steps, turns = _steps(), (-1, -1, -1, -1, 2, 4, 6, 8)
-    samples = array.array("h")
-    last = at = 0
-    for two in recording[len(PACKED) : len(PACKED) + LONGEST * RATE // 2]:
-        for four in (two & 15, two >> 4):
-            moved = (2 * (four & 7) + 1) * steps[at] // 8
-            last = max(-32768, last - moved) if four & 8 else min(32767, last + moved)
-            at = min(88, max(0, at + turns[four & 7]))
-            samples.append(last)
-    return as_wave(samples.tobytes())
-
-
-def as_wave(samples: bytes) -> bytes:
-    out = io.BytesIO()
-    with wave.open(out, "wb") as file:
-        file.setnchannels(1)
-        file.setsampwidth(2)
-        file.setframerate(RATE)
-        file.writeframes(samples[: len(samples) // 2 * 2])
-    return out.getvalue()
 
 
 class Microphone:
