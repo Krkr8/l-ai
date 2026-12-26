@@ -8,6 +8,7 @@ import pytest
 
 from conftest import Check, World
 from files import gguf
+from l_ai.catalog import OFFERS
 from l_ai.sources import CantAdd, tidy
 
 Live = Callable[[Check], None]
@@ -296,7 +297,7 @@ def test_the_computer_is_looked_at(live: Live) -> None:
         assert found["memory"] > 0
         assert found["disk_free"] > 0
         assert sorted(found["running"]) == ["lmstudio", "ollama"]
-        assert len(found["offers"]) == 3
+        assert len(found["offers"]) == len(OFFERS)
         assert (await world.http.get("/api/folders")).json()["folders"] is not None
         assert (await world.http.get("/api/folders", params={"path": "relative"})).status_code == 400
 
