@@ -10,7 +10,7 @@ import struct
 import sys
 import tempfile
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +18,7 @@ from .chats import NotFound
 from .children import dependent
 from .office import OLD
 from .store import Store, new_id
+from .words import plain
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +27,11 @@ LARGEST_PICTURE = 12_000_000
 LARGEST_TEXT = 20_000_000
 PDF_SECONDS = OFFICE_SECONDS = 60
 UNUSED = 7 * 24 * 60 * 60  # seconds that a file may lie around without being sent
+
+# For searching. Migration 0012 has the same numbers
+SLICE = 4000  # letters
+OVER = 40  # that belong to two slices, so that no word is cut in two
+INDEXED = 2_000_000  # letters of a file, which is a book of a thousand pages
 
 
 class CantRead(Exception):
@@ -59,7 +65,10 @@ class Files:
             if not size:
                 raise CantRead("file_empty")
             kind, type, text, about = await self._look(path, size)
-            return self._remember(path, name, type, size, hash.hexdigest(), text, {"kind": kind, **about})
+            brief = self._remember(path, name, type, size, hash.hexdigest(), text, {"kind": kind, **about})
+            for _ in self.indexing(brief["id"]):
+                await asyncio.sleep(0)  # a long book takes a moment, and replies go on meanwhile
+            return brief
         finally:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(path)
@@ -75,6 +84,20 @@ class Files:
             id, name, type, size, hash, text, json.dumps(about), time.time(),
         )  # fmt: skip
         return self.brief(id)
+
+    def indexing(self, id: str) -> Iterator[None]:
+        """Makes the words of a file findable, a part of it with each step."""
+        row = self.row(id)
+        if not row["text"]:
+            return
+        text = row["text"][:INDEXED]
+        slices = [(-1, row["name"]), *((at, text[at : at + SLICE + OVER]) for at in range(0, len(text), SLICE))]
+        for first in range(0, len(slices), 50):
+            with self.store.together():
+                for at, words in slices[first : first + 50]:
+                    piece = self.store.run("INSERT INTO file_pieces (file, at) VALUES (?, ?)", id, at).lastrowid
+                    self.store.run("INSERT INTO files_index (rowid, plain) VALUES (?, ?)", piece, plain(words))
+            yield
 
     async def text_of(self, path: Path) -> str:
         """What a file says that lies somewhere else. Nothing of it is kept."""

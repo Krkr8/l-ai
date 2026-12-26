@@ -10,6 +10,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - Word, Excel and PowerPoint files, the same kinds from LibreOffice, and e-books (EPUB) can be added to a message. The assistant can also read them in the folder you chose. Hidden sheets and slides are left out.
 - **Recently deleted** in the settings, under **Chats**: chats and projects that you deleted can be restored for seven days, or deleted for good at once. Until now, that was only possible for a few seconds.
 - A project can have files. Every chat in it can use what they say, without attaching them again.
+- The search finds words inside the files of messages and projects, and leads to where they are used.
 
 ### Changed
 

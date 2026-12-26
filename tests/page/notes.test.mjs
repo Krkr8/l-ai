@@ -344,6 +344,39 @@ describe("attached files", { concurrency: process.env.CI ? 2 : 4 }, () => {
 });
 
 describe("search", { concurrency: process.env.CI ? 2 : 4 }, () => {
+  it("finds words in files, and goes to the message or the project they belong to", async (t) => {
+    const w = await world(t, { model: "echo", chats: [2] });
+    const { page } = w;
+    const text = (name, words) => ({ name, mimeType: "text/plain", buffer: Buffer.from(words) });
+    await page
+      .locator("input[type=file]")
+      .setInputFiles(text("diary.txt", "The Kéeper hid a silver compass"));
+    await w.say("Read this, please");
+    await w.finished();
+    await page.evaluate(async () => {
+      const made = await fetch("/api/projects", { method: "POST", body: JSON.stringify({ name: "Garden" }) });
+      location.hash = `#/project/${(await made.json()).project.id}`;
+    });
+    await page.locator(".project-files input").setInputFiles(text("prices.csv", "hosta,7.90"));
+    await page.locator(".project-files .chip:not([data-busy])").waitFor();
+    const find = async (words) => {
+      await page.keyboard.press("Control+k");
+      await page.getByRole("combobox", { name: "Search everything" }).fill(words);
+    };
+    await find("silver keeper");
+    const row = page.getByRole("option").filter({ hasText: "diary.txt" });
+    await row.waitFor();
+    assert.deepEqual(await row.locator("mark").allTextContents(), ["Kéeper", "silver"]);
+    await page.getByText("In files", { exact: true }).waitFor();
+    await page.screenshot({ path: `${shots}/m4-search-files.png` });
+    await page.keyboard.press("Enter");
+    await page.locator(".said").filter({ hasText: "Read this, please" }).waitFor();
+    await find("hosta");
+    await page.getByRole("option").filter({ hasText: "prices.csv" }).click();
+    await page.getByRole("heading", { name: "Garden" }).waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+
   it("finds words in chats, goes to the place and marks them", async (t) => {
     const w = await world(t, { model: "echo", chats: [120, 4, 4] });
     const { page } = w;

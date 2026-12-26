@@ -130,8 +130,9 @@ export function App() {
   );
 }
 
-/** A window or a menu that is open over the page. */
-const busyWith = () => document.querySelector("[role=dialog], [role=menu], .choice");
+/** A window or a menu that is open. One that is just closing doesn't count: fast fingers are ahead of it. */
+const busyWith = () =>
+  document.querySelector(":is([role=dialog], [role=menu], .choice):not([data-state=closed])");
 
 /** Selects what there is to read, not the names of all chats and buttons too. */
 function everything(event: KeyboardEvent) {

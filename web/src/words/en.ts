@@ -659,7 +659,7 @@ export const en = {
   "find.projects": "Projects",
   "find.main": "In the main file",
   "find.messages": "In chats",
-  "find.files": "Attached files are found by their names, not by what is inside.",
+  "find.files": "In files",
   "find.failed": "The search didn't work. Try it once more.",
   "find.nothing": "Nothing matches “{text}”.",
   "find.style": "Style: {style}",

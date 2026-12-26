@@ -71,4 +71,6 @@ Files without text, such as pictures and scanned pages, can't belong to a projec
 
 ## Search
 
-Press **Ctrl K** to search in the names of chats and projects, in all messages and in the main file. The same box finds actions, such as a new chat or another style. Attached files are found by their names, not by what is inside.
+Press **Ctrl K** to search in the names of chats and projects, in all messages, in files and in the main file. The same box finds actions, such as a new chat or another style.
+
+Files are found by what they say, up to about a thousand pages of each. Pictures and scanned pages are found by their names.
