@@ -25,7 +25,7 @@ LARGEST = 100_000_000  # bytes
 LARGEST_PICTURE = 12_000_000
 LARGEST_TEXT = 20_000_000
 PDF_SECONDS = OFFICE_SECONDS = 60
-UNUSED = 24 * 60 * 60  # seconds that a file may lie around without being sent
+UNUSED = 7 * 24 * 60 * 60  # seconds that a file may lie around without being sent
 
 
 class CantRead(Exception):
@@ -180,7 +180,9 @@ class Files:
     def _keep(self, content: bytes) -> str:
         hash = hashlib.sha256(content).hexdigest()
         path = self.folder / hash
-        if not path.exists():
+        if path.exists():
+            os.utime(path)  # it is needed again, so it isn't cleared away before it is written down where
+        else:
             unfinished = path.with_suffix(".part")
             unfinished.write_bytes(content)
             unfinished.replace(path)
@@ -229,22 +231,42 @@ class Files:
         return [("image/png", self.folder / hash) for hash in json.loads(row["about"]).get("pictures", [])]
 
     def clear_unused(self) -> None:
-        """Files whose chats are gone for good, and those that were never sent."""
-        self.store.run(
-            "DELETE FROM files WHERE created_at < ? AND id NOT IN "
-            "(SELECT json_extract(data, '$.id') FROM parts WHERE kind = 'file') AND id NOT IN (SELECT "
-            "json_extract(data, '$.picture.id') FROM parts WHERE kind = 'action' AND data LIKE '%\"picture\"%')",
-            time.time() - UNUSED,
-        )
+        """Files that were never sent, and what a crash left behind."""
+        old = time.time() - UNUSED
+        self.forget([row["id"] for row in self.store.all("SELECT id FROM files WHERE created_at < ?", old)])
         if not self.folder.is_dir():
             return
-        needed: set[str] = set()
-        for row in self.store.all("SELECT hash, about FROM files"):
-            needed |= {row["hash"], *json.loads(row["about"]).get("pictures", [])}
+        needed = self._needed()
         for path in self.folder.iterdir():
-            if path.name not in needed:
-                with contextlib.suppress(OSError):
+            with contextlib.suppress(OSError):
+                if path.name not in needed and path.stat().st_mtime < old:  # a newer one may just be coming in
                     path.unlink()
+
+    def forget(self, ids: list[str]) -> None:
+        """Those of these files that no message speaks of any more."""
+        gone = self.store.all(
+            f"DELETE FROM files WHERE id IN (SELECT value FROM json_each(?)) AND {UNKNOWN} RETURNING hash, about",
+            json.dumps(ids),
+        )
+        if gone:
+            for name in set().union(*map(_contents, gone)) - self._needed():
+                with contextlib.suppress(OSError):
+                    (self.folder / name).unlink()
+
+    def _needed(self) -> set[str]:
+        """The names of all contents that belong to a file."""
+        return set().union(*map(_contents, self.store.all("SELECT hash, about FROM files")))
+
+
+# No message in any chat has it, and no answer has it as the picture that it looked at
+UNKNOWN = """id NOT IN (SELECT json_extract(data, '$.id') FROM parts WHERE kind = 'file')
+AND id NOT IN (SELECT json_extract(data, '$.picture.id') FROM parts
+  WHERE kind = 'action' AND data LIKE '%"picture"%')"""
+
+
+def _contents(row: Any) -> set[str]:
+    """The same content is kept once, whoever has it."""
+    return {row["hash"], *json.loads(row["about"]).get("pictures", [])}
 
 
 def picture_type(start: bytes) -> str | None:

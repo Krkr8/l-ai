@@ -35,7 +35,7 @@ test("a text that changes with its number has a form for a few and for more", ()
 test("nothing was left in English", () => {
   const same = names.filter(
     (name) =>
-      /[a-z]{3}/.test(en[name].replace(/\{\w+\}/g, "")) &&
+      forms(en, name).some((text) => /[a-z]{3}/.test(text.replace(/\{\w+\}/g, ""))) &&
       !forms(ar, name).every((text) => /[؀-ۿ]/.test(text)),
   );
   expect(same).toEqual([]);

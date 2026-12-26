@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConnectorList } from "../connectors/ConnectorList";
 import * as actions from "../state/actions";
 import { attempt } from "../state/page";
+import { go } from "../state/route";
 import { useKnown } from "../state/store";
 import { type Mode, STYLES, type Style } from "../state/types";
 import { Schedules } from "../today/ScheduleList";
@@ -33,6 +34,18 @@ export function SettingsPage({ part }: { part: string | undefined }) {
         <ConnectorList />
         <Schedules />
         <OtherDevices />
+        <section id="chats">
+          <h2>{t("side.chats")}</h2>
+          <div className="setting">
+            <span>
+              {t("deleted.title")}
+              <small>{t("deleted.short")}</small>
+            </span>
+            <button type="button" className="button" onClick={() => go({ at: "deleted" })}>
+              {t("deleted.open")}
+            </button>
+          </div>
+        </section>
         <Backups />
         <OnThisDesktop />
         <section className="for-keys">

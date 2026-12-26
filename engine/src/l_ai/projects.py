@@ -4,7 +4,7 @@ import json
 import time
 from typing import Any
 
-from .chats import KEEP_DELETED, NotFound
+from .chats import NotFound
 from .hub import Hub
 from .store import Store, new_id
 
@@ -58,9 +58,6 @@ class Projects:
     def restore(self, id: str) -> None:
         self.store.run("UPDATE projects SET deleted_at = NULL WHERE id = ?", id)
         self.tell(id)
-
-    def clear_deleted(self) -> None:
-        self.store.run("DELETE FROM projects WHERE deleted_at < ?", time.time() - KEEP_DELETED)
 
 
 def _project(row: Any) -> dict[str, Any]:

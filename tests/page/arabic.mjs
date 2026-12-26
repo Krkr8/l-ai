@@ -16,6 +16,7 @@ const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const pattern = (text, inside) => text.split(HOLE).map(literal).join(inside);
 const forms = (found) => (typeof found === "string" ? [found] : Object.values(found));
 const known = Object.entries(en)
+  .flatMap(([name, found]) => forms(found).map((text) => [name, text]))
   .filter(([, text]) => text.replace(HOLE, "").trim().length > (text.includes("{") ? 4 : 1))
   .map(([name, text]) => ({
     name,

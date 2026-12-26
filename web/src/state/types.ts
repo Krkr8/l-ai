@@ -180,6 +180,9 @@ export type ConnectorTool = {
   doubtful: boolean;
 };
 
+/** What was deleted and can still be restored, for as many days as are [left]. */
+export type Deleted = { kind: "chat" | "project"; id: string; name: string; at: number; left: number };
+
 /** A file that goes along with a message. */
 export type FileBrief = {
   id: string;

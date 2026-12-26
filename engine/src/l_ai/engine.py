@@ -21,6 +21,7 @@ from .builtin import BuiltIn
 from .chats import Chats
 from .connectors import Connectors
 from .context import Memory
+from .deleted import Deleted
 from .desktop import Desktop
 from .devices import Devices
 from .downloads import Downloads
@@ -63,11 +64,10 @@ class Engine:
         self.settings = Settings(self.store, self.hub)
         self.chats = Chats(self.store, self.hub)
         self.chats.recover()
-        self.chats.clear_deleted()
         self.projects = Projects(self.store, self.hub)
-        self.projects.clear_deleted()
         self.files = Files(self.store, folder)
-        self.files.clear_unused()
+        self.deleted = Deleted(self.store, self.files)
+        self.deleted.tidy()
         self.main = MainFile(self.store, self.hub, folder, self.settings.say)
         self._watching: list[asyncio.Task[None]] = []
         addresses = addresses or {}
@@ -117,6 +117,7 @@ class Engine:
             self.store, self.hub, self.settings, self.chats, self.main, self.files, self.sources, folder
         )  # fmt: skip
         self.api.backups = self.backups
+        self.api.deleted = self.deleted
         self.api.speech = self.speech
         self.api.devices = self.devices
         self.devices_api = DevicesApi(self.devices)
@@ -147,7 +148,7 @@ class Engine:
     async def start(self) -> None:
         watching = (
             self.main.watch(), self.scheduled.watch(), self.desktop.watch(), self.remote.watch(), self.backups.watch(),
-            self.reminders.watch(),
+            self.reminders.watch(), self.deleted.watch(),
         )  # fmt: skip
         self.devices.settle()
         self._watching = [asyncio.create_task(one) for one in watching]
