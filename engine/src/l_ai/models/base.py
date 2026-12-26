@@ -3,8 +3,9 @@
 import ipaddress
 import json
 import math
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
-from contextlib import AbstractAsyncContextManager
+import re
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager, aclosing
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit
@@ -277,17 +278,91 @@ def connection_problem(error: httpx2.HTTPError, started: bool) -> ModelProblem:
 class Calls:
     """Tool calls that arrive in pieces."""
 
-    found: dict[int, dict[str, str]] = field(default_factory=dict)
+    found: list[dict[str, Any]] = field(default_factory=list)
 
-    def add(self, index: int, id: str = "", name: str = "", raw: str = "") -> None:
-        call = self.found.setdefault(index, {"id": "", "name": "", "raw": ""})
+    def add(self, index: int | None, id: str = "", name: str = "", raw: str = "", more: Any = None) -> None:
+        """[more]: what else the provider said about this call. It may want that back."""
+        call = self._which(index, id, name)
+        call["index"] = index
         call["id"] = call["id"] or id
         call["name"] = call["name"] or name
         call["raw"] += raw
+        call["more"] |= more or {}
+
+    def _which(self, index: int | None, id: str, name: str) -> dict[str, Any]:
+        """Mostly the index tells them apart. Some say it only sometimes, or always say 0; then their ids do."""
+        for call in self.found:
+            if id and call["id"] == id:
+                return call
+        same = [call for call in self.found if call["index"] == index]
+        if self.found and not id and not name:  # it goes on with one
+            return (same or self.found)[-1]
+        if same and not (id and name and same[-1]["id"]) and index is not None:
+            return same[-1]
+        self.found.append({"index": index, "id": "", "name": "", "raw": "", "more": {}})
+        return self.found[-1]
+
+    def _real(self) -> list[dict[str, Any]]:
+        return [call for call in self.found if call["name"]]
 
     def finished(self) -> list[ToolCall]:
         return [
-            ToolCall(call["id"] or f"call_{index}", call["name"], call["raw"])
-            for index, call in sorted(self.found.items())
-            if call["name"]
+            ToolCall(call["id"] or f"call_{place}", call["name"], call["raw"])
+            for place, call in enumerate(self._real())
         ]
+
+    def more(self) -> list[dict[str, Any]]:
+        """For each of the finished ones."""
+        return [call["more"] for call in self._real()]
+
+
+# --- how much a model thinks
+
+
+@dataclass(frozen=True)
+class Thinking:
+    """How a model is told to think, or not to: what is added to a request. When a way is refused, the next is tried."""
+
+    on: tuple[dict[str, Any], ...] = ()
+    off: tuple[dict[str, Any], ...] = ()
+    room: int = 0  # tokens for its thoughts, which count as part of the answer
+    always: bool = False  # it thinks a little also when it is told not to
+    back: bool = True  # whether it knows its own thoughts when they come back with the result of a tool
+
+    def ways(self, request: Request, field: str, most: int | None = None) -> list[dict[str, Any]]:
+        """[field]: how the provider calls the tokens to write, and [most] is how many it allows."""
+        room = self.room if request.think or self.always else 0
+        last = self.room if self.always else 0
+        ways = [
+            *({**way, field: request.most + room} for way in (self.on if request.think else self.off)),
+            {field: request.most + last},
+        ]
+        return [{**way, field: min(way[field], most)} for way in ways] if most else ways
+
+
+# What a refusal speaks of when it is about thinking: the account isn't verified, or this model can't be told that way
+ABOUT_THINKING = re.compile(r"reason|think|effort|summar|verif|extra_body|max_\w*tokens", re.I)
+refused: dict[tuple[str, str], int] = {}  # by address and model: how many ways it refused since L-Ai started
+
+
+async def first_that_works[Way](
+    who: tuple[str, str], ways: Sequence[Way], ask: Callable[[Way], AsyncIterator[Piece]]
+) -> AsyncGenerator[Piece]:
+    """Not every account may do what a provider describes, and not every model can. An answer matters more than that."""
+    at = min(refused.get(who, 0), len(ways) - 1)
+    while True:
+        begun = False
+        try:
+            async with aclosing(ask(ways[at])) as pieces:  # type: ignore[type-var]
+                async for piece in pieces:
+                    begun = True
+                    yield piece
+            return
+        except ModelProblem as error:
+            if begun or at + 1 == len(ways) or error.kind not in ("failed", "no_credit"):
+                raise
+            if not ABOUT_THINKING.search(error.detail):
+                raise
+            at += 1
+            if error.kind == "failed":  # money can come back
+                refused[who] = at

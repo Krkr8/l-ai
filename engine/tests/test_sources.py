@@ -44,7 +44,7 @@ def test_a_cloud_answers_with_the_key_it_was_given(live: Live, kind: str) -> Non
         model = "echo"
         if kind == "openrouter":  # far too many to show all of them
             assert source["models"] == []
-            assert len(added["available"]) == 62
+            assert len(added["available"]) == 64
             await world.http.patch(f"/api/sources/{source['id']}", json={"models": [model]})
         state = (await world.http.get("/api/state")).text
         assert "good-key" not in state

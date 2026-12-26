@@ -34,19 +34,22 @@ class Anthropic:
         most: int = 32_000,
         adaptive: bool = True,
         address: str = ADDRESS,
+        room: int = 0,
     ) -> None:
-        """[adaptive]: whether this model decides by itself how much to think. The models list says so."""
+        """[adaptive]: whether this model decides by itself how much to think. The models list says so. [room]: tokens
+        for its thoughts, which count as part of the answer."""
         self.address = address
         self.name = name
         self.limit = limit
         self.key = key
         self.most = most
         self.adaptive = adaptive
+        self.room = room if adaptive else 0
 
     async def answer(self, request: Request) -> AsyncGenerator[Piece]:
         body: dict[str, Any] = {
             "model": self.name,
-            "max_tokens": min(request.most, self.most),
+            "max_tokens": min(request.most + self.room, self.most),
             "messages": _messages(request.turns),
             "stream": True,
             "cache_control": {"type": "ephemeral"},

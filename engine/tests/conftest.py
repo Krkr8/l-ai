@@ -19,7 +19,7 @@ from l_ai import backup
 from l_ai.engine import Engine
 from l_ai.guard import Keys
 from l_ai.server import listen
-from model_server import FakeModels
+from model_server import THINKERS, FakeModels
 
 
 @pytest.fixture(autouse=True)
@@ -203,7 +203,14 @@ def sources(address: str) -> list[dict[str, Any]]:
             "name": "Fake",
             "address": f"{address}/v1",
             "models": [
-                {"name": name, "label": name, "limit": 4096 if name == "small" else 32_000, "sees": True, "away": False}
+                {
+                    "name": name,
+                    "label": name,
+                    "limit": 4096 if name == "small" else 32_000,
+                    "sees": True,
+                    "away": False,
+                    "thinks": name in THINKERS,
+                }
                 for name in [*MODELS, "small"]
             ],
         }

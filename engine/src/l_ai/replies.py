@@ -970,7 +970,7 @@ class Replies:
             if untrue:
                 if not nudge:
                     # What isn't true doesn't stay. The model gets one more chance to do it, or to say it right.
-                    nudge, nudged = (Turn("assistant", text), Turn("person", untrue)), len(extra)
+                    nudge, nudged = (Turn("assistant", text or "…"), Turn("person", untrue)), len(extra)
                     if written and then != "broken":
                         checking = self.chats.new_part(
                             chat, message, "step", data={"what": "checking", "state": "busy"}

@@ -25,6 +25,7 @@ from .models.anthropic import Anthropic
 from .models.base import client, is_this_computer
 from .models.ollama import Ollama
 from .models.openai import OpenAI
+from .models.responses import Responses
 from .providers import PLACES
 from .replies import NoModel
 from .settings import Settings
@@ -75,6 +76,7 @@ class Sources:
         sources = self.all()
         for source in sources:
             for one in source["models"]:
+                one["thinks"] = providers.thinks(source["kind"], one)
                 if path := one.get("path"):
                     one["missing"] = not Path(path).is_file()
                     one["fetched"] = catalog.offer(one["name"]) is not None
@@ -187,7 +189,12 @@ class Sources:
     async def available(self, id: str) -> list[dict[str, Any]]:
         source = self._source(id)
         key = await self.vault.get(f"source:{id}") or ""
-        return await providers.models_at(source["kind"], source["address"], key)
+        found = await providers.models_at(source["kind"], source["address"], key)
+        now = {one["name"]: one for one in found}
+        models = [now.get(one["name"], one) for one in self._source(id)["models"]]
+        if models != source["models"]:  # what is known about them changes, and L-Ai learns to ask for more
+            self._change(id, models=models)
+        return found
 
     async def choose(self, id: str, names: list[str]) -> None:
         """Which of its models the person wants to see."""
@@ -351,7 +358,8 @@ class Remote:
         self.about = about
         self.away = away
         self.name = f"{source['id']}/{about['name']}"
-        self.limit: int = about["limit"]
+        self.thinking = providers.thinking(source["kind"], about)
+        self.limit: int = about["limit"] - self.thinking.room
         self.sees: bool = about.get("sees", True)
         self.tools: bool = about.get("tools", True)
         self._inner: Answering | None = None
@@ -371,7 +379,7 @@ class Remote:
         address, name = source["address"], about["name"]
         if source["kind"] == "anthropic":
             self._inner = Anthropic(
-                name, self.limit, key, about.get("most", 32_000), about.get("thinks", True), address
+                name, self.limit, key, about.get("most", 32_000), about.get("thinks", True), address, self.thinking.room
             )
         elif source["kind"] == "ollama":
             self._inner = Ollama(address, name, self.limit, about.get("thinks", False))
@@ -379,11 +387,11 @@ class Remote:
             self._inner = OpenAI(f"{address}/v1", name, await self._load(step, key), key)
             self.limit = self._inner.limit
         elif source["kind"] == "google":
-            self._inner = OpenAI(f"{address}/openai", name, self.limit, key)
+            self._inner = OpenAI(f"{address}/openai", name, self.limit, key, thinking=self.thinking)
         elif source["kind"] == "openai":
-            self._inner = OpenAI(address, name, self.limit, key, most_field="max_completion_tokens")
+            self._inner = Responses(address, name, self.limit, key, self.thinking)
         else:
-            self._inner = OpenAI(address, name, self.limit, key)
+            self._inner = OpenAI(address, name, self.limit, key, about.get("most"), self.thinking)
 
     @contextlib.asynccontextmanager
     async def held(self, step: Step) -> AsyncIterator[None]:

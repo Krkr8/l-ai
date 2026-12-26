@@ -12,6 +12,8 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - A project can have files. Every chat in it can use what they say, without attaching them again.
 - The search finds words inside the files of messages and projects, and leads to where they are used.
 
+- **Think longer** can now be switched on and off for models of OpenAI, Google, OpenRouter and DeepSeek too, and their thoughts are shown above the reply.
+
 ### Changed
 
 - With many chats, opening one and the first word of an answer no longer get slower over time.
@@ -20,6 +22,8 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 
 - **In 10 minutes** under a reminder that comes every day no longer makes a second one that comes every day.
 - From another device, a model source can no longer be removed together with its key. That is done on the computer itself, like adding one.
+- The newest models of OpenAI and Google can use connectors and the other tools of L-Ai.
+- An answer of a cloud model that thinks a lot no longer ends early or stays empty.
 - What you said stays when you open another page and come back while it is still being written down.
 - LM Studio can be used when it is set to answer only with a key. L-Ai asks for the key, and also sends it when it loads a model or frees the memory.
 
