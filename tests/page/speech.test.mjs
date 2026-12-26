@@ -22,16 +22,15 @@ describe("Speaking", { concurrency: 2, skip: windows && "the stand-ins are scrip
     await field.evaluate((area) => area.setSelectionRange(6, 6));
     await button(page, "Speak").click();
     const listening = page.getByRole("group", { name: "Listening" });
-    await listening.waitFor();
+    /** It beeps once in a second, and a slow computer needs a moment until it hears that. */
+    const sound = async () => {
+      await listening.waitFor();
+      const loud = (all) => all.some((one) => new DOMMatrix(getComputedStyle(one).transform).d > 0.4);
+      await until(() => page.locator(".bars i").evaluateAll(loud), "bars that show the sound");
+      await page.waitForTimeout(300);
+    };
+    await sound();
     assert.equal(await page.locator(".picker-button").isVisible(), false, "the row belongs to it");
-    await until(
-      () =>
-        page
-          .locator(".bars i")
-          .evaluateAll((all) => all.some((one) => new DOMMatrix(getComputedStyle(one).transform).d > 0.4)),
-      "bars that show the sound",
-    );
-    await page.waitForTimeout(1200);
     await page.screenshot({ path: `${shots}/speech-listening.png` });
     await page.keyboard.press("Enter"); // the button for "done" has the focus
     await page.getByText("Writing it down…").waitFor();
@@ -50,14 +49,28 @@ describe("Speaking", { concurrency: 2, skip: windows && "the stand-ins are scrip
     // Said in one chat, and written down while another one is open.
     await field.fill("");
     await button(page, "Speak").click();
-    await listening.waitFor();
-    await page.waitForTimeout(1200); // it beeps once in a second
+    await sound();
     await button(page, "Done").click();
     await page.locator(".side .chat .open").first().click();
     await page.waitForTimeout(1500);
     assert.equal(await field.inputValue(), "");
     await page.evaluate(() => (location.hash = "#/"));
     await until(async () => (await field.inputValue()) === SAID, "the words in the chat they were meant for");
+
+    // The page was left, and is back before the words are.
+    await field.fill("Hello.");
+    let go;
+    const held = new Promise((done) => (go = done));
+    await page.route("**/api/speech", (route) => held.then(() => route.continue()));
+    await button(page, "Speak").click();
+    await sound();
+    await button(page, "Done").click();
+    await page.evaluate(() => (location.hash = "#/settings"));
+    await page.getByRole("heading", { name: "Settings" }).waitFor();
+    await page.evaluate(() => (location.hash = "#/"));
+    await field.waitFor();
+    go();
+    await until(async () => (await field.inputValue()) === `Hello. ${SAID}`, "the words in the new box");
     assert.deepEqual(w.problems, []);
   });
 
