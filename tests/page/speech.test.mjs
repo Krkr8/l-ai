@@ -45,6 +45,9 @@ describe("Speaking", { concurrency: 2, skip: windows && "the stand-ins are scrip
     await page.keyboard.press("Escape");
     await listening.waitFor({ state: "detached" });
     assert.equal(await field.inputValue(), `Hello. ${SAID}, Thanks!`, "discarded");
+    // The focus goes back to the button. Before that, the key that empties the field below would be lost.
+    const focused = (one) => one === document.activeElement;
+    await until(() => button(page, "Speak").evaluate(focused), "the focus on the button");
 
     // Said in one chat, and written down while another one is open.
     await field.fill("");
