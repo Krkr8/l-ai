@@ -99,6 +99,22 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.deepEqual(problems, []);
   });
 
+  it("a model to download has its name above what is said about it", async (t) => {
+    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+    const w = await world(t, { model: "echo", page: phone });
+    const { page } = w;
+    await page.evaluate(() => (location.hash = "#/settings/models"));
+    await page.getByRole("button", { name: "Add a model" }).click();
+    const card = page.getByRole("dialog").locator(".offer").first();
+    await card.getByRole("button", { name: "Download" }).waitFor();
+    const [name, said, all] = await Promise.all(
+      [card.locator("strong"), card.locator("p"), card].map((one) => one.boundingBox()),
+    );
+    assert.ok(name.y + name.height <= said.y, `${name.y + name.height} is below ${said.y}`);
+    assert.ok(said.width > all.width * 0.8, `${said.width} of ${all.width}`);
+    assert.deepEqual(w.problems, []);
+  });
+
   it("a cloud says what is wrong with a key, and is always marked", async (t) => {
     const w = await world(t, { model: "echo" });
     const { page } = w;
