@@ -14,6 +14,7 @@ const cargoLink = cargoIn("link");
 const checks = {
   repo: {
     versions: ["node", "scripts/version.mjs", "--check"],
+    "names of files": ["node", "scripts/names.mjs"],
     "style of web and scripts": ["npx", "biome", "ci", "--error-on-warnings", "."],
     secrets: ["gitleaks", "git", "--no-banner", "--redact", "."],
   },
