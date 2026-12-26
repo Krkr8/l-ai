@@ -1,5 +1,6 @@
 import { Archive, FolderOpen, RotateCcw } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { NoKeyring } from "../connectors/Connect";
 import { Files } from "../models/Files";
 import { Toggle } from "../models/Picker";
 import { Sheet } from "../pieces/Sheet";
@@ -51,6 +52,93 @@ export function Folder({ folder }: { folder: string }) {
   );
 }
 
+function Password({ on }: { on: boolean }) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <>
+      <div className="setting">
+        <span>
+          {t("backup.password")}
+          <small>{t(on ? "backup.password_on" : "backup.password_off")}</small>
+        </span>
+        <button type="button" className="button" onClick={() => setOpen(true)}>
+          {t(on ? "settings.folder_change" : "backup.password_set")}
+        </button>
+      </div>
+      <Sheet open={open} close={close} title={t("backup.password")}>
+        <NewPassword on={on} done={close} />
+      </Sheet>
+    </>
+  );
+}
+
+function NewPassword({ on, done }: { on: boolean; done: () => void }) {
+  const [first, setFirst] = useState("");
+  const [again, setAgain] = useState("");
+  const [trouble, setTrouble] = useState<string>();
+  const save = async (password: string | null) => {
+    try {
+      await actions.protectBackups(password);
+      done();
+    } catch (error) {
+      setTrouble(error instanceof Problem ? error.code : "unknown");
+    }
+  };
+  if (trouble === "no_keyring") return <NoKeyring again={() => save(first)} />;
+  return (
+    <form
+      className="form"
+      onChange={() => setTrouble(undefined)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (first !== again) setTrouble("password_differs");
+        else void save(first);
+      }}
+    >
+      <p>{t("backup.password_why")}</p>
+      <label className="line">
+        <span>{t(on ? "backup.password_new" : "backup.password_field")}</span>
+        <input
+          className="input"
+          type="password"
+          autoComplete="new-password"
+          value={first}
+          onChange={(event) => setFirst(event.target.value)}
+          // biome-ignore lint/a11y/noAutofocus: the window was opened to fill this in
+          autoFocus
+        />
+      </label>
+      <label className="line">
+        <span>{t("backup.password_again")}</span>
+        <input
+          className="input"
+          type="password"
+          autoComplete="new-password"
+          value={again}
+          onChange={(event) => setAgain(event.target.value)}
+        />
+      </label>
+      {trouble && (
+        <p className="refused" role="alert">
+          {problem(trouble)}
+        </p>
+      )}
+      <p className="soft">{t("backup.password_older")}</p>
+      <div className="buttons">
+        {on && (
+          <button type="button" className="button" onClick={() => save(null)}>
+            {t("backup.password_remove")}
+          </button>
+        )}
+        <button type="submit" className="button main" disabled={!first || !again}>
+          {t("backup.password_save")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function Here({ backup }: { backup: Backup }) {
   const weekly = useKnown((known) => known.settings.weekly_backups);
   const [made, setMade] = useState<actions.Saved>();
@@ -66,6 +154,7 @@ function Here({ backup }: { backup: Backup }) {
     <>
       <p className="soft">{t("backup.what")}</p>
       <Folder folder={backup.folder} />
+      <Password on={backup.protected} />
       <div className="setting">
         <label htmlFor={`${base}-weekly`}>
           {t("backup.weekly")}
@@ -94,7 +183,7 @@ function Here({ backup }: { backup: Backup }) {
         <input
           ref={picking}
           type="file"
-          accept=".zip,application/zip"
+          accept=".zip,.age,application/zip"
           hidden
           onChange={(event) => {
             setFile(event.target.files?.[0]);
@@ -122,9 +211,10 @@ function Here({ backup }: { backup: Backup }) {
 
 type Step =
   | { at: "looking" }
+  | { at: "locked"; token: string }
   | { at: "looked"; looked: Looked }
   | { at: "restoring"; looked: Looked }
-  | { at: "done"; added: Looked["counts"] }
+  | { at: "done"; added: Looked["counts"]; protected: boolean | null }
   | { at: "trouble"; text: string; detail: string };
 
 const COUNTS = ["chats", "messages", "projects", "connectors", "scheduled", "reminders", "files"] as const;
@@ -143,23 +233,39 @@ function Restore({ file, close }: { file: File; close: () => void }) {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    actions.lookAtBackup(file).then((looked) => setStep({ at: "looked", looked }), trouble);
+    actions
+      .lookAtBackup(file)
+      .then(
+        (looked) =>
+          setStep("locked" in looked ? { at: "locked", token: looked.token } : { at: "looked", looked }),
+        trouble,
+      );
   }, [file]);
   const restore = async (looked: Looked) => {
     setStep({ at: "restoring", looked });
     try {
       const done = await actions.restoreBackup(looked.token, looked.main === "ask" ? main : null);
-      setStep({ at: "done", added: done.added });
+      setStep({ at: "done", added: done.added, protected: done.protected });
     } catch (error) {
       trouble(error);
     }
   };
   const cancel = () => {
-    if (step.at === "looked") void actions.forgetBackup(step.looked.token).catch(() => undefined);
+    const token = step.at === "looked" ? step.looked.token : step.at === "locked" ? step.token : null;
+    if (token) void actions.forgetBackup(token).catch(() => undefined);
     close();
   };
 
   if (step.at === "looking") return <p className="soft busy">{t("backup.looking", { name: file.name })}</p>;
+  if (step.at === "locked")
+    return (
+      <Unlock
+        token={step.token}
+        opened={(looked) => setStep({ at: "looked", looked })}
+        failed={trouble}
+        cancel={cancel}
+      />
+    );
   if (step.at === "trouble")
     return (
       <div className="restore">
@@ -185,6 +291,9 @@ function Restore({ file, close }: { file: File; close: () => void }) {
         <p>{t(nothing ? "backup.nothing_new" : "backup.done")}</p>
         {!nothing && <Counts counts={step.added} />}
         {step.added.connectors > 0 && <p className="soft">{t("backup.sign_in_again")}</p>}
+        {step.protected !== null && (
+          <p className="soft">{t(step.protected ? "backup.password_same" : "backup.password_none")}</p>
+        )}
         <div className="buttons">
           <button type="button" className="button main" onClick={close}>
             {t("backup.fine")}
@@ -232,6 +341,66 @@ function Restore({ file, close }: { file: File; close: () => void }) {
         </button>
       </div>
     </div>
+  );
+}
+
+type UnlockProps = {
+  token: string;
+  opened: (looked: Looked) => void;
+  failed: (error: unknown) => void;
+  cancel: () => void;
+};
+
+function Unlock({ token, opened, failed, cancel }: UnlockProps) {
+  const [password, setPassword] = useState("");
+  const [state, setState] = useState<"asking" | "busy" | "wrong">("asking");
+  const open = async () => {
+    setState("busy");
+    try {
+      opened(await actions.openBackup(token, password));
+    } catch (error) {
+      if (error instanceof Problem && error.code === "wrong_password") setState("wrong");
+      else failed(error);
+    }
+  };
+  return (
+    <form
+      className="form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (state !== "busy") void open();
+      }}
+    >
+      <p>{t("backup.locked")}</p>
+      <label className="line">
+        <span>{t("backup.password_field")}</span>
+        <input
+          className="input"
+          type="password"
+          autoComplete="off"
+          value={password}
+          onChange={(event) => {
+            setPassword(event.target.value);
+            setState("asking");
+          }}
+          // biome-ignore lint/a11y/noAutofocus: the only thing to do here
+          autoFocus
+        />
+      </label>
+      {state === "wrong" && (
+        <p className="refused" role="alert">
+          {problem("wrong_password")}
+        </p>
+      )}
+      <div className="buttons">
+        <button type="button" className="button" onClick={cancel}>
+          {t("message.cancel")}
+        </button>
+        <button type="submit" className="button main" disabled={!password || state === "busy"}>
+          {t(state === "busy" ? "backup.opening" : "backup.open")}
+        </button>
+      </div>
+    </form>
   );
 }
 

@@ -324,6 +324,8 @@ export type Backup = {
   /** Why the last weekly backup failed. */
   problem: string | null;
   busy: boolean;
+  /** Whether the next ones open only with a password. */
+  protected: boolean;
 };
 
 /** What a backup holds, before it is restored. */

@@ -5,6 +5,7 @@ a backup can be restored twice, or on a computer that has chats of its own. A se
 nobody chose one here.
 """
 
+import contextlib
 import hashlib
 import json
 import re
@@ -23,6 +24,7 @@ from typing import IO, Any
 from . import office
 from .dates import MOST_DAYS
 from .files import LARGEST, LARGEST_TEXT
+from .locked import Lock
 from .projects import MOST_FILES
 
 FORMAT = "l-ai-backup"
@@ -669,15 +671,22 @@ def _facts(data: Fields) -> dict[str, Any]:
 # --- writing
 
 
-def write(folder: Path, target: Path, main: str, settings: dict[str, Any], made_by: str) -> dict[str, int]:
+def write(
+    folder: Path, target: Path, main: str, settings: dict[str, Any], made_by: str, password: str | None = None
+) -> dict[str, int]:
     """Puts everything into [target], next to which nothing half done stays. Runs beside the engine: it reads the
-    database on its own, all of it from one moment."""
+    database on its own, all of it from one moment. With a [password], it is locked while it is written: not even for
+    a moment does it lie there open."""
     db = sqlite3.connect(f"{(folder / 'l-ai.db').as_uri()}?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     unfinished = target.with_name(target.name + ".part")
     try:
         db.execute("BEGIN")
-        with zipfile.ZipFile(unfinished, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as box:
+        with (
+            unfinished.open("wb") as file,
+            Lock(file, password) if password else contextlib.nullcontext(file) as out,
+            zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as box,
+        ):
             counts, version = _write(db, folder / "files", box, main, settings)
             head = {"format": FORMAT, "version": version, "made_at": time.time(), "made_by": made_by, "counts": counts}
             box.writestr("backup.json", _json(head))
