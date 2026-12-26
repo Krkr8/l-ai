@@ -14,9 +14,10 @@ from datetime import date, datetime, timedelta
 
 from . import dates
 from .context import shorten
-from .dealing import RESULTS, wrapped
 from .facts import Entry, Group
 from .models import Request, Turn
+from .remarks import RESULTS
+from .turns import wrapped
 from .words import COUNTS, HOW_MANY, LATE, NONE, plain
 
 SYSTEM = (

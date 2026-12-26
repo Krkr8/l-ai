@@ -14,9 +14,11 @@ import pytest
 
 from conftest import Page, World, world
 from connector_server import days
-from l_ai import dates, dealing
-from l_ai.dealing import STAYS, called_late
+from l_ai import dates
+from l_ai.claims import called_late
 from l_ai.link import LinkProblem, Outcome
+from l_ai.questions import by_day
+from l_ai.remarks import STAYS
 
 Live = Callable[[Any], None]
 
@@ -1454,7 +1456,7 @@ def test_a_plan_in_the_message_is_what_was_told(live: Live, ask: str, on: bool) 
 )
 def test_a_plan_is_read_day_by_day(plan: str, parts: dict[int, list[str]]) -> None:
     found: dict[int, list[str]] = {}
-    for day, words in dealing._by_day(plan, date(2026, 3, 18)):
+    for day, words in by_day(plan, date(2026, 3, 18)):
         found.setdefault(day.weekday(), []).append(words)
     assert found == parts
 

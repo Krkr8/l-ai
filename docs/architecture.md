@@ -57,6 +57,9 @@ flowchart LR
 | `network.py`                             | Keeps addresses that somebody else names out of the person's own network                                  |
 | `builtin.py`, `own/`                     | What comes with L-Ai: the web, files, reminders, the calculator and the others, and hearing speech        |
 | `dealing.py`, `actions.py`               | What a reply does with tools: what happens at once, what waits for a click                                |
+| `reach.py`, `seen.py`, `turns.py`        | Which tools go along with a reply, what came back, and how that is kept                                   |
+| `checks.py`, `claims.py`, `remarks.py`   | Whether an answer can stay: what it claims, and what the model hears when that isn't so                   |
+| `questions.py`                           | What a message asks, tells or wants, as far as its words show it                                          |
 | `origins.py`, `leaks.py`                 | Where the words of a lookup come from, and how much could be hidden in them                               |
 | `mainfile.py`, `projects.py`, `files.py` | The main file with its versions, projects, attached files                                                 |
 | `scheduled.py`, `facts.py`, `wording.py` | Messages that come by themselves                                                                          |
@@ -73,7 +76,7 @@ flowchart LR
 3. The model answers in pieces. Each one is saved and sent to every open page as an event.
 4. If the model asks for a tool, `dealing.py` decides. A lookup runs at once, unless `origins.py` finds words in it that didn't come from the person. A change becomes a card and waits.
 5. After a click on **Do it**, the engine reads the values of the card from the database and sends exactly those. Then the model goes on with the result.
-6. When the reply ends, claims that something was changed are compared with what really happened.
+6. When the reply ends, `checks.py` compares what it claims with what really happened. If something isn't so, the model hears why and answers once more.
 
 ## The page
 

@@ -31,9 +31,10 @@ from .builtin import (
     WEB,
 )  # fmt: skip
 from .chats import Chats, NotFound
+from .claims import tells_a_number
 from .connectors import Connectors
 from .context import Memory, Said, shorten, tokens, weight, with_summary
-from .dealing import RESULTS, TOOLS, Dealing, Turns, asks_beside_an_order, asks_to_remember, only_asks, tells_a_number
+from .dealing import Dealing
 from .files import Files
 from .local import ASKING, USUAL_ROOM, Step
 from .mainfile import MainFile
@@ -42,7 +43,10 @@ from .material import choose, is_about, share_out
 from .models import Ended, Image, Model, ModelProblem, Request, Text, Thought, Tool, ToolCall, Turn
 from .models.base import PICTURE, whole
 from .projects import Projects
+from .questions import asks_beside_an_order, asks_to_remember, only_asks
+from .remarks import RESULTS, TOOLS
 from .settings import Settings
+from .turns import Turns
 from .words import MARKS, plain
 
 log = logging.getLogger(__name__)
