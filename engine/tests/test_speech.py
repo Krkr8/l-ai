@@ -84,6 +84,10 @@ def test_a_recording_becomes_words(live: Live) -> None:
         program(here.engine.speech.home / PROGRAM, "print(sys.argv[sys.argv.index('--language') + 1])")
         await here.http.patch("/api/settings", json={"speech": "ar"})
         assert await said(as_wave(tone(1))) == "ar"
+        # On Windows it can't open a path with letters that the system isn't set up for, so it gets no whole path.
+        model = "import os; model = sys.argv[sys.argv.index('--model') + 1]; print(model, os.path.isfile(model))"
+        program(here.engine.speech.home / PROGRAM, model)
+        assert await said(as_wave(tone(1))) == f"../{MODEL.name} True"
         await here.http.delete("/api/speech")
         assert not here.engine.speech.folder.exists()
 
