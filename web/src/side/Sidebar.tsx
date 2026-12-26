@@ -1,4 +1,6 @@
 import {
+  Archive,
+  ArchiveRestore,
   ArrowUpCircle,
   Check,
   ChevronDown,
@@ -7,6 +9,7 @@ import {
   FileDown,
   Folder,
   FolderInput,
+  ListChecks,
   NotebookText,
   Pause,
   Pencil,
@@ -62,6 +65,7 @@ export function Sidebar() {
   const projects = useKnown((known) => known.projects);
   const nav = useRef<HTMLElement>(null);
   useEffect(() => (nav.current ? pushAway(nav.current, () => drawer.set(false)) : undefined), []);
+  const archived = chats.some((chat) => chat.archived);
   const { pinned, others, inside } = useMemo(() => sorted(chats, projects), [chats, projects]);
   return (
     <>
@@ -128,7 +132,22 @@ export function Sidebar() {
             </ul>
           </section>
           {pinned.length > 0 && <Group name={t("side.pinned")} chats={pinned} current={current} />}
-          {others.length > 0 && <Group name={t("side.chats")} chats={others} current={current} />}
+          {(others.length > 0 || archived) && (
+            <Group name={t("side.chats")} chats={others} current={current}>
+              <button
+                type="button"
+                className="icon"
+                onClick={() => {
+                  go({ at: "chats" });
+                  drawer.set(false);
+                }}
+                aria-label={t("chats.title")}
+                data-tip={t("chats.tip")}
+              >
+                <ListChecks size={16} />
+              </button>
+            </Group>
+          )}
           {loaded && !chats.some((chat) => !chat.today) && <p className="none">{t("side.none")}</p>}
         </div>
         <FetchingEntry onClick={() => drawer.set(false)} />
@@ -175,7 +194,7 @@ function sorted(chats: Chat[], projects: Project[]) {
   const pinned: Chat[] = [];
   const others: Chat[] = [];
   for (const chat of chats) {
-    if (chat.today) continue; // it has a place of its own
+    if (chat.today || chat.archived) continue; // they have places of their own
     const group = chat.project ? inside.get(chat.project) : undefined;
     (chat.pinned ? pinned : (group ?? others)).push(chat);
   }
@@ -411,9 +430,18 @@ const Entry = ({ icon, on, keys, end, onClick, children }: EntryProps) => (
   </button>
 );
 
-const Group = ({ name, chats, current }: { name: string; chats: Chat[]; current: string | null }) => (
+type GroupProps = { name: string; chats: Chat[]; current: string | null; children?: ReactNode };
+
+const Group = ({ name, chats, current, children }: GroupProps) => (
   <section>
-    <h2>{name}</h2>
+    {children ? (
+      <header>
+        <h2>{name}</h2>
+        {children}
+      </header>
+    ) : (
+      <h2>{name}</h2>
+    )}
     <ul>
       {chats.map((chat) => (
         <Row key={chat.id} chat={chat} on={chat.id === current} />
@@ -529,6 +557,10 @@ export function ChatMenu({ chat, at, open, setOpen, children }: MenuProps) {
             {t(chat.pinned ? "chat.unpin" : "chat.pin")}
           </DropdownMenu.Item>
           <Move chat={chat} />
+          <DropdownMenu.Item onSelect={() => archive(chat)}>
+            {chat.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+            {t(chat.archived ? "chat.unarchive" : "chat.archive")}
+          </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => saveChat(chat.id)}>
             <FileDown size={16} />
             {t("chat.save")}
@@ -598,6 +630,12 @@ async function saveChat(chat: string) {
       () => attempt(actions.showSaved(saved.path)),
       t("backup.show"),
     );
+}
+
+async function archive({ id, archived, pinned }: Chat) {
+  if (!(await attempt(actions.changeChat(id, { archived: !archived })))) return;
+  if (!archived)
+    say(t("chat.archived"), () => void attempt(actions.changeChat(id, pinned ? { pinned } : { archived })));
 }
 
 async function remove(chat: string) {

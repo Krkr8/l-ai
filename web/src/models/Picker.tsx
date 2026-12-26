@@ -6,10 +6,9 @@ import { type Choice, sourceName, useChoices, useChosen, useStandard } from "../
 import { adding, attempt, freshModel, freshThink } from "../state/page";
 import { go } from "../state/route";
 import { useHere, useKnown } from "../state/store";
-import { t } from "../words";
+import { simple, t } from "../words";
 
 const keyboard = matchMedia("(hover: hover) and (pointer: fine)");
-const simple = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** Shows the model of a chat, or of new chats, and lets the person choose another one. */
 export function Picker({

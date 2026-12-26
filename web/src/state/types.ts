@@ -271,6 +271,8 @@ export type Chat = {
   /** Whether the model should think first. Nothing chosen: as it is usual for this kind of model. */
   think: boolean | null;
   pinned: boolean;
+  /** Out of the list, because the person is done with it. */
+  archived: boolean;
   updated: number;
   writing: boolean;
   /** Whether a change waits for the person's yes or no. */
@@ -527,6 +529,7 @@ export type Event =
   | { kind: "anew" }
   | { kind: "chat"; chat: Chat }
   | { kind: "chat_gone"; chat: string }
+  | { kind: "chats"; chats: Chat[]; gone: string[] }
   | { kind: "project"; project: Project }
   | { kind: "project_gone"; project: string }
   | { kind: "main"; main: MainFile }

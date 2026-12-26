@@ -21,6 +21,86 @@ describe("chats", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(problems, []);
   });
 
+  it("go to the archive and stay findable", async (t) => {
+    const { page, problems } = await world(t, { model: "echo", chats: [4, 2, 6] });
+    const side = page.locator(".side");
+    const name = (await side.locator(".chat .open").first().innerText()).trim();
+    await side.locator(".chat").first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+    await page.getByText("Chat archived. You can still find it").waitFor();
+    await side.getByText(name, { exact: true }).waitFor({ state: "detached" });
+    await button(page, "Undo").click();
+    await side.getByText(name, { exact: true }).waitFor();
+
+    await side.locator(".chat").first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+    await side.getByText(name, { exact: true }).waitFor({ state: "detached" });
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox").fill(name);
+    const found = page.getByRole("option").filter({ hasText: "Archive," });
+    await found.click();
+    await page.locator("main header").getByText("Archive", { exact: true }).waitFor();
+    // Whoever goes on with it isn't done with it.
+    await page.getByRole("textbox", { name: "Message" }).fill("One more thing");
+    await page.keyboard.press("Enter");
+    await side.getByText(name, { exact: true }).waitFor();
+    assert.deepEqual(problems, []);
+  });
+
+  it("can be changed several at once", async (t) => {
+    const { page, problems } = await world(t, { model: "echo", chats: [4, 2, 6, 2, 2] });
+    await page.evaluate(() =>
+      fetch("/api/projects", { method: "POST", body: JSON.stringify({ name: "Garden" }) }),
+    );
+    await page.locator(".project-row").waitFor();
+    await page.locator(".side").getByRole("button", { name: "All chats" }).click();
+    await page.getByRole("heading", { name: "All chats" }).waitFor();
+    const rows = page.locator(".many li");
+    assert.equal(await rows.count(), 5);
+    const names = (await rows.locator(".two > .one:first-child").allInnerTexts()).map((one) => one.trim());
+    for (const button of await page.locator(".several button").all()) assert.ok(await button.isDisabled());
+    await rows.nth(0).getByRole("checkbox").check();
+    await rows.nth(2).getByRole("checkbox").check();
+    await page.getByText("2 chosen").waitFor();
+    await page.screenshot({ path: `${shots}/all-chats.png` });
+
+    // Moved, and back again.
+    await button(page.locator(".several"), "Move to").click();
+    await page.getByRole("menuitem", { name: "Garden" }).click();
+    await page.getByText("2 chats moved").waitFor();
+    await rows.nth(0).getByText("Garden").waitFor();
+    assert.equal(await rows.getByText("Garden").count(), 2);
+    await button(page, "Undo").click();
+    await rows.getByText("Garden").first().waitFor({ state: "detached" });
+
+    // Into the archive, where only they are.
+    await rows.nth(1).getByRole("checkbox").check();
+    await button(page.locator(".several"), "Archive").click();
+    await page.getByText("1 chat is in the archive").waitFor();
+    assert.equal(await rows.count(), 4);
+    await page.getByRole("radio", { name: "Archive" }).check({ force: true });
+    await rows.getByText(names[1], { exact: true }).waitFor();
+    assert.equal(await rows.count(), 1);
+    await rows.getByRole("checkbox").check();
+    await button(page.locator(".several"), "Take out of the archive").click();
+    await page.getByText("The archive is empty.").waitFor();
+    await page.getByRole("radio", { name: "Chats" }).check({ force: true });
+
+    // What the words hide isn't deleted.
+    await page.getByRole("checkbox", { name: "Choose all" }).check();
+    await page.getByText("5 chosen").waitFor();
+    await page.getByRole("searchbox").fill(names[4]);
+    await page.getByText("1 chosen").waitFor();
+    await button(page.locator(".several"), "Delete").click();
+    await page.getByText("Chat deleted").waitFor();
+    await page.getByRole("searchbox").fill("");
+    await rows.nth(3).waitFor();
+    assert.equal(await rows.count(), 4);
+    await button(page, "Undo").click();
+    await rows.nth(4).waitFor();
+    assert.deepEqual(problems, []);
+  });
+
   it("can be found and restored after they were deleted, or are gone for good", async (t) => {
     const w = await world(t, { model: "echo", chats: [2, 2, 2] });
     const { page } = w;

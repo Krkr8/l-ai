@@ -348,6 +348,70 @@ a.button {
   font-size: 13px;
 }
 
+/* All chats, to change several at once */
+
+.narrowing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block-start: 18px;
+}
+.narrowing .switch {
+  margin: 0;
+}
+.narrowing .input {
+  flex: 1 1 14rem;
+  width: auto;
+  margin: 0;
+}
+.several {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 12px;
+  background: var(--bg);
+}
+.several label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 13px;
+  min-width: max-content;
+  min-height: 34px;
+  padding-inline: 10px;
+  color: var(--soft);
+  cursor: pointer;
+}
+.several .button {
+  margin: 0;
+}
+.several input,
+.many input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+.many li {
+  display: flex;
+  align-items: center;
+  content-visibility: auto; /* there can be thousands */
+  contain-intrinsic-height: auto 42px;
+}
+.rows.many .pick {
+  flex: none; /* easy to hit with a finger too */
+  width: auto;
+  padding-inline-end: 3px;
+}
+.many li > button {
+  flex: 1;
+  min-width: 0;
+}
+
 /* What was deleted and can still be restored */
 
 .deleted {

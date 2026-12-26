@@ -118,6 +118,7 @@ def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> Non
             over = "INSERT INTO reminders (text, at, again, told, created_at) VALUES ('Over', ?, '', ?, 1)"
             here.engine.store.run(over, "2026-01-01 08:00:00", "2026-01-01 08:00:01")
 
+            await here.http.patch(f"/api/chats/{other.chat}", json={"archived": True})
             made = (await here.http.post("/api/backup")).raise_for_status().json()
             path = Path(made["path"])
             assert path.parent == tmp_path / "documents" / "L-Ai backups" and path.name.startswith("L-Ai backup ")
@@ -148,7 +149,8 @@ def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> Non
             assert list(private.values()) == [False, True, False, True]
             assert there.engine.chats.row(page.chat)["project"] == project["id"]
             brief = there.engine.chats.brief(page.chat)
-            assert brief["title"] == "The key" and brief["model"] == "fake-openai/echo"
+            assert brief["title"] == "The key" and brief["model"] == "fake-openai/echo" and not brief["archived"]
+            assert there.engine.chats.brief(other.chat)["archived"]
             restored = there.engine.projects.get(project["id"])
             assert restored["instructions"] == "Short answers."
             connector = there.engine.connectors.get(restored["connectors"][0])

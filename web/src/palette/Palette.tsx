@@ -5,6 +5,7 @@ import {
   Folder,
   FolderPlus,
   History,
+  ListChecks,
   MessageSquare,
   MessageSquareText,
   MonitorSmartphone,
@@ -28,9 +29,9 @@ import { goTo, hasLocal, titleOf } from "../side/Sidebar";
 import * as actions from "../state/actions";
 import { adding, attempt, connecting, finding, founding, seeking, seekingLine } from "../state/page";
 import { go } from "../state/route";
-import { useHere, useKnown } from "../state/store";
+import { get, useHere, useKnown } from "../state/store";
 import { type Found as Answer, type Mode, type Pieces, STYLES } from "../state/types";
-import { t, type Word, when } from "../words";
+import { simple, t, type Word, when } from "../words";
 
 type Group = "actions" | "chats" | "projects" | "main" | "files" | "messages";
 type Found = {
@@ -46,7 +47,6 @@ type Found = {
 };
 
 const MOST = 30;
-const simple = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** Finds everything by any of its words: actions, chats, what was said, files, projects and the main file. */
 export function Palette() {
@@ -111,6 +111,13 @@ function Find() {
         name: t("project.new"),
         icon: <FolderPlus size={17} />,
         run: () => founding.set({ chat: null }),
+      },
+      {
+        key: "all-chats",
+        group: "actions",
+        name: t("chats.title"),
+        icon: <ListChecks size={17} />,
+        run: () => go({ at: "chats" }),
       },
       {
         key: "settings",
@@ -204,7 +211,10 @@ function Find() {
     const words = simple(text).split(/\s+/).filter(Boolean);
     if (!words.length)
       return [
-        ...chats.slice(0, 8).map((chat) => ofChat(chat.id, titleOf(chat))),
+        ...chats
+          .filter((chat) => !chat.archived)
+          .slice(0, 8)
+          .map((chat) => ofChat(chat.id, titleOf(chat))),
         ...all.filter((one) => ["new", "main", "settings"].includes(one.key)),
       ];
     const actions = all.filter((one) => words.every((word) => simple(one.name).includes(word)));
@@ -314,14 +324,18 @@ const Marked = ({ pieces }: { pieces: Pieces }) =>
 
 const whole = (pieces: Pieces) => pieces.map(([text]) => text).join("");
 
-const ofChat = (id: string, name: string, pieces?: Pieces): Found => ({
-  key: id,
-  group: "chats",
-  name,
-  icon: <MessageSquare size={17} />,
-  run: () => goTo(id),
-  ...(pieces ? { pieces } : {}),
-});
+const ofChat = (id: string, name: string, pieces?: Pieces): Found => {
+  const chat = get().chats.find((one) => one.id === id);
+  return {
+    key: id,
+    group: "chats",
+    name,
+    icon: <MessageSquare size={17} />,
+    run: () => goTo(id),
+    ...(pieces ? { pieces } : {}),
+    ...(chat?.archived ? { from: [t("chats.archive"), when(chat.updated)] } : {}),
+  };
+};
 
 async function toMessage(message: string, marks: string[] = []) {
   const shown = await attempt(actions.reveal(message));

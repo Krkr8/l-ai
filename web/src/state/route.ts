@@ -8,6 +8,7 @@ export type Route =
   | { at: "today" }
   | { at: "activity" }
   | { at: "deleted" }
+  | { at: "chats" }
   | { at: "connector"; connector: string }
   | { at: "settings"; part?: string };
 
@@ -16,6 +17,7 @@ function read(): Route {
   if (first === "settings") return second ? { at: "settings", part: second } : { at: "settings" };
   if (first === "activity") return { at: "activity" };
   if (first === "deleted") return { at: "deleted" };
+  if (first === "chats") return { at: "chats" };
   if (first === "connector" && second) return { at: "connector", connector: second };
   if (first === "today") return { at: "today" };
   if (first === "main") return { at: "main" };
@@ -31,7 +33,7 @@ function address(to: Route) {
   if (to.at === "settings") return to.part ? `#/settings/${to.part}` : "#/settings";
   if (to.at === "today") return "#/today";
   if (to.at === "main") return "#/main";
-  if (to.at === "activity" || to.at === "deleted") return `#/${to.at}`;
+  if (to.at === "activity" || to.at === "deleted" || to.at === "chats") return `#/${to.at}`;
   if (to.at === "connector") return `#/connector/${to.connector}`;
   if (to.at === "project") return `#/project/${to.project}`;
   return to.chat ? `#/chat/${to.chat}` : "#/";

@@ -115,6 +115,9 @@ export function when(seconds: number, exact = false): string {
   }).format(then);
 }
 
+/** For finding words: capitals and accents make no difference. */
+export const simple = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+
 /** A number as it is written in the language of the page. */
 export const number = (value: number) => new Intl.NumberFormat(locale).format(value);
 

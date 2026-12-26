@@ -56,8 +56,11 @@ export const retry = (message: string) => ask("POST", `/messages/${message}/retr
 export const show = (message: string) => ask("POST", `/messages/${message}/show`);
 export const changeChat = (
   chat: string,
-  changes: Partial<Pick<Chat, "title" | "pinned" | "model" | "think" | "project">>,
+  changes: Partial<Pick<Chat, "title" | "pinned" | "archived" | "model" | "think" | "project">>,
 ) => ask("PATCH", `/chats/${chat}`, changes);
+export type ForSeveral = { archived: boolean } | { project: string | null } | { deleted: boolean };
+export const changeChats = (chats: string[], how: ForSeveral) =>
+  ask("POST", "/chats/several", { chats, ...how });
 export const deleteChat = (chat: string) => ask("DELETE", `/chats/${chat}`);
 export const restoreChat = (chat: string) => ask("POST", `/chats/${chat}/restore`);
 export const deleted = () => ask<{ days: number; deleted: Deleted[] }>("GET", "/deleted");
