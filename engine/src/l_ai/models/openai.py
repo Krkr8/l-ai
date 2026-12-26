@@ -150,6 +150,7 @@ async def _pieces(lines: AsyncIterator[str], back: bool = True) -> AsyncIterator
         usage.get("prompt_tokens"),
         usage.get("completion_tokens"),
         replay,
+        usage.get("cost"),  # OpenRouter says it
     )
 
 

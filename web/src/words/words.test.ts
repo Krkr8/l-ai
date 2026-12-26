@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { ar } from "./ar";
 import { en } from "./en";
-import { language, speak, t, type Word, type Words } from "./index";
+import { dollars, language, speak, t, type Word, type Words } from "./index";
 
 const names = Object.keys(en) as Word[];
 const forms = (list: Words, name: Word): string[] => {
@@ -55,4 +55,11 @@ test("names of the other direction stand apart, and numbers look the same everyw
   await speak("en");
   expect(document.documentElement.dir).toBe("ltr");
   expect(t("settings.removed", { name: "المهام" })).toContain("\u2068المهام\u2069");
+});
+
+test("large numbers are easier to read", async () => {
+  await speak("en");
+  expect(t("details.tokens", { count: 12_345 })).toBe("12,345 tokens");
+  expect(t("details.tokens", { count: 1 })).toBe("1 token");
+  expect([dollars(0.00125), dollars(0.4), dollars(12.34)]).toEqual(["$0.0013", "$0.40", "$12.34"]);
 });

@@ -36,6 +36,7 @@ class Kept:
     parts: list[Row]
     turns: list[Row]
     finished: float
+    usage: str | None = None
 
     def data(self, kind: str) -> Any:
         """What belongs to the first part of a kind. None when there is no such part."""
@@ -305,12 +306,14 @@ class Chats:
             self.store.run("UPDATE actions SET part = NULL WHERE message = ?", message)  # its number is given again
             self.store.run("DELETE FROM parts WHERE message = ? AND kind != ?", message, keep)
             self.store.run("DELETE FROM turns WHERE message = ?", message)
+            self.store.run("UPDATE messages SET usage = NULL WHERE id = ?", message)
 
     def kept(self, message: str) -> Kept:
         return Kept(
             self.store.all("SELECT * FROM parts WHERE message = ? ORDER BY position", message),
             self.store.all("SELECT * FROM turns WHERE message = ? ORDER BY id", message),
             self.message_row(message)["finished_at"] or time.time(),
+            self.message_row(message)["usage"],
         )
 
     def put_back(self, message: str, kept: Kept) -> None:
@@ -318,6 +321,7 @@ class Chats:
         parts = [part for part in kept.parts if part["kind"] != "note"]
         with self.store.together():
             self.store.run("UPDATE actions SET part = NULL WHERE message = ?", message)
+            self.store.run("UPDATE messages SET usage = ? WHERE id = ?", kept.usage, message)
             for table, rows in (("parts", parts), ("turns", kept.turns)):
                 self.store.run(f"DELETE FROM {table} WHERE message = ?", message)
                 for row in rows:
@@ -339,6 +343,12 @@ class Chats:
         )
         self.tell_message(message)
         self.tell_chat(self.message_row(message)["chat"])
+
+    def used(self, message: str, more: dict[str, float]) -> None:
+        """Adds what one answer of the model took. A reply can need several, with a question to the person between."""
+        so_far = json.loads(self.message_row(message)["usage"] or "{}")
+        whole = {name: so_far.get(name, 0) + more.get(name, 0) for name in (so_far | more)}
+        self.store.run("UPDATE messages SET usage = ? WHERE id = ?", json.dumps(whole), message)
 
     def finish(self, chat: str, message: str, state: State, problem: Any = None) -> None:
         now = time.time()
@@ -373,6 +383,7 @@ def _message(row: Row, parts: list[dict[str, Any]], versions: list[str]) -> dict
         "model": row["model"],
         "private": bool(row["private"]),  # from a backup: it read something that stays on this computer
         "created": row["created_at"],
+        "usage": json.loads(row["usage"]) if row["usage"] else None,
         "parts": parts,
         "versions": versions,
     }

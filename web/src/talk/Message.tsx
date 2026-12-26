@@ -13,6 +13,7 @@ import type { FileBrief, Message, Part, ScheduledData } from "../state/types";
 import { Facts, Heading, Trouble, WayOut, why } from "../today/Facts";
 import { problem, t, type Word, when } from "../words";
 import { useArrival } from "./arrival";
+import { Details } from "./Details";
 import { Sent } from "./Files";
 import { showEnd } from "./follow";
 import { opened } from "./found";
@@ -178,6 +179,8 @@ function Reply({ message, free, signed }: Shown) {
   const { parts, arriving } = useArrival(message);
   const own = parts[0]?.kind === "scheduled" ? (parts[0].data as unknown as ScheduledData) : undefined;
   const paused = useKnown((known) => known.local.paused);
+  const source = useSource(message);
+  const model = source?.models.find((one) => message.model === `${source.id}/${one.name}`)?.label;
   // What was looked up for a message that came by itself is worth knowing, but not the first thing to read.
   const lookups = (part: Part) => (part.kind === "action" ? 1 : part.kind === "step" ? 2 : 0);
   const groups = together(own ? [...parts].sort((one, other) => lookups(one) - lookups(other)) : parts);
@@ -240,17 +243,12 @@ function Reply({ message, free, signed }: Shown) {
           {text && <CopyButton text={withoutSlashes(text)} label={t("message.copy")} />}
           {text && <Keep text={text} />}
           {free && !["failed", "waiting"].includes(message.state) && <Retry message={message} />}
+          <Details message={message} model={model} />
         </div>
-        {signed && <Signature message={message} />}
+        {signed && model && <bdi className="signature one">{model}</bdi>}
       </div>
     </article>
   );
-}
-
-function Signature({ message }: { message: Message }) {
-  const source = useSource(message);
-  const name = source?.models.find((one) => message.model === `${source.id}/${one.name}`)?.label;
-  return name ? <bdi className="signature one">{name}</bdi> : null;
 }
 
 /** What the app itself has to say about a reply, and what the person can do about it. */

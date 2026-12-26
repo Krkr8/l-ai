@@ -695,7 +695,9 @@ class FakeModels:
                 yield 'data: {"error": {"message": "The graphics card ran out of memory."}}\n\n'
             elif plan.end != "cut":
                 yield event({}, "tool_calls" if plan.calls else plan.end)
-                yield 'data: {"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 20}}\n\n'
+                usage: dict[str, float] = {"prompt_tokens": 100, "completion_tokens": 20}
+                usage |= {"cost": 0.00125} if kind == "openrouter" else {}
+                yield f"data: {json.dumps({'choices': [], 'usage': usage})}\n\n"
                 yield "data: [DONE]\n\n"
             entry["finished"] = True
 

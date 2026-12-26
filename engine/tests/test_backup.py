@@ -137,8 +137,8 @@ def test_a_backup_restores_everything_on_another_computer(tmp_path: Path) -> Non
             assert Path(said["before"]["path"]).name.startswith("L-Ai before restoring ")
             for chat, messages in before.items():
                 after = there.engine.chats.path(chat)
-                assert [(one["id"], one["role"], one["versions"]) for one in after] == [
-                    (one["id"], one["role"], one["versions"]) for one in messages
+                assert [(one["id"], one["role"], one["versions"], one["usage"]) for one in after] == [
+                    (one["id"], one["role"], one["versions"], one["usage"]) for one in messages
                 ]
                 assert [[part["text"] for part in one["parts"]] for one in after] == [
                     [part["text"] for part in one["parts"]] for one in messages

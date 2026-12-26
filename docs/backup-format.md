@@ -130,6 +130,7 @@ said after that version.
 | `problem`  | no     | For a failed reply: `{"kind": "...", "detail": "..."}`. `kind` is up to 100 letters, such as `"unreachable"` or `"wrong_key"`; unknown kinds are shown as a general problem. `detail` is up to 2000 letters                         |
 | `model`    | no     | The model that wrote a reply, as a name only. It is shown with the reply, even if that model isn't there                                                                                                                            |
 | `private`  | no     | Only for replies: `true` means the reply used something that must stay on this computer, and it is never sent to a model in the cloud. Default `false`. L-Ai also marks every reply after such a reply in the same branch           |
+| `usage`    | no     | Only for replies: what it took, as `{"read": tokens, "written": tokens, "seconds": s, "cost": dollars}`. Every key may be missing                                                                                                   |
 
 A parent has to come before its children in the list, or be a message of the same chat that is in L-Ai already.
 

@@ -92,7 +92,9 @@ export function t(name: Word, values: Record<string, string | number> = {}): str
   const found = words[name];
   const count = Number(values.count ?? values.seconds ?? 0);
   const text = typeof found === "string" ? found : (found[counting.select(count)] ?? found.other);
-  return text.replace(/\{(\w+)\}/g, (_, key: string) => apart(String(values[key] ?? "")));
+  const shown = (key: string, value: string | number = "") =>
+    key === "count" && typeof value === "number" ? number(value) : String(value);
+  return text.replace(/\{(\w+)\}/g, (_, key: string) => apart(shown(key, values[key])));
 }
 
 /** The words for a code from the engine, or for one it doesn't have words for yet. */
@@ -115,6 +117,14 @@ export function when(seconds: number, exact = false): string {
 
 /** A number as it is written in the language of the page. */
 export const number = (value: number) => new Intl.NumberFormat(locale).format(value);
+
+/** The price of one reply can be far below a cent. */
+export const dollars = (value: number) =>
+  new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "USD",
+    ...(value > 0 && value < 0.01 ? { maximumSignificantDigits: 2 } : {}),
+  }).format(value);
 
 /** 0.43 as 43%. */
 export const percent = (part: number) =>

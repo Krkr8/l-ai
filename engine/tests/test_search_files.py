@@ -6,9 +6,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from conftest import Check, World
 from l_ai.files import INDEXED, SLICE
-from l_ai.store import Store
+from l_ai.store import Store, migrations
 from test_backup import restore
 from test_notes import ask_with
 from test_project_files import add, book, project_with
@@ -111,13 +113,11 @@ def test_restored_files_are_found(live: Live) -> None:
     live(check)
 
 
-def test_files_from_before_are_found_too(tmp_path: Path) -> None:
+def test_files_from_before_are_found_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     text = "a " * SLICE + "Márigold " + "b " * SLICE
-    store = Store(tmp_path)
-    store.run("DROP TABLE file_pieces")
-    store.run("DROP TABLE files_index")
-    store.run("DROP INDEX parts_by_file")
-    store.run("PRAGMA user_version = 11")
+    with monkeypatch.context() as patch:
+        patch.setattr("l_ai.store.migrations", lambda: migrations()[:11])
+        store = Store(tmp_path)
     store.run(
         "INSERT INTO files (id, name, type, size, hash, text, about, created_at) "
         "VALUES ('f', 'old.txt', 'text/plain', 9, 'h', ?, '{}', 0), ('p', 'cat.png', 'image/png', 9, 'g', '', '{}', 0)",

@@ -5,7 +5,9 @@ import base64
 import contextlib
 import json
 import logging
+import math
 import re
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
@@ -281,6 +283,17 @@ class Writer:
         self.waiting = ""
         self.kind = ""
         return part
+
+
+def took(ended: Ended, seconds: float | None) -> dict[str, float]:
+    """What is known about it. Nothing is guessed, least of all a price."""
+    found = {"read": ended.read, "written": ended.written, "cost": ended.cost}
+    good = {
+        name: value
+        for name, value in found.items()
+        if isinstance(value, int | float) and math.isfinite(value) and value >= 0
+    }
+    return good | ({"seconds": seconds} if seconds and "written" in good else {})
 
 
 class Replies:
@@ -899,11 +912,13 @@ class Replies:
                 whole, (*fitted.turns, *turns), tools, writing, think, careful=bool(dealing.names or dealing.built_in)
             )
             text, thought, calls, ended = "", "", [], None
+            began = None
             looked, kept = 0, None  # what is left of it when it only repeats itself
             marks = Marks()
             try:
                 async with contextlib.aclosing(model.answer(request)) as pieces:
                     async for piece in pieces:
+                        began = began or time.monotonic()
                         match piece:
                             case Text(words):
                                 if words := marks.without(words):
@@ -918,6 +933,9 @@ class Replies:
                                 calls.append(piece)
                             case Ended():
                                 ended = piece
+                                # How fast a cloud is depends on the way to it, and some hide what they think.
+                                if spent := took(piece, None if away else time.monotonic() - began):
+                                    self.chats.used(message, spent)
                         if len(text) + len(thought) > looked + 150:
                             looked = len(text) + len(thought)
                             if not text:

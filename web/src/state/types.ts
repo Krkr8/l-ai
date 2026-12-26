@@ -257,6 +257,8 @@ export type Message = {
   problem: ReplyProblem | null;
   model: string | null;
   created: number;
+  /** What a reply took, as far as it is known: tokens, the seconds in which they were written, and dollars. */
+  usage: { read?: number; written?: number; seconds?: number; cost?: number } | null;
   parts: Part[];
   versions: string[];
 };

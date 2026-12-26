@@ -15,6 +15,7 @@ const message = (
   problem: null,
   model: null,
   created: 0,
+  usage: null,
   versions: ["m"],
   parts: [{ id: 1, kind: "text", text, data: null }, ...more],
 });
