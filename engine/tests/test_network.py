@@ -205,9 +205,9 @@ def test_the_proxy_of_the_person_is_still_used(monkeypatch: pytest.MonkeyPatch) 
             answer.close()
 
         server = await asyncio.start_server(proxy, "127.0.0.1", 0)
+        for name in ("NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy", "HTTPS_PROXY", "https_proxy"):
+            monkeypatch.delenv(name, raising=False)  # before the next line: Windows doesn't tell capitals apart
         monkeypatch.setenv("HTTPS_PROXY", f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}")
-        for name in ("NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy", "https_proxy"):
-            monkeypatch.delenv(name, raising=False)
         async with server, signing._client() as http:
             with pytest.raises(httpx2.ProxyError):
                 await http.get("https://login.example/")
