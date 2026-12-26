@@ -250,6 +250,40 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("a cloud shows its thoughts, and can be told to answer sooner", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    await add(w, "Google");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Key", { exact: true }).fill("good");
+    await dialog.getByRole("button", { name: "Connect" }).click();
+    await closed(w);
+    await page.evaluate(() => (location.hash = "#/"));
+    await picker(w).click();
+    await page.getByLabel("Search models").fill("gemini echo");
+    await page.getByRole("option").click();
+    await picker(w).click();
+    assert.equal(await page.getByRole("switch", { name: /Think longer/ }).count(), 0, "this one can't");
+    await page.getByLabel("Search models").fill("gemini thinking");
+    await page.getByRole("option").click();
+    await w.say("What is six times seven?");
+    await w.finished();
+    await w.reply().getByRole("button", { name: "Thought about it" }).click();
+    await w.reply().getByText("Six times seven is 42.").waitFor();
+    await page.screenshot({ path: `${shots}/cloud-thinks.png` });
+    await picker(w).click();
+    const longer = page.getByRole("switch", { name: /Think longer/ });
+    assert.equal(await longer.getAttribute("aria-checked"), "true", "a cloud does it unless told otherwise");
+    await longer.click();
+    await page.keyboard.press("Escape");
+    await w.say("And now?");
+    await until(async () => (await page.locator(".reply").count()) === 2, "the second reply");
+    await w.finished();
+    assert.equal(await w.reply().getByRole("button", { name: "Thought about it" }).count(), 0);
+    assert.equal((await w.log()).at(-1).body.reasoning_effort, "low");
+    assert.deepEqual(w.problems, []);
+  });
+
   it("pausing ends a reply at once, and resuming goes on", async (t) => {
     const w = await world(t, { model: "slow" });
     const { page } = w;

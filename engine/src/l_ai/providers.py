@@ -8,10 +8,11 @@ from typing import Any
 import httpx2
 
 from .models.anthropic import VERSION as ANTHROPIC_VERSION
-from .models.base import ModelProblem, client, complaint, connection_problem, is_this_computer
+from .models.base import ModelProblem, Thinking, client, complaint, connection_problem, is_this_computer
 
 UNKNOWN_LIMIT = 128_000  # for clouds that don't say. A chat that turns out too long is corrected later.
 ROOM = 16_384  # what we ask Ollama and LM Studio to hold
+ROOM_TO_THINK = 25_000  # tokens, on top of those for the answer. So much is what OpenAI advises
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ def places() -> list[dict[str, Any]]:
 # Models in OpenAI's list that can't chat.
 NOT_FOR_CHATS = re.compile(
     r"embed|whisper|tts|dall-e|image|moderation|audio|realtime|transcribe|sora|babbage|davinci|instruct|rerank|"
-    r"search-api|computer-use|veo|imagen|aqa",
+    r"search-api|search-preview|computer-use|veo|imagen|aqa",
     re.IGNORECASE,
 )
 
@@ -66,6 +67,47 @@ def model(name: str, label: str = "", limit: int = UNKNOWN_LIMIT, sees: bool = T
 def is_cloud(kind: str) -> bool:
     """These always leave the computer, also when their address looks near, as with a proxy."""
     return kind in PLACES and PLACES[kind].needs_key
+
+
+# Models that think, by the beginnings of their names. OpenAI's list doesn't say it, and older settings of L-Ai don't.
+THINK = {
+    "openai": re.compile(r"o\d|gpt-(?:[5-9]|\d\d)(?!.*-chat)"),
+    "google": re.compile(r"gemini-(?:2\.5|[3-9]|\d\d)"),
+    "deepseek": re.compile(""),
+}
+EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
+
+
+def thinks(kind: str, about: dict[str, Any]) -> bool:
+    """Whether it can be chosen how much this model thinks."""
+    if "thinks" in about:
+        return bool(about["thinks"])
+    return kind in THINK and THINK[kind].match(about["name"]) is not None
+
+
+def thinking(kind: str, about: dict[str, Any]) -> Thinking:
+    """How this model is told to think, and to answer quickly. Every cloud has its own words for that."""
+    if not is_cloud(kind) or not thinks(kind, about):
+        return Thinking(back=kind != "google")
+    room = min(ROOM_TO_THINK, about["limit"] // 4) if "limit" in about else ROOM_TO_THINK
+    match kind:
+        case "openai":
+
+            def ways(effort: str) -> tuple[dict[str, Any], ...]:
+                shown, how = {"summary": "auto"}, {"effort": effort}
+                return tuple({"reasoning": one} for one in (how | shown, how, shown))
+
+            return Thinking(ways("medium"), ways("low"), room, always=True)
+        case "google":  # the two can't be asked for together
+            shown = {"google": {"thinking_config": {"include_thoughts": True}}}
+            return Thinking(({"extra_body": shown},), ({"reasoning_effort": "low"},), room, always=True, back=False)
+        case "openrouter":
+            always = bool(about.get("always"))
+            off = {"effort": about.get("least", "low")} if always else {"enabled": False}
+            return Thinking(({"reasoning": {"enabled": True}},), ({"reasoning": off},), room, always)
+        case "deepseek":
+            return Thinking(({"thinking": {"type": "enabled"}},), ({"thinking": {"type": "disabled"}},), room)
+    return Thinking(room=room, always=True)  # Anthropic has its own way
 
 
 async def models_at(kind: str, address: str, key: str) -> list[dict[str, Any]]:
@@ -144,7 +186,12 @@ async def _anthropic(address: str, key: str) -> list[dict[str, Any]]:
 async def _google(address: str, key: str) -> list[dict[str, Any]]:
     found = await _get(address, "models", {"x-goog-api-key": key}, pageSize="1000")
     return [
-        model(one["name"].removeprefix("models/"), one.get("displayName", ""), one.get("inputTokenLimit") or 0)
+        model(
+            one["name"].removeprefix("models/"),
+            one.get("displayName", ""),
+            one.get("inputTokenLimit") or 0,
+            **({"thinks": bool(one["thinking"])} if "thinking" in one else {}),
+        )
         for one in found.get("models") or []
         if "generateContent" in (one.get("supportedGenerationMethods") or []) and not NOT_FOR_CHATS.search(one["name"])
     ]
@@ -161,9 +208,15 @@ async def _openrouter(address: str, key: str) -> list[dict[str, Any]]:
             continue
         sees = "image" in (about.get("input_modalities") or [])
         tools = "tools" in (one.get("supported_parameters") or ["tools"])
-        models.append(
-            model(one["id"], one.get("name", ""), one.get("context_length") or UNKNOWN_LIMIT, sees, tools=tools)
-        )
+        more: dict[str, Any] = {"thinks": bool(one.get("reasoning"))}
+        if about_thinking := one.get("reasoning"):
+            can = about_thinking.get("supported_efforts") or []
+            more["always"] = bool(about_thinking.get("mandatory"))
+            more["least"] = next((effort for effort in EFFORTS if effort in can), "low")
+        if most := (one.get("top_provider") or {}).get("max_completion_tokens"):
+            more["most"] = most
+        limit = one.get("context_length") or UNKNOWN_LIMIT
+        models.append(model(one["id"], one.get("name", ""), limit, sees, tools=tools, **more))
     return models
 
 

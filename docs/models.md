@@ -48,6 +48,10 @@ You need a key from the provider: OpenAI, Anthropic, Google, DeepSeek or OpenRou
 
 L-Ai tells you once what a cloud model receives. After that, a line above the message box says where the chat goes. Your main file isn't sent, unless you switch on **Send it to cloud models too** in the main file.
 
+Models that think before they answer do so by themselves, and what they thought is shown above the reply. To get answers sooner, switch off **Think longer** in the list of models. Some models always think a little.
+
+OpenAI is asked not to keep your chats: L-Ai sends each message with `store: false`. What each provider does with your messages stands in its own terms.
+
 Keys are kept encrypted: by your Windows account, or by the keyring of your Linux desktop. If there is no keyring, L-Ai asks before it keeps a key in a file that only your account can open.
 
 ## What a model can't do
