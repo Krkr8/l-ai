@@ -11,7 +11,7 @@ import { useChosen } from "../state/models";
 import { attempt, finding, freshModel, say } from "../state/page";
 import { get, Problem, useKnown } from "../state/store";
 import { problem, t } from "../words";
-import { draftOf, keepDraft, keepQuotes, quotesOf, useQuotes } from "./drafts";
+import { added, addToDraft, draftOf, keepDraft, keepQuotes, quotesOf, useQuotes } from "./drafts";
 import { Blind, Chips } from "./Files";
 import { Quoting } from "./Quote";
 import { Speak } from "./Speak";
@@ -58,6 +58,10 @@ export function Box({
     setTrouble("");
     setSpeaking(false);
   }
+  const more = added.use();
+  useEffect(() => {
+    if (more.place === place) setText(draftOf(place));
+  }, [more, place]);
   useEffect(() => {
     if (keyboard.matches && place !== undefined) goOn(area.current);
   }, [place]);
@@ -103,7 +107,7 @@ export function Box({
     const after = written.slice(field?.selectionEnd ?? from);
     const start = `${before}${before && !/\s$/.test(before) ? " " : ""}${said}`;
     const whole = `${start}${after && !/^\s/.test(after) ? " " : ""}${after}`;
-    if (!field) return keepDraft(place, whole);
+    if (!field) return addToDraft(place, whole);
     flushSync(() => change(whole));
     field.setSelectionRange(start.length, start.length);
     if (keyboard.matches) field.focus({ preventScroll: true });

@@ -26,6 +26,15 @@ export function keepDraft(place: string, text: string) {
   }
 }
 
+/** The place whose draft was changed by something else than its message box, and how many times that happened. */
+export const added = shared({ place: "", times: 0 });
+
+/** Words that arrive late. The box they were meant for may be gone, and a new one may be there. */
+export function addToDraft(place: string, text: string) {
+  keepDraft(place, text);
+  added.set({ place, times: added.get().times + 1 });
+}
+
 /** [key] tells apart what was marked twice. */
 export type Marked = Quote & { key: string };
 const NONE: Marked[] = [];
