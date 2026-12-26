@@ -697,6 +697,7 @@ export const ar: Words = {
   "add.added": "مُضاف",
   "add.start_program": "{name} لا يجيب. افتحه على هذا الحاسوب، ثم حاول من جديد.",
   "add.start_lmstudio": "LM Studio لا يجيب. افتحه، وشغّل خادمه من قسم Developer، ثم حاول من جديد.",
+  "add.locked_program": "{name} مضبوط على ألا يجيب إلا بمفتاح. أنشئ مفتاحًا هناك، ثم أدخله هنا.",
   "add.get_program": "الحصول على {name}",
   "add.looking_for": "جارٍ البحث عن {name}…",
   "add.empty_program": "{name} يعمل، لكن ليس فيه نماذج بعد. نزّل نموذجًا هناك، ثم حاول من جديد.",

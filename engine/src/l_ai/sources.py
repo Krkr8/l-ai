@@ -29,7 +29,7 @@ from .providers import PLACES
 from .replies import NoModel
 from .settings import Settings
 from .store import Store, new_id
-from .vault import Vault
+from .vault import NoKeyring, Vault
 
 HERE = "here"
 FEW = 12  # so many models are shown without asking which ones
@@ -328,9 +328,13 @@ class Sources:
         """Ollama and LM Studio keep a model for a while. This asks them to end it now."""
         for source in self.all():
             names = [one["name"] for one in source["models"] if f"{source['id']}/{one['name']}" in self.used_here]
+            key = None
+            if names and source.get("has_key"):
+                with contextlib.suppress(NoKeyring):
+                    key = await self.vault.get(f"source:{source['id']}")
             for name in names:
                 with contextlib.suppress(httpx2.HTTPError):
-                    async with client(source["address"], {}, patience=10) as http:
+                    async with client(source["address"], providers.bearer(key or ""), patience=10) as http:
                         if source["kind"] == "ollama":
                             await http.post("api/generate", json={"model": name, "keep_alive": 0})
                         elif source["kind"] == "lmstudio":
@@ -372,7 +376,7 @@ class Remote:
         elif source["kind"] == "ollama":
             self._inner = Ollama(address, name, self.limit, about.get("thinks", False))
         elif source["kind"] == "lmstudio":
-            self._inner = OpenAI(f"{address}/v1", name, await self._load(step), key)
+            self._inner = OpenAI(f"{address}/v1", name, await self._load(step, key), key)
             self.limit = self._inner.limit
         elif source["kind"] == "google":
             self._inner = OpenAI(f"{address}/openai", name, self.limit, key)
@@ -386,11 +390,11 @@ class Remote:
         await self.prepare(step)
         yield
 
-    async def _load(self, step: Step) -> int:
+    async def _load(self, step: Step, key: str) -> int:
         """Makes LM Studio hold more than the little it holds by itself."""
         name = self.about["name"]
         with contextlib.suppress(httpx2.HTTPError, ValueError, KeyError, RecursionError):
-            async with client(self.source["address"], {}) as http:
+            async with client(self.source["address"], providers.bearer(key)) as http:
                 found = (await http.get("api/v1/models")).json()
                 entry = next(one for one in found["models"] if one["key"] == name)
                 for instance in entry["loaded_instances"]:
