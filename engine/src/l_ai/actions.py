@@ -11,12 +11,13 @@ import time
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
-from .builtin import Asker
+from .builtin import SCREEN, Asker
 from .chats import Chats, NotFound
 from .connectors import Connectors
 from .origins import BUDGET, REFILL
 from .store import Store, new_id
 from .toolbox import Usable
+from .words import visible
 
 if TYPE_CHECKING:
     from .files import Files
@@ -119,8 +120,8 @@ class Actions:
         self.chats.set_part(row["chat"], row["message"], row["part"], data)
 
     def finish(self, id: str, outcome: "Outcome") -> None:
-        if outcome.picture:
-            self._keep_picture(id, outcome.picture)
+        if outcome.pictures:
+            self._keep_pictures(id, outcome.pictures)
         self.save(id, outcome.state, outcome.text, outcome.problem.code if outcome.problem else None)
 
     def result(self, row: Any) -> str:
@@ -161,23 +162,23 @@ class Actions:
         self.save(id, "running" if yes else "no")
         return True
 
-    def _keep_picture(self, id: str, picture: bytes) -> None:
-        """What was on the screen, for the card and for the model."""
+    def _keep_pictures(self, id: str, pictures: tuple[bytes, ...]) -> None:
+        """What was on the screen, or what a connector sent, for the person and for the model."""
         row = self.row(id)
         part = self.store.one("SELECT data FROM parts WHERE id = ? AND message = ?", row["part"], row["message"])
         if part is not None and self.files:
-            about = self.files.keep_picture("screen", picture)
+            name = "screen" if row["connector"] == SCREEN else visible(row["connector_name"])
+            about = [self.files.keep_picture(name, one) for one in pictures]
             self.store.run(
                 "UPDATE parts SET data = ? WHERE id = ?",
-                _json({**json.loads(part["data"]), "picture": about}),
+                _json({**json.loads(part["data"]), "pictures": about}),
                 row["part"],
             )
 
-    def picture(self, row: Any) -> str | None:
-        """The id of the picture that a lookup brought."""
+    def pictures(self, row: Any) -> list[str]:
+        """The ids of the pictures that an answer brought."""
         part = self.store.one("SELECT data FROM parts WHERE id = ? AND message = ?", row["part"], row["message"])
-        found = json.loads(part["data"]).get("picture") if part else None
-        return found["id"] if found else None
+        return [one["id"] for one in json.loads(part["data"]).get("pictures", [])] if part else []
 
     async def carry_out(self, id: str) -> None:
         """After a yes. Everything is checked once more, because much can have happened since the card was shown."""

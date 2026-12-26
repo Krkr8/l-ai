@@ -246,6 +246,29 @@ describe("connectors", { concurrency: process.env.CI ? 2 : 7 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("shows the pictures of an answer, and opens them large", async (t) => {
+    const w = await world(t, { model: "plays", connectors: { Camera: "camera" } });
+    const { page } = w;
+    const look = { call: ["camera_get_photo", { name: "huge door" }] };
+    await w.orders(JSON.stringify([look, { say: "The garden is teal today." }]));
+    await w.say("Show me the photos of the garden from my camera");
+    await page.getByText("The garden is teal today.").waitFor();
+    const pictures = page.locator(".reply .lookup .picture");
+    await pictures.nth(1).waitFor();
+    assert.equal(await pictures.count(), 2);
+    await until(
+      () => pictures.first().evaluate((one) => one.querySelector("img").naturalWidth === 1600),
+      "it",
+    );
+    await page.screenshot({ path: `${shots}/tool-pictures.png` });
+    await pictures.first().click();
+    await page.locator(".large-picture img").waitFor();
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await pictures.nth(1).waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+
   it("counts by itself when the model says after a No that it was done", async (t) => {
     const w = await world(t, { model: "plays", connectors: { Tasks: "tasks" } });
     const claim = { say: "It was added, so there are 99 tasks now." };

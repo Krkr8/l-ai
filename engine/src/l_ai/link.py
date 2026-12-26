@@ -5,6 +5,7 @@ connector is used.
 """
 
 import asyncio
+import base64
 import contextlib
 import json
 import logging
@@ -18,9 +19,18 @@ from mcp.client.oauth import AuthorizationRequiredError, Challenge, OAuthError, 
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.exceptions import MCPError, RequestTimeoutError
-from mcp.types import DiscoverResult, EmbeddedResource, Implementation, ResourceLink, TextContent, TextResourceContents
+from mcp.types import (
+    BlobResourceContents,
+    DiscoverResult,
+    EmbeddedResource,
+    ImageContent,
+    Implementation,
+    ResourceLink,
+    TextContent,
+    TextResourceContents,
+)
 
-from . import __version__
+from . import __version__, pictures
 from .models.base import is_this_computer, whole
 from .words import visible
 
@@ -79,7 +89,7 @@ class Outcome:
     state: Literal["done", "refused", "unsure", "not_sent"]
     text: str = ""
     problem: LinkProblem | None = None
-    picture: bytes = b""  # what a look at the screen brought
+    pictures: tuple[bytes, ...] = ()  # PNG or JPEG, already made safe
 
 
 @dataclass
@@ -269,8 +279,9 @@ async def call(
     try:
         async with asyncio.timeout(patience + 30), _open(address, auth, server, wire, patience) as client:
             result = await client.call_tool(tool, values, read_timeout_seconds=patience)
-            text = whole(_words(result))
-            answer = Outcome("refused" if result.is_error else "done", text)
+            shown = await _pictures(result)
+            made = tuple(one for one in shown if one)
+            answer = Outcome("refused" if result.is_error else "done", whole(_words(result, shown)), pictures=made)
             return answer
     except asyncio.CancelledError:
         raise
@@ -287,10 +298,42 @@ async def call(
         return Outcome(state or "unsure", whole(told.message[:2000]) if told and state == "refused" else "", problem)
 
 
-def _words(result: Any) -> str:
-    """What a result says. Pictures and sounds are only mentioned."""
+def _picture(part: Any) -> str | None:
+    """The letters that a picture is sent as."""
+    if isinstance(part, ImageContent):
+        return part.data
+    inside = part.resource if isinstance(part, EmbeddedResource) else None
+    if isinstance(inside, BlobResourceContents) and (inside.mime_type or "").startswith("image/"):
+        return inside.blob
+    return None
+
+
+async def _pictures(result: Any) -> list[bytes | None]:
+    """All pictures in it, in their order. Nothing where one can't be shown."""
+
+    async def one(letters: str) -> bytes | None:
+        try:
+            return await pictures.safe(base64.b64decode(letters))
+        except ValueError:
+            return None
+
+    found = [letters for part in result.content if (letters := _picture(part)) is not None]
+    made = await asyncio.gather(*map(one, found[: pictures.MOST]))
+    return [*made, *[None] * (len(found) - len(made))]
+
+
+def _words(result: Any, shown: list[bytes | None]) -> str:
+    """What a result says. Sounds are only mentioned, and a picture has its number."""
     found = []
+    waiting, number = iter(shown), 0
     for one in result.content:
+        if _picture(one) is not None:
+            if next(waiting):
+                number += 1
+                found.append(f"[Picture {number}]")
+            else:
+                found.append("[A picture that can't be shown]")
+            continue
         if isinstance(one, TextContent):
             found.append(one.text)
         elif isinstance(one, EmbeddedResource) and isinstance(one.resource, TextResourceContents):

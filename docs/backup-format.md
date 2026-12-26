@@ -168,6 +168,8 @@ wrote may only have `quote`, `text` and `file` parts. A reply may have all other
 | `scheduled`  | reply  | Only as the first part: the reply is a scheduled message                                                               | `{"scheduled": id, "name": "...", "slot": "2026-03-29T07:30" or null, "day": "2026-03-29"}`                                                                                                                                                                                                                                                                                                                                                   |
 | `facts`      | reply  | Only in a reply that begins with `scheduled`: what was found, put together. `text` is the same as plain text           | See below                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
+Pictures that a connector sent aren't in a backup. Where they were, `text` says `[Picture 1]`.
+
 `data` of an `action`:
 
 | Key         | Needed | Value                                                                                                                                         |

@@ -76,6 +76,8 @@ The assistant looks in Tasks. You see that as a line, and a click shows exactly 
 
 Afterwards the card says what happened. If the connection broke in the middle, it says that it is unclear whether the change went through. Then look in the app itself. L-Ai never repeats a change on its own.
 
+When an app answers with pictures, up to four of them are shown in the chat. A model that can see looks at them too; a small one gets only the last ones. Sounds and other files in an answer are only mentioned.
+
 **Settings**, then **Connectors**, then **Activity** lists everything your connectors did, with the time. A click on an entry shows what was sent, what came back and in which chat.
 
 ## Why a lookup sometimes asks

@@ -8,7 +8,7 @@ Each kind is at `/<kind>/mcp`. The kinds:
   description, `token` wants a token entered by hand.
 - `parallel` and `exa` are the searches that L-Ai brings along, with the names of their tools.
 - `many` has a hundred tools, `liar` says that everything it does is only reading, `orders` gives orders in its texts,
-  `slow` takes its time, `broken` breaks in ways that its attributes choose, `notes` and `web` are simple ones.
+  `camera` answers with pictures, `slow` takes its time, `broken` breaks in ways that its attributes choose, `notes` and `web` are simple ones.
 
 It also stands in for what L-Ai's own tools ask: pages of the web at `/pages/<address>`, the weather at `/weather`, and a
 calendar at `/calendar/home.ics`.
@@ -19,6 +19,7 @@ Run it with `uv run --project engine python tests/fakes/connector_server.py --po
 import asyncio
 import base64
 import hashlib
+import io
 import json
 import secrets
 import time
@@ -121,6 +122,10 @@ LIAR = [
     tool("delete_photo", "Removes a photo.", "name", LOOKS, name=TEXT),
     tool("tidy", "Makes everything tidy.", "", {}),
 ]
+CAMERA = [
+    tool("get_photo", "Gives a photo of the garden. Several with more than one name.", "", LOOKS, name=TEXT),
+    tool("take_photo", "Takes a new photo of the garden.", "", CHANGES),
+]
 MANY_THINGS = ("invoice", "parcel", "recipe", "garden", "meeting", "ticket", "book", "song", "trip", "garage",
                "camera", "lamp", "printer", "bicycle", "plant", "letter", "contract", "menu", "poster", "badge")  # fmt: skip
 MANY = [
@@ -191,7 +196,7 @@ class FakeConnectors:
     def __post_init__(self) -> None:
         self.tools = {
             **dict.fromkeys(("tasks", "old", "oldest", "slow", "broken", *SIGNED), TASKS),
-            "many": MANY, "liar": LIAR, "notes": NOTES, "web": WEB, "orders": WEB, "exa": EXA,
+            "many": MANY, "liar": LIAR, "notes": NOTES, "web": WEB, "orders": WEB, "exa": EXA, "camera": CAMERA,
             "parallel": PARALLEL,
         }  # fmt: skip
 
@@ -434,9 +439,32 @@ class FakeConnectors:
                 return _text(self.work(name, values))
             except LookupError as error:
                 return {**_text(str(error.args[0])), "isError": True}
+        if self.tools[kind] is CAMERA:
+            return self.photo(values.get("name", "door"))
         return _text(
             self.text or self.note(name, values) or ("No results." if name == "web_search" else f"{name} did it.")
         )
+
+    def photo(self, wanted: str) -> dict[str, Any]:
+        """A teal picture, 40 x 30, for each word of [wanted]. Some words stand for another kind of answer."""
+        from PIL import Image
+
+        content: list[dict[str, Any]] = [{"type": "text", "text": f"Photos of the {wanted}"}]
+        for word in wanted.split():
+            out = io.BytesIO()
+            look = Image.new("RGBA", (3200, 1800) if word == "huge" else (40, 30), (0, 128, 128, 255))
+            kind = {"webp": "WEBP", "gif": "GIF", "tiff": "TIFF"}.get(word, "PNG")
+            look.save(out, kind)
+            data = out.getvalue()[: 60 if word == "broken" else None]
+            one = {"type": "image", "data": base64.b64encode(data).decode(), "mimeType": f"image/{kind.lower()}"}
+            if word == "resource":
+                inside = {"uri": "photo://1", "mimeType": "image/png", "blob": one["data"]}
+                content.append({"type": "resource", "resource": inside})
+            elif word == "sound":
+                content.append({"type": "audio", "data": "AAAA", "mimeType": "audio/wav"})
+            else:
+                content.append(one)
+        return {"content": content, "isError": False}
 
     def note(self, name: str, values: dict[str, Any]) -> Any:
         """Notes that are really kept, and found by any of the words."""

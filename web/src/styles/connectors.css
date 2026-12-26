@@ -409,7 +409,8 @@ h1 .refused {
   background: var(--bg);
   border: 1px solid var(--line);
 }
-.action .sent {
+.action .sent,
+.lookup .sent {
   justify-content: flex-start;
   max-width: 100%;
   padding-block: 12px 0;
