@@ -1,4 +1,4 @@
-# The L-Ai backup format, version 1
+# The L-Ai backup format, versions 1 and 2
 
 An L-Ai backup is one ZIP file. This page describes everything in it, so that you can read a backup with your own
 program, or write one, for example to bring chats over from another app. Nothing here depends on how L-Ai works inside.
@@ -62,13 +62,16 @@ example `chats/a.json.messages[3].parts[0].kind: must be one of text, file`.
 }
 ```
 
-| Key       | Needed | Value                                                                                                |
-| --------- | ------ | ---------------------------------------------------------------------------------------------------- |
-| `format`  | yes    | Always `"l-ai-backup"`                                                                               |
-| `version` | yes    | `1`. A backup with a higher number was made by a newer L-Ai, and is refused with a request to update |
-| `made_at` | no     | When it was made. Shown before restoring                                                             |
-| `made_by` | no     | Which program made it, up to 100 letters. Shown before restoring                                     |
-| `counts`  | no     | How many of each kind it holds. Only for reading; restoring counts by itself                         |
+| Key       | Needed | Value                                                                                   |
+| --------- | ------ | --------------------------------------------------------------------------------------- |
+| `format`  | yes    | Always `"l-ai-backup"`                                                                  |
+| `version` | yes    | `1` or `2`, see below. With a higher number it is refused with a request to update L-Ai |
+| `made_at` | no     | When it was made. Shown before restoring                                                |
+| `made_by` | no     | Which program made it, up to 100 letters. Shown before restoring                        |
+| `counts`  | no     | How many of each kind it holds. Only for reading; restoring counts by itself            |
+
+Version 2 differs from version 1 only in the `type` of a file, which may also be that of an Office file or an e-book.
+L-Ai reads it since 0.5.0, and writes `2` only when such a file is in the backup.
 
 ## chats/*.json
 
@@ -271,12 +274,16 @@ A list of files that went along with messages:
 | --------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`      | yes    | The id that `file` parts use                                                                                                                                                                                                 |
 | `name`    | yes    | The name of the file, 1 to 200 letters                                                                                                                                                                                       |
-| `type`    | yes    | `"text/plain"`, `"application/pdf"`, `"image/png"` or `"image/jpeg"`                                                                                                                                                         |
+| `type`    | yes    | `"text/plain"`, `"application/pdf"`, `"image/png"` or `"image/jpeg"`, and in version 2 also one of those below                                                                                                               |
 | `size`    | yes    | Its size in bytes, 1 to 100000000. It has to be the size of `files/<sha256>`                                                                                                                                                 |
 | `sha256`  | yes    | The SHA-256 of its content, 64 letters `0`-`9` and `a`-`f`. The content is in `files/<sha256>`                                                                                                                               |
-| `text`    | no     | What a model reads: the text of a text file, or the text of a PDF with `[Page 1]` before each page. Up to 20000000 letters. Without it, a model reads nothing of the file                                                    |
+| `text`    | no     | What a model reads: the text of the file, for a PDF with `[Page 1]` before each page. Up to 20000000 letters. Without it, a model reads nothing of the file                                                                  |
 | `about`   | no     | For pictures `{"width": w, "height": h}`. For PDFs `{"pages": n, "pictures": [sha256, ...], "read": n}`: pictures of pages that have no text, each also in `files/`, and `read` only when fewer pages than `pages` were read |
 | `created` | no     | A time                                                                                                                                                                                                                       |
+
+The types of version 2 are `"application/epub+zip"`; `"application/vnd.openxmlformats-officedocument."` with
+`wordprocessingml.document`, `spreadsheetml.sheet` or `presentationml.presentation`; and
+`"application/vnd.oasis.opendocument."` with `text`, `spreadsheet` or `presentation`.
 
 Every file named in `files.json` must be in `files/`, with exactly that content. The same content is kept once.
 

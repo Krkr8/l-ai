@@ -340,7 +340,7 @@ def hostile() -> list[tuple[str, bytes, str]]:
         ("not a zip", b"PK\x03\x04 not really", "backup_damaged"),
         ("no head", zipped({"chats/c.json": chat}), "backup_damaged"),
         ("another app", zipped({"backup.json": {"format": "other", "version": 1}}), "backup_damaged"),
-        ("from the future", zipped({"backup.json": {**HEAD, "version": 2}}), "backup_too_new"),
+        ("from the future", zipped({"backup.json": {**HEAD, "version": 3}}), "backup_too_new"),
         ("deep", zipped({"backup.json": HEAD, "chats/c.json": deep}), "backup_damaged"),
         (
             "broken letters",

@@ -328,7 +328,7 @@ export const en = {
   "own.web_why":
     "Searches the web and reads pages, so answers can be about today. It needs no account. The words of a search go to Parallel, a company on the internet, or to Exa when Parallel doesn't answer. Pages are read from this computer, and only through these two when that fails. Nothing else of your chat goes out.",
   "own.files_why":
-    "Lets a model read the files in one folder that you choose: texts, tables, code, and PDFs. It can't change or delete anything, and it sees nothing outside of this folder.",
+    "Lets a model read the files in one folder that you choose: texts, tables, code, PDFs, and Office files. It can't change or delete anything, and it sees nothing outside of this folder.",
   "own.save_why":
     "Lets a model save a text as a new file, when you ask for one. You see the whole file first and say yes. It never writes over another file.",
   "own.reminders_short": "Tells you at the right time",
@@ -595,10 +595,15 @@ export const en = {
     "The main file can't be written. Check that the disk isn't full and that your account may change it.",
   "problem.file_too_big": "Too big. Files up to 100 MB can be used, and texts up to 20 MB.",
   "problem.file_empty": "There is nothing to read in this file.",
-  "problem.file_unknown": "This kind of file can't be read. Text, code, PDF and pictures can.",
+  "problem.file_unknown":
+    "This kind of file can't be read. Text, code, PDF, Office files, e-books and pictures can.",
   "problem.picture_broken": "This picture can't be read. Save it as JPEG or PNG, then try again.",
   "problem.pdf_locked": "This PDF is protected with a password. Save a copy without it, then try again.",
   "problem.pdf_broken": "This PDF can't be read. It may be damaged.",
+  "problem.office_locked": "This file is protected with a password. Save a copy without it, then try again.",
+  "problem.office_old":
+    "This is an older kind of Office file. Save it as .docx, .xlsx or .pptx, then try again.",
+  "problem.office_broken": "This file can't be read. It may be damaged.",
   "problem.only_there": "This can only be changed on the computer that L-Ai runs on.",
   "problem.window_not_an_address":
     "This is neither a code nor an address of Tailscale. Settings on the other computer shows both.",

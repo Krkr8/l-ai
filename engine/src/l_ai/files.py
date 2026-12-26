@@ -16,6 +16,7 @@ from typing import Any
 
 from .chats import NotFound
 from .children import dependent
+from .office import OLD
 from .store import Store, new_id
 
 log = logging.getLogger(__name__)
@@ -23,7 +24,7 @@ log = logging.getLogger(__name__)
 LARGEST = 100_000_000  # bytes
 LARGEST_PICTURE = 12_000_000
 LARGEST_TEXT = 20_000_000
-PDF_SECONDS = 60
+PDF_SECONDS = OFFICE_SECONDS = 60
 UNUSED = 24 * 60 * 60  # seconds that a file may lie around without being sent
 
 
@@ -98,6 +99,9 @@ class Files:
         if b"%PDF-" in start[:1024]:
             text, about = await self._pdf(path, keep)
             return "pdf", "application/pdf", text, about
+        if start.startswith((b"PK\x03\x04", OLD)):
+            type, text = await self._office(path)
+            return "text", type, text, {}
         if size > LARGEST_TEXT:
             raise CantRead("file_unknown" if b"\0" in start else "file_too_big")
         found = await asyncio.to_thread(lambda: as_text(path.read_bytes()))
@@ -148,6 +152,30 @@ class Files:
         if not text and not pictures:
             raise CantRead("file_empty")
         return text, about
+
+    async def _office(self, path: Path) -> tuple[str, str]:
+        """(type, text)"""
+        process = await asyncio.create_subprocess_exec(
+            sys.executable, "-I", "-m", "l_ai.office", str(path),
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            **dependent(),
+        )  # fmt: skip
+        try:
+            async with asyncio.timeout(OFFICE_SECONDS):
+                out, _ = await process.communicate()
+        except TimeoutError as error:
+            raise CantRead("file_too_big") from error
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+            await process.wait()
+        if not out:  # it ended in the middle
+            raise CantRead("office_broken")
+        said = json.loads(out)
+        if problem := said.get("problem"):
+            kind = "file" if problem in ("unknown", "too_big", "empty") else "office"
+            raise CantRead(f"{kind}_{problem}")
+        return said["type"], said["text"]
 
     def _keep(self, content: bytes) -> str:
         hash = hashlib.sha256(content).hexdigest()

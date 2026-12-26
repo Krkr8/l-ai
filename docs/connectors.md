@@ -9,7 +9,7 @@ You find them in **Settings**, under **Connectors**, and can switch each of them
 These only look, and are used without asking when you ask for something they know:
 
 - **Web** searches the web and reads pages. The words of a search go to [Parallel](https://parallel.ai), or to [Exa](https://exa.ai) when that doesn't answer. Both are search companies on the internet, and no account is needed. Pages are read from your computer, and through these two only when that fails. When you didn't ask for a search, it asks first. Addresses in your own network are never opened.
-- **Files** reads in one folder that you choose, with everything in it: texts, tables, code and PDFs. Nothing outside that folder can be opened, and hidden files are left out. What it reads stays with models on your computer, unless you switch off **Only with local models**.
+- **Files** reads in one folder that you choose, with everything in it: texts, tables, code, PDFs and Office files. Nothing outside that folder can be opened, and hidden files are left out. What it reads stays with models on your computer, unless you switch off **Only with local models**.
 - **Calendar** sees what is on, through the private link that your calendar app gives you. It can't change anything.
 - **Earlier chats** finds what was said before, when you speak of it.
 - **Weather** knows it for now and for the next ten days. The name of the place goes to [Open-Meteo](https://open-meteo.com), a free weather service.

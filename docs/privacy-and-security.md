@@ -43,7 +43,7 @@ Usage numbers and error reports aren't sent anywhere, because L-Ai doesn't make 
 - Every change through a connector needs one click, and exactly what the card shows is sent. This is enforced by code, not by asking the model.
 - New versions are installed only if they are signed with L-Ai's own key. Models from the list and the program that runs them are checked against a fixed checksum.
 - The folder you chose for **Files** can only be read. Links that lead out of it aren't followed, and hidden files are left out.
-- PDFs are read in a separate process with a time limit.
+- PDFs, Office files and e-books are read in a separate process with a time limit. Hidden sheets, slides and words are left out, and so are deleted words and remarks. Hidden rows and columns of a table are read.
 
 ## When a text tries to trick the assistant
 

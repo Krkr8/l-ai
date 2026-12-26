@@ -7,6 +7,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 ### Added
 
 - More connectors let you sign in without a client ID made by hand: those that read about an app on its public page.
+- Word, Excel and PowerPoint files, the same kinds from LibreOffice, and e-books (EPUB) can be added to a message. The assistant can also read them in the folder you chose. Hidden sheets and slides are left out.
 
 ### Changed
 
