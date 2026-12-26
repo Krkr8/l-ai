@@ -207,4 +207,11 @@ describe("on a phone, over L-Ai's own way", { concurrency: 3, skip: withoutPhone
       assert.ok(bytes > 8000 && bytes < 32_000, `${bytes} bytes for two seconds`);
     }
   });
+
+  it("has what L-Ai says about itself for signing in to connectors", async (t) => {
+    const site = await phoneSite(t);
+    const about = await (await fetch(new URL("client.json", site))).json();
+    assert.equal(about.client_id, "https://krkr8.github.io/l-ai/client.json");
+    assert.deepEqual(about.redirect_uris, ["http://127.0.0.1:8750/callback/cimd"]);
+  });
 });
