@@ -371,6 +371,11 @@ def script(model: str, body: dict[str, Any], orders: str = "") -> Script:
     return Script(f"Hello! I am {model}.")
 
 
+def _is_timed(body: dict[str, Any]) -> bool:
+    """Whether to say how long it wrote, as llama.cpp and Ollama do."""
+    return "How fast" in json.dumps(body["messages"])
+
+
 NAMES = ["echo", "slow", "fast", "bursts", "thinking", "tools", "error-inside", "small"]
 MANY = [f"maker-{number // 10}/model-{number}" for number in range(60)]
 
@@ -506,7 +511,8 @@ class FakeModels:
             if plan.end == "error":
                 yield json.dumps({"error": "The graphics card ran out of memory."}) + "\n"
             elif plan.end != "cut":
-                yield line({}, done=True, done_reason=plan.end, prompt_eval_count=100, eval_count=20)
+                time = {"eval_duration": 500_000_000} if _is_timed(body) else {}
+                yield line({}, done=True, done_reason=plan.end, prompt_eval_count=100, eval_count=20, **time)
             entry["finished"] = True
 
         return StreamingResponse(self._watched(stream(), entry), media_type="application/x-ndjson")
@@ -697,7 +703,8 @@ class FakeModels:
                 yield event({}, "tool_calls" if plan.calls else plan.end)
                 usage: dict[str, float] = {"prompt_tokens": 100, "completion_tokens": 20}
                 usage |= {"cost": 0.00125} if kind == "openrouter" else {}
-                yield f"data: {json.dumps({'choices': [], 'usage': usage})}\n\n"
+                time = {"timings": {"predicted_n": 20, "predicted_ms": 500.0}} if _is_timed(body) else {}
+                yield f"data: {json.dumps({'choices': [], 'usage': usage, **time})}\n\n"
                 yield "data: [DONE]\n\n"
             entry["finished"] = True
 

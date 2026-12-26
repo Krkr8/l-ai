@@ -20,6 +20,7 @@ from .base import (
     complaint,
     connection_problem,
     in_order,
+    in_seconds,
 )
 
 
@@ -87,6 +88,7 @@ class Ollama:
                             event.get("prompt_eval_count"),
                             event.get("eval_count"),
                             thoughts or None,
+                            seconds=in_seconds(event.get("eval_duration"), 1_000_000_000),
                         )
                         return
         except httpx2.HTTPError as problem:
