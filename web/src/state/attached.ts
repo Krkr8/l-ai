@@ -1,4 +1,4 @@
-/** The files that will go along with the next message of each chat. */
+/** The files that will go along with the next message of each chat, and those on their way into a project. */
 import * as actions from "./actions";
 import { Problem, randomKey } from "./api";
 import { shared } from "./little";
@@ -27,7 +27,8 @@ export function put(place: string, files: Attached[]) {
   attached.set(files.length ? { ...others, [place]: files } : others);
 }
 
-export function attach(place: string, files: File[]): void {
+/** [keep]: what is done with each file after it was read. Then it belongs somewhere else. */
+export function attach(place: string, files: File[], keep?: (file: FileBrief) => Promise<unknown>): void {
   for (const file of files) {
     const key = randomKey();
     const name = file.name || "file";
@@ -48,6 +49,10 @@ export function attach(place: string, files: File[]): void {
         const ready = await fitting(file);
         const kept = await actions.addUpload(ready.name, ready.content);
         if (kept.kind === "image") known(`/api/files/${kept.id}`, ready.content);
+        if (keep) {
+          await keep(kept);
+          setTimeout(() => drop(place, key), 1000); // by then it is shown where it belongs now
+        }
         done({ file: kept });
       } catch (error) {
         done({ problem: error instanceof Problem ? error.code : "unknown" });

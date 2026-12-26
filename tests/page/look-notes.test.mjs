@@ -33,11 +33,17 @@ everyLook("notes", { model: "suggests", chats: [4, 2, 6] }, async (w, { small, m
     await page.keyboard.press("Enter");
     await page.getByLabel("Instructions").fill("Answer for a balcony without much sun.\nPrices in euros.");
     await page.getByText("Saved", { exact: true }).waitFor();
+    const files = page.getByRole("region", { name: "Files" });
+    await files.locator("input[type=file]").setInputFiles([
+      { name: "What grows in the shade.txt", mimeType: "text/plain", buffer: Buffer.from("Ferns and ivy") },
+      { name: "prices.csv", mimeType: "text/csv", buffer: Buffer.from("fern,4.50\nivy,3.20") },
+    ]);
+    await files.locator(".chip:not([data-busy])").nth(1).waitFor();
   } else {
     await menu();
     await side.getByRole("button", { name: "Balcony garden", exact: true }).click();
   }
-  await page.locator("input[type=file]").setInputFiles([
+  await page.locator(".box input[type=file]").setInputFiles([
     { name: "watering plan.md", mimeType: "text/markdown", buffer: Buffer.from("Every second day") },
     { name: "balcony.png", mimeType: "image/png", buffer: picture },
   ]);

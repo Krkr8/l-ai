@@ -167,6 +167,76 @@ describe("projects", { concurrency: process.env.CI ? 2 : 4 }, () => {
   });
 });
 
+describe("the files of a project", { concurrency: process.env.CI ? 2 : 4 }, () => {
+  const text = (name, words) => ({ name, mimeType: "text/plain", buffer: Buffer.from(words) });
+  const garden = async (w) => {
+    await w.page.evaluate(async () => {
+      const made = await fetch("/api/projects", { method: "POST", body: JSON.stringify({ name: "Garden" }) });
+      location.hash = `#/project/${(await made.json()).project.id}`;
+    });
+    return w.page.getByRole("region", { name: "Files" });
+  };
+
+  it("go along with every chat in it, and can be taken out and back", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    const files = await garden(w);
+    await files.getByText("Every chat in this project can use them.").waitFor();
+    await files
+      .locator("input[type=file]")
+      .setInputFiles([
+        text("plan.txt", "The tomatoes stand on the left"),
+        text("seeds.txt", "Basil and mint"),
+        { name: "balcony.png", mimeType: "image/png", buffer: PNG },
+      ]);
+    await files.getByText("There is no text in this file").waitFor();
+    await files.getByRole("button", { name: "Remove balcony.png" }).click();
+    await until(async () => (await files.getByRole("listitem").count()) === 2, "two files");
+    await page.screenshot({ path: `${shots}/m4-project-files.png` });
+    await files.getByRole("button", { name: "Remove seeds.txt" }).click();
+    await page.getByText("seeds.txt was removed from this project").waitFor();
+    await until(async () => (await files.getByRole("listitem").count()) === 1, "one file");
+    await w.say("Where are the tomatoes?");
+    await w.finished();
+    assert.match(await asked(w), /stand on the left/);
+    assert.doesNotMatch(await asked(w), /Basil and mint/);
+    await page.goBack();
+    await files.getByRole("button", { name: "Remove plan.txt" }).click();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await files.getByRole("button", { name: "Remove plan.txt" }).waitFor();
+    await page.reload();
+    await files.getByText("plan.txt").waitFor();
+    assert.deepEqual(w.problems, []);
+  });
+
+  it("can be dropped there, while the rest of the page is for the message", async (t) => {
+    const w = await world(t, { model: "echo" });
+    const { page } = w;
+    const files = await garden(w);
+    await files.waitFor();
+    const give = (event, to, name) =>
+      page.evaluate(
+        ([event, to, name]) => {
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(new File(["Some words"], name, { type: "text/plain" }));
+          document
+            .querySelector(to)
+            .dispatchEvent(new DragEvent(event, { bubbles: true, cancelable: true, dataTransfer }));
+        },
+        [event, to, name],
+      );
+    await give("dragover", ".project-files", "for all.txt");
+    await page.locator(".project-files[data-dropping]").waitFor();
+    assert.equal(await page.locator(".box[data-dropping]").count(), 0);
+    await give("drop", ".project-files", "for all.txt");
+    await files.getByText("for all.txt").waitFor();
+    await give("drop", ".project h1", "for one.txt");
+    await page.locator(".box .chip").getByText("for one.txt").waitFor();
+    assert.equal(await files.getByRole("listitem").count(), 1);
+    assert.deepEqual(w.problems, []);
+  });
+});
+
 describe("attached files", { concurrency: process.env.CI ? 2 : 4 }, () => {
   it("come by button, drop and paste", async (t) => {
     const w = await world(t, { model: "echo" });

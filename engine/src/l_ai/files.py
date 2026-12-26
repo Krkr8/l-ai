@@ -212,11 +212,13 @@ class Files:
 
     def brief(self, id: str) -> dict[str, Any]:
         """What goes along with a message."""
-        row = self.row(id)
+        row = self.store.one("SELECT id, name, size, length(text) AS letters, about FROM files WHERE id = ?", id)
+        if row is None:
+            raise NotFound(id)
         about = json.loads(row["about"])
         scans = len(about.pop("pictures", []))
         more = {"scans": scans} if scans else {}
-        return {"id": row["id"], "name": row["name"], "size": row["size"], "letters": len(row["text"]), **about, **more}
+        return {"id": row["id"], "name": row["name"], "size": row["size"], "letters": row["letters"], **about, **more}
 
     def content(self, id: str) -> tuple[Path, str, str]:
         """(path, type, name)"""
@@ -243,7 +245,7 @@ class Files:
                     path.unlink()
 
     def forget(self, ids: list[str]) -> None:
-        """Those of these files that no message speaks of any more."""
+        """Those of these files that no message speaks of any more, and no project has."""
         gone = self.store.all(
             f"DELETE FROM files WHERE id IN (SELECT value FROM json_each(?)) AND {UNKNOWN} RETURNING hash, about",
             json.dumps(ids),
@@ -253,13 +255,18 @@ class Files:
                 with contextlib.suppress(OSError):
                     (self.folder / name).unlink()
 
+    def let_go(self, id: str) -> None:
+        """It isn't used from now on, but can be taken back for as long as one that was never sent."""
+        self.store.run("UPDATE files SET created_at = ? WHERE id = ?", time.time(), id)
+
     def _needed(self) -> set[str]:
         """The names of all contents that belong to a file."""
         return set().union(*map(_contents, self.store.all("SELECT hash, about FROM files")))
 
 
-# No message in any chat has it, and no answer has it as the picture that it looked at
+# No message in any chat has it, no project has it, and no answer has it as the picture that it looked at
 UNKNOWN = """id NOT IN (SELECT json_extract(data, '$.id') FROM parts WHERE kind = 'file')
+AND id NOT IN (SELECT file FROM project_files)
 AND id NOT IN (SELECT json_extract(data, '$.picture.id') FROM parts
   WHERE kind = 'action' AND data LIKE '%"picture"%')"""
 

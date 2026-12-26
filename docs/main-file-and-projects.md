@@ -53,12 +53,21 @@ A project keeps chats together and gives them the same instructions. Click the p
 A project has:
 
 - **Instructions**: what every chat in it should know or do, for example "We plan a balcony garden. It faces north and gets three hours of sun." They are used in addition to the main file. If the model runs in a cloud, they are sent to it.
+- **Files**: what every chat in it can use, such as notes, a price list or a contract as a PDF. Add up to 20 with **Add files**, or drop them there.
 - **A model**, if this project should use another one than the rest.
 - **Connectors**: which ones its chats may use.
 
 To move a chat into a project, open the menu of the chat in the sidebar and choose **Move to project**.
 
 When you delete a project, its chats stay.
+
+### Files of a project
+
+The text of the files goes along with every message in the project. If the model runs in a cloud, it is sent there too, and a long file costs more with each message.
+
+A model can read only so much at once, so a quarter of that is the most that the files take, and never more than about 100 pages. Small files are used whole. Of longer ones, the model gets the beginning and the parts that fit the first question of the chat, and the reply says so. When a later question is about another part, that part comes along with it.
+
+Files without text, such as pictures and scanned pages, can't belong to a project. Attach them to a message instead.
 
 ## Search
 

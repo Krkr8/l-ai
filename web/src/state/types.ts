@@ -215,6 +215,8 @@ export type Project = {
   model: string | null;
   /** The connectors that its chats may use. Nothing chosen: all of them. */
   connectors: string[] | null;
+  /** Every chat in it knows what they say. */
+  files: FileBrief[];
 };
 
 /** A text cut into pieces, and whether each of them was searched for. */
