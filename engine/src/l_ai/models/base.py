@@ -152,6 +152,7 @@ class Ended:
     written: int | None = None
     replay: Any = None
     cost: float | None = None  # in dollars, when the provider says it
+    seconds: float | None = None  # in which it wrote, when the program says it
 
 
 Piece = Text | Thought | ToolCall | Ended
@@ -183,6 +184,12 @@ class Model(Protocol):
     def answer(self, request: Request) -> AsyncGenerator[Piece]:
         """Pieces as they arrive, and [Ended] last. Closing it early ends the model's work."""
         ...
+
+
+def in_seconds(time: Any, parts: int) -> float | None:
+    """From milliseconds and the like, if it is a number at all."""
+    good = isinstance(time, int | float) and math.isfinite(time) and time > 0
+    return time / parts if good else None
 
 
 def is_this_computer(address: str) -> bool:

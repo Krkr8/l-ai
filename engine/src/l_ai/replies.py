@@ -299,14 +299,15 @@ class Writer:
 
 
 def took(ended: Ended, seconds: float | None) -> dict[str, float]:
-    """What is known about it. Nothing is guessed, least of all a price."""
+    """What is known about it. Nothing is guessed, least of all a price. [seconds] were measured here."""
     found = {"read": ended.read, "written": ended.written, "cost": ended.cost}
     good = {
         name: value
         for name, value in found.items()
         if isinstance(value, int | float) and math.isfinite(value) and value >= 0
     }
-    return good | ({"seconds": seconds} if seconds and "written" in good else {})
+    said = ended.seconds if ended.seconds and ended.seconds > 0 else seconds
+    return good | ({"seconds": said} if said and "written" in good else {})
 
 
 class Replies:
@@ -975,7 +976,8 @@ class Replies:
             try:
                 async with contextlib.aclosing(model.answer(request)) as pieces:
                     async for piece in pieces:
-                        began = began or time.monotonic()
+                        if isinstance(piece, Text | Thought):
+                            began = began or time.monotonic()
                         match piece:
                             case Text(words):
                                 if words := marks.without(words):
@@ -990,8 +992,10 @@ class Replies:
                                 calls.append(piece)
                             case Ended():
                                 ended = piece
-                                # How fast a cloud is depends on the way to it, and some hide what they think.
-                                if spent := took(piece, None if away else time.monotonic() - began):
+                                # How fast a cloud is depends on the way to it, and some hide what they think. A call
+                                # arrives as one piece, so a clock can't tell how long it took to write.
+                                clock = time.monotonic() - began if began and not calls and not away else None
+                                if spent := took(piece, clock):
                                     self.chats.used(message, spent)
                         if len(text) + len(thought) > looked + 150:
                             looked = len(text) + len(thought)
