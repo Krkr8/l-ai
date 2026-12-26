@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from l_ai.chats import PATH
 from l_ai.hub import Hub
 from l_ai.store import MadeByNewerVersion, Store, migrations
 
@@ -55,3 +56,12 @@ def test_the_hub_knows_when_it_cannot_catch_up() -> None:
     assert hub._missed("other-5990") is None
     assert hub._missed("") is None
     assert hub._missed(f"{hub.run}-6001") is None
+
+
+def test_a_chat_is_read_without_going_through_all_the_others(tmp_path: Path) -> None:
+    store = Store(tmp_path)
+    steps = [row["detail"] for row in store.all(f"EXPLAIN QUERY PLAN {PATH} SELECT id FROM path", "x")]
+    assert not [step for step in steps if "AUTOMATIC" in step], "an index is made for this one question each time"
+    # Deleting a message looks for those below it in the same way.
+    assert store.one("SELECT 1 FROM pragma_index_list('messages') WHERE name = 'messages_by_parent'")
+    store.close()
