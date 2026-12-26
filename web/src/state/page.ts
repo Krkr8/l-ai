@@ -28,6 +28,8 @@ export const scheduling = shared<{ id?: string; example?: string; kept?: unknown
 /** What is about to be put into the main file. */
 export const noting = shared<string | null>(null);
 /** Whether a project is being made, and the chat that should go into it. */
+/** The window for a saved prompt: one that is there, or a new one. */
+export const prompting = shared<{ id: string | null } | null>(null);
 export const founding = shared<{ chat: string | null } | null>(null);
 /** The message to go to, and the words in it to mark. */
 export const seeking = shared<{ chat: string; message: string; marks: string[] } | null>(null);

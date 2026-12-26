@@ -27,6 +27,8 @@ from .dates import MOST_DAYS
 from .files import LARGEST, LARGEST_TEXT
 from .locked import Lock
 from .projects import MOST_FILES
+from .prompts import LONGEST as LONGEST_PROMPT
+from .prompts import LONGEST_NAME as LONGEST_PROMPT_NAME
 
 FORMAT = "l-ai-backup"
 VERSION = 2  # 1 for as long as a backup holds nothing that older versions of L-Ai don't know
@@ -210,6 +212,7 @@ class Plan:
     connectors: list[dict[str, Any]]
     scheduled: list[dict[str, Any]]
     reminders: list[dict[str, Any]]
+    prompts: list[dict[str, Any]]
     files: list[dict[str, Any]]
     chats: list[dict[str, Any]]
     contents: dict[str, int] = field(default_factory=dict)  # SHA-256 of each file in it, and its size
@@ -222,6 +225,7 @@ class Plan:
             "connectors": len(self.connectors),
             "scheduled": len(self.scheduled),
             "reminders": len(self.reminders),
+            "prompts": len(self.prompts),
             "files": len(self.files),
         }
 
@@ -303,6 +307,9 @@ def _read(box: zipfile.ZipFile, keep: Callable[[str, Any], None] | None) -> Plan
         _reminder(one, f"reminders.json[{n}]")
         for n, one in enumerate(_list(load("reminders.json", BIG), "reminders.json"))
     ]
+    prompts = [
+        _prompt(one, f"prompts.json[{n}]") for n, one in enumerate(_list(load("prompts.json", BIG), "prompts.json"))
+    ]
     files = [_file(one, f"files.json[{n}]") for n, one in enumerate(_list(load("files.json", BIG), "files.json"))]
     names = sorted(name for name in entries if name.startswith("chats/") and name.endswith(".json"))
     if len(names) > MOST_CHATS:
@@ -345,7 +352,9 @@ def _read(box: zipfile.ZipFile, keep: Callable[[str, Any], None] | None) -> Plan
         for hash, size in contents.items():
             with box.open(entries[f"files/{hash}"]) as file:
                 keep(hash, _Checked(file, hash, size))
-    return Plan(made_at, made_by, settings, main, projects, connectors, scheduled, reminders, files, chats, contents)
+    return Plan(
+        made_at, made_by, settings, main, projects, connectors, scheduled, reminders, prompts, files, chats, contents
+    )  # fmt: skip
 
 
 class _Checked:
@@ -479,6 +488,14 @@ def _reminder(value: Any, where: str) -> dict[str, Any]:
         "where": where, "text": " ".join(found.words("text", LONGEST).split()), "at": at,
         "again": found.choice("again", ("", *AGAIN), ""), "chat": found.id("chat", need=False),
         "created": found.number("created", time.time()),
+    }  # fmt: skip
+
+
+def _prompt(value: Any, where: str) -> dict[str, Any]:
+    found = Fields(value, where)
+    return {
+        "where": where, "name": " ".join(found.words("name", LONGEST_PROMPT_NAME).split()),
+        "text": found.words("text", LONGEST_PROMPT), "created": found.number("created", time.time()),
     }  # fmt: skip
 
 
@@ -732,6 +749,11 @@ def _write(
         "created": row["created_at"],
     } for row in rows]))  # fmt: skip
 
+    prompts = db.execute("SELECT * FROM prompts ORDER BY created_at, rowid").fetchall()
+    box.writestr("prompts.json", _json([
+        {"name": row["name"], "text": row["text"], "created": row["created_at"]} for row in prompts
+    ]))  # fmt: skip
+
     # The files that are still there. A part whose file is gone is left out.
     kept: dict[str, dict[str, Any]] = {}
     for row in db.execute("SELECT * FROM files ORDER BY created_at"):
@@ -780,6 +802,7 @@ def _write(
     counts = {
         "chats": chats, "messages": messages, "projects": len(projects), "connectors": connectors, "files": len(listed),
         "scheduled": db.execute("SELECT count(*) FROM scheduled").fetchone()[0], "reminders": reminders,
+        "prompts": len(prompts),
     }  # fmt: skip
     return counts, VERSION if any(one["type"] not in FIRST_TYPES for one in listed) else 1
 

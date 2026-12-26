@@ -51,6 +51,7 @@ flowchart LR
 | `store.py`, `migrations/`                | The database, and how an older one becomes a newer one                                                    |
 | `chats.py`, `replies.py`, `context.py`   | Chats as trees of messages, writing replies, fitting a chat into what a model can hold                    |
 | `ahead.py`                               | The next message, written while a reply is still being written                                            |
+| `prompts.py`                             | Texts that the person uses again and again                                                                |
 | `models/`, `sources.py`                  | One interface for every kind of model: OpenAI's, Anthropic's and Ollama's protocol                        |
 | `local.py`, `catalog.py`, `downloads.py` | Running model files with llama.cpp, the suggested models, downloads with checksums                        |
 | `pictures.py`                            | Makes pictures that others sent small and safe, in a process of its own                                   |

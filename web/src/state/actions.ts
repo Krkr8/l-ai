@@ -218,6 +218,10 @@ export const wordsOf = async (recording: Blob) =>
 
 /** Downloads what one of L-Ai's own tools needs. */
 export const fetchFor = (id: string) => ask("POST", `/connectors/${id}/fetch`, {});
+export const addPrompt = (name: string, text: string) => ask("POST", "/prompts", { name, text });
+export const changePrompt = (id: string, name: string, text: string) =>
+  ask("PUT", `/prompts/${id}`, { name, text });
+export const removePrompt = (id: string) => ask("DELETE", `/prompts/${id}`);
 export const readReminder = (id: number, later: boolean) => ask("POST", `/reminders/${id}`, { later });
 export const removeReminder = (id: number) => ask("DELETE", `/reminders/${id}`);
 export const removeConnector = (id: string) => ask("DELETE", `/connectors/${id}`);

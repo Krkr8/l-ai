@@ -42,6 +42,7 @@ Without the password, nothing in the file can be read, and nobody can bring the 
 | `connectors.json`       | no     | A list of connectors, without their sign-ins                                             |
 | `scheduled.json`        | no     | A list of scheduled messages                                                             |
 | `reminders.json`        | no     | A list of reminders that lie ahead                                                       |
+| `prompts.json`          | no     | A list of saved prompts                                                                  |
 | `files.json`            | no     | A list of the files that were added to messages                                          |
 | `files/<sha256>`        | no     | The content of each file, named by the SHA-256 of its content, in lowercase hexadecimal  |
 
@@ -286,6 +287,18 @@ A list of the reminders that lie ahead. At most 200 can be in L-Ai; more are lef
 
 One that is over by now is left out; one that comes again and again goes on from now. The same reminder isn't added
 twice. L-Ai reads this list since 0.3.0; older versions ignore it.
+
+## prompts.json
+
+A list of the saved prompts. At most 200 can be in L-Ai; more are left out.
+
+| Key       | Needed | Value                                                  |
+| --------- | ------ | ------------------------------------------------------ |
+| `name`    | yes    | What it is found by, 1 to 60 letters                   |
+| `text`    | yes    | What it puts into the message box, 1 to 20,000 letters |
+| `created` | no     | A time                                                 |
+
+One with the same name and the same text isn't added twice. L-Ai reads this list since 0.5.0; older versions ignore it.
 
 ## files.json and files/
 

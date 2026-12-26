@@ -1,6 +1,7 @@
 import { FolderOpen } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConnectorList } from "../connectors/ConnectorList";
+import { SavedPrompts } from "../prompts/Saved";
 import * as actions from "../state/actions";
 import { attempt } from "../state/page";
 import { go } from "../state/route";
@@ -57,6 +58,7 @@ export function SettingsPage({ part }: { part: string | undefined }) {
           </div>
           <SaveAll />
         </section>
+        <SavedPrompts />
         <Backups />
         <OnThisDesktop />
         <section className="for-keys">

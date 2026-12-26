@@ -34,6 +34,7 @@ from .own.programs import Programs
 from .own.reminders import Reminders
 from .own.speech import Microphone, Speech
 from .projects import Projects
+from .prompts import Prompts
 from .remote import Remote
 from .replies import Replies
 from .report import Report
@@ -70,6 +71,7 @@ class Engine:
         self.deleted = Deleted(self.store, self.hub, self.files)
         self.deleted.end_temporary()  # those that were open when L-Ai ended without a goodbye
         self.deleted.tidy()
+        self.prompts = Prompts(self.store, self.hub)
         self.main = MainFile(self.store, self.hub, folder, self.settings.say)
         self._watching: list[asyncio.Task[None]] = []
         addresses = addresses or {}
@@ -113,7 +115,7 @@ class Engine:
         )  # fmt: skip
         self.connectors_api = ConnectorsApi(self.connectors, self.actions, self.replies, self.settings)
         search = Search(self.store, self.projects, self.main)
-        self.notes_api = NotesApi(self.chats, self.main, self.projects, self.files, search)
+        self.notes_api = NotesApi(self.chats, self.main, self.projects, self.files, search, self.prompts)
         self.models_api = ModelsApi(self.sources, self.replies, Usage(shell is not None))
         self.backups = Backups(
             self.store, self.hub, self.settings, self.chats, self.main, self.files, self.projects, self.sources, vault,
@@ -122,6 +124,7 @@ class Engine:
         self.api.backups = self.backups
         self.api.deleted = self.deleted
         self.api.report = Report(self.store, self.sources, self.connectors, self.settings, self.desktop)
+        self.api.prompts = self.prompts
         self.api.speech = self.speech
         self.api.devices = self.devices
         self.devices_api = DevicesApi(self.devices)

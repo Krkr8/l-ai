@@ -1,4 +1,4 @@
-"""What the page can ask about the main file, projects, files and search."""
+"""What the page can ask about the main file, projects, files, saved prompts and search."""
 
 import asyncio
 from typing import Any
@@ -13,18 +13,24 @@ from .chats import LONGEST, Chats, NotFound
 from .files import Files
 from .mainfile import CantSave, Changed, MainFile
 from .projects import CantAdd, Projects
+from .prompts import LONGEST as LONGEST_PROMPT
+from .prompts import LONGEST_NAME as LONGEST_PROMPT_NAME
+from .prompts import Prompts
 from .search import Search
 
 LONGEST_NAME = 80
 
 
 class NotesApi:
-    def __init__(self, chats: Chats, main: MainFile, projects: Projects, files: Files, search: Search) -> None:
+    def __init__(
+        self, chats: Chats, main: MainFile, projects: Projects, files: Files, search: Search, prompts: Prompts
+    ) -> None:
         self.chats = chats
         self.main = main
         self.projects = projects
         self.files = files
         self.search = search
+        self.prompts = prompts
 
     def routes(self) -> list[Route]:
         return [
@@ -42,10 +48,29 @@ class NotesApi:
             route("/projects/{id}/restore", self.restore_project, "POST"),
             route("/projects/{id}/files", self.add_project_file, "POST"),
             route("/projects/{id}/files/{file}", self.remove_project_file, "DELETE"),
+            route("/prompts", self.add_prompt, "POST"),
+            route("/prompts/{id}", self.change_prompt, "PUT"),
+            route("/prompts/{id}", self.remove_prompt, "DELETE"),
             route("/files", self.add_file, "POST"),
             route("/files/{id}", self.file),
             route("/search", self.find),
         ]
+
+    # --- saved prompts
+
+    async def add_prompt(self, request: Request) -> Response:
+        try:
+            return JSONResponse({"prompt": self.prompts.add(*await _prompt(request))}, 201)
+        except CantAdd as error:
+            raise Refused(error.code) from error
+
+    async def change_prompt(self, request: Request) -> Response:
+        self.prompts.change(request.path_params["id"], *await _prompt(request))
+        return JSONResponse({})
+
+    async def remove_prompt(self, request: Request) -> Response:
+        self.prompts.remove(request.path_params["id"])
+        return JSONResponse({})
 
     # --- the main file
 
@@ -188,3 +213,8 @@ class NotesApi:
 
     async def reveal(self, request: Request) -> Response:
         return JSONResponse({"chat": self.chats.reveal(request.path_params["message"])})
+
+
+async def _prompt(request: Request) -> tuple[str, str]:
+    values = await body(request)
+    return words(values, "name", LONGEST_PROMPT_NAME), words(values, "text", LONGEST_PROMPT)

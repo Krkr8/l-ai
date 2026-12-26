@@ -170,6 +170,7 @@ class Api:
         self.speech: Any = None  # as well
         self.deleted: Any = None
         self.report: Any = None
+        self.prompts: Any = None
         self.devices: Any = None
 
     def routes(self) -> list[Route]:
@@ -210,6 +211,7 @@ class Api:
                 "chats": self.chats.briefs(),
                 "projects": self.projects.all(),
                 "main": self.main.as_data(),
+                "prompts": self.prompts.all(),
                 "sources": self.sources.as_data(),
                 "connectors": self.connectors.all(),
                 "scheduled": self.scheduled(),

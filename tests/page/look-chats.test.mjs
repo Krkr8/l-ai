@@ -52,3 +52,28 @@ everyLook("next message", { model: "slow" }, async (w, { look }) => {
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.locator(".ahead").getByText("Not sent yet").waitFor();
 });
+
+everyLook("saved prompts", { model: "echo" }, async (w, { look }) => {
+  const { page } = w;
+  await page.evaluate(async () => {
+    const made = [
+      ["Shorter", "Say this in half the words and keep every number:"],
+      ["Kind answer", "Write a kind and short answer to this message. Don't promise anything:"],
+      ["بريد", "اكتب ردًا مهذبًا على هذه الرسالة:"],
+    ];
+    if ((await (await fetch("/api/state")).json()).prompts.length) return;
+    for (const [name, text] of made)
+      await fetch("/api/prompts", { method: "POST", body: JSON.stringify({ name, text }) });
+  });
+  await page.evaluate(() => (location.hash = "#/"));
+  await page.getByRole("textbox").fill("/");
+  await page.getByRole("option").nth(3).waitFor();
+  await look("prompts");
+  await page.getByRole("textbox").fill("");
+  await page.evaluate(() => (location.hash = "#/settings/prompts"));
+  await page.locator("#prompts li").first().click();
+  await page.getByRole("dialog").waitFor();
+  await look("prompt");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+});

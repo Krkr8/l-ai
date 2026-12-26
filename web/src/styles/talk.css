@@ -629,6 +629,54 @@
   color: var(--soft);
 }
 
+/* Saved prompts, above the message box while one is chosen */
+
+.field {
+  position: relative;
+}
+.prompts {
+  position: absolute;
+  z-index: 5;
+  inset-block-end: calc(100% + 8px);
+  inset-inline: 0;
+  max-height: min(19rem, 45vh);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--float);
+  text-align: start;
+  outline: none;
+  animation: open 120ms var(--ease);
+}
+.prompts [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 5px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.prompts [role="option"] > svg {
+  flex: none;
+  color: var(--soft);
+}
+.prompts [aria-selected="true"] {
+  background: var(--hover);
+}
+.quick .prompts {
+  position: static;
+  flex: 1 0 100%;
+  max-height: 11rem;
+  margin-inline: -12px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
 .quoting {
   display: flex;
   flex-wrap: wrap;

@@ -332,13 +332,16 @@ export type Backup = {
   protected: boolean;
 };
 
+/** A text that the person uses again and again. */
+export type Prompt = { id: string; name: string; text: string };
+
 /** What a backup holds, before it is restored. */
 export type Looked = {
   token: string;
   made_at: number;
   made_by: string;
   counts: Record<
-    "chats" | "messages" | "projects" | "connectors" | "scheduled" | "reminders" | "files",
+    "chats" | "messages" | "projects" | "connectors" | "scheduled" | "reminders" | "prompts" | "files",
     number
   >;
   /** none: no main file in it. same: as here. take: the one here is empty. ask: both have something. */
@@ -512,6 +515,7 @@ export type State = {
   connectors: Connector[];
   scheduled: Schedule[];
   reminders: Reminder[];
+  prompts: Prompt[];
   speech: Speech;
   desktop: Desktop;
   settings: Settings;
@@ -547,6 +551,7 @@ export type Event =
   | { kind: "connectors"; connectors: Connector[] }
   | { kind: "scheduled"; scheduled: Schedule[] }
   | { kind: "reminders"; reminders: Reminder[] }
+  | { kind: "prompts"; prompts: Prompt[] }
   | { kind: "speech"; speech: Speech }
   | { kind: "desktop"; desktop: Desktop }
   | { kind: "remote"; remote: Remote }

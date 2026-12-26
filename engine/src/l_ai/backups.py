@@ -25,6 +25,7 @@ from .models import ToolCall, Turn
 from .own.reminders import MOST as MOST_REMINDERS
 from .own.reminders import following, written
 from .projects import CantAdd, Projects
+from .prompts import MOST as MOST_PROMPTS
 from .settings import Settings
 from .sources import Sources
 from .store import Store, new_id
@@ -363,7 +364,7 @@ class Restoring:
         self.plan = plan
         self.connectors: dict[str, str] = {id: id for id in IDS}  # id in the backup: id here
         self.added = dict.fromkeys(
-            ("chats", "messages", "projects", "connectors", "scheduled", "reminders", "files"), 0
+            ("chats", "messages", "projects", "connectors", "scheduled", "reminders", "prompts", "files"), 0
         )
 
     def run(self) -> dict[str, int]:
@@ -388,6 +389,8 @@ class Restoring:
                 self._scheduled(one)
             for one in self.plan.reminders:
                 self._reminder(one)
+            for one in self.plan.prompts:
+                self._prompt(one)
             for name, value in self.plan.settings.items():
                 wanted = value if name == "welcomed" else self.store.setting(name) is None
                 if wanted:  # what somebody chose here stays as it is
@@ -463,6 +466,17 @@ class Restoring:
             one["text"], written(at), one["again"], chat, one["created"],
         )  # fmt: skip
         self.added["reminders"] += 1
+
+    def _prompt(self, one: dict[str, Any]) -> None:
+        same = self.store.one("SELECT 1 FROM prompts WHERE name = ? AND text = ?", one["name"], one["text"])
+        count = self.store.one("SELECT count(*) AS count FROM prompts")
+        if same or (count and count["count"] >= MOST_PROMPTS):
+            return
+        self.store.run(
+            "INSERT INTO prompts (id, name, text, created_at) VALUES (?, ?, ?, ?)",
+            new_id(), one["name"], one["text"], one["created"],
+        )  # fmt: skip
+        self.added["prompts"] += 1
 
     def _file(self, one: dict[str, Any]) -> None:
         if self.store.one("SELECT 1 FROM files WHERE id = ?", one["id"]):
