@@ -286,6 +286,7 @@ class FakeModels:
         self.orders = ""  # what the model "doer" does on its own idea
         self.title = ""  # what chats are called; nothing leaves them with their first words
         self.title_wait = 0.0  # seconds
+        self.lmstudio_key = ""  # LM Studio lets nobody in without it, when it is set to do so
 
     def app(self) -> Starlette:
         return Starlette(
@@ -310,6 +311,7 @@ class FakeModels:
                 Route("/files/{path:path}", self.file),
                 Route("/log", self.show_log),
                 Route("/orders", self.give_orders, methods=["POST"]),
+                Route("/lock", self.lock, methods=["POST"]),
             ]
         )
 
@@ -409,7 +411,15 @@ class FakeModels:
 
     # --- LM Studio
 
-    async def lmstudio_models(self, _: Request) -> Response:
+    def _locked(self, request: Request) -> Response | None:
+        if not self.lmstudio_key or request.headers.get("authorization") == f"Bearer {self.lmstudio_key}":
+            return None
+        return JSONResponse({"error": {"message": "Invalid API token", "code": "invalid_api_key"}}, 401)
+
+    async def lmstudio_models(self, request: Request) -> Response:
+        if locked := self._locked(request):
+            return locked
+
         def about(name: str) -> dict[str, Any]:
             room = self.loaded.get(name)
             loaded = [{"id": name, "config": {"context_length": room}}] if room else []
@@ -419,11 +429,15 @@ class FakeModels:
         return JSONResponse({"models": [*map(about, NAMES), {"type": "embedding", "key": "embed"}]})
 
     async def lmstudio_load(self, request: Request) -> Response:
+        if locked := self._locked(request):
+            return locked
         body = await request.json()
         self.loaded[body["model"]] = body["context_length"]
         return JSONResponse({"status": "loaded", "instance_id": body["model"]})
 
     async def lmstudio_unload(self, request: Request) -> Response:
+        if locked := self._locked(request):
+            return locked
         self.loaded.pop((await request.json())["instance_id"], None)
         return JSONResponse({})
 
@@ -444,6 +458,10 @@ class FakeModels:
 
     async def give_orders(self, request: Request) -> Response:
         self.orders = (await request.body()).decode()
+        return Response()
+
+    async def lock(self, request: Request) -> Response:
+        self.lmstudio_key = (await request.body()).decode()
         return Response()
 
     async def show_log(self, _: Request) -> Response:

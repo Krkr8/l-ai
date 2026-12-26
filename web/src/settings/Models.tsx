@@ -153,7 +153,7 @@ function SourceEntry({ source }: { source: Source }) {
           <ListChecks size={16} />
           {t("settings.choose_models")}
         </DropdownMenu.Item>
-        {here && (source.has_key || source.kind === "address") && (
+        {here && (source.has_key || source.kind === "address" || source.kind === "lmstudio") && (
           <DropdownMenu.Item onSelect={() => setWindow("key")}>
             <KeyRound size={16} />
             {t("settings.change_key")}

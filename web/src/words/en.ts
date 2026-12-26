@@ -693,6 +693,7 @@ export const en = {
   "add.start_program": "{name} doesn't answer. Open it on this computer, then try again.",
   "add.start_lmstudio":
     "LM Studio doesn't answer. Open it, switch on its server under Developer, then try again.",
+  "add.locked_program": "{name} is set to answer only with a key. Make one there, then enter it here.",
   "add.get_program": "Get {name}",
   "add.looking_for": "Looking for {name}…",
   "add.empty_program": "{name} is running, but it has no models yet. Download one there, then try again.",

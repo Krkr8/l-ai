@@ -34,7 +34,7 @@ Below that, **What L-Ai uses right now** shows the memory, the graphics memory a
 
 ## Ollama and LM Studio
 
-Start the program, then choose its name. In LM Studio, also switch on its server under **Developer**. L-Ai shows the models that are there.
+Start the program, then choose its name. In LM Studio, also switch on its server under **Developer**. L-Ai shows the models that are there. When LM Studio is set to answer only with a key, L-Ai asks you for it.
 
 Ollama can pass some models on to its own cloud. L-Ai marks those like every other cloud model.
 

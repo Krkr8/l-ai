@@ -97,12 +97,12 @@ async def _get(address: str, path: str, headers: dict[str, str], **query: str) -
     return found
 
 
-def _bearer(key: str) -> dict[str, str]:
+def bearer(key: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
 async def _like_openai(address: str, key: str) -> list[dict[str, Any]]:
-    found = await _get(address, "models", _bearer(key))
+    found = await _get(address, "models", bearer(key))
     models = []
     for one in found.get("data") or []:
         name = str(one.get("id", ""))
@@ -152,8 +152,8 @@ async def _google(address: str, key: str) -> list[dict[str, Any]]:
 
 async def _openrouter(address: str, key: str) -> list[dict[str, Any]]:
     # The list is open to everyone, so it says nothing about the key.
-    await _get(address, "key", _bearer(key))
-    found = await _get(address, "models", _bearer(key))
+    await _get(address, "key", bearer(key))
+    found = await _get(address, "models", bearer(key))
     models = []
     for one in found.get("data") or []:
         about = one.get("architecture") or {}
@@ -202,7 +202,7 @@ async def _ollama_model(address: str, name: str) -> dict[str, Any]:
 
 
 async def _lmstudio(address: str, key: str) -> list[dict[str, Any]]:
-    found = await _get(address, "api/v1/models", _bearer(key))
+    found = await _get(address, "api/v1/models", bearer(key))
     return [
         model(
             one["key"], one.get("display_name", ""), min(one.get("max_context_length") or 4096, ROOM),
@@ -220,7 +220,8 @@ async def running(addresses: dict[str, str]) -> list[str]:
     async def answers(kind: str, path: str) -> bool:
         try:
             async with httpx2.AsyncClient(trust_env=False, timeout=1) as http:
-                return (await http.get(addresses[kind] + path)).status_code == 200
+                # LM Studio can be set to want a key, also for this.
+                return (await http.get(addresses[kind] + path)).status_code in (200, 401)
         except httpx2.HTTPError:
             return False
 

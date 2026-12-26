@@ -198,13 +198,14 @@ function Connect({ place }: { place: Place }) {
   const [doing, setDoing] = useState<Doing>({ state: program ? "busy" : "asking" });
   const [added, setAdded] = useState<{ source: Source; available: Model[] }>();
   const [missing, setMissing] = useState<Word>();
+  const [locked, setLocked] = useState(false); // a program that turned out to want a key
   const form = useRef<HTMLFormElement>(null);
 
   const start = () => {
     const lacks =
       place.kind === "address" && !address.trim()
         ? "connect.missing_address"
-        : cloud && !key.trim()
+        : (cloud || locked) && !key.trim()
           ? "add.missing_key"
           : undefined;
     setMissing(lacks);
@@ -224,6 +225,9 @@ function Connect({ place }: { place: Place }) {
     } catch (error) {
       const code = error instanceof Problem ? error.code : "unknown";
       const detail = error instanceof Problem ? error.facts?.detail : undefined;
+      if (program && code === "wrong_key") setLocked(true);
+      // Nobody has typed a key yet, so none of them is wrong.
+      if (program && code === "wrong_key" && !key.trim()) return setDoing({ state: "asking" });
       setDoing({ state: "trouble", code, ...(detail ? { detail } : {}) });
     }
   };
@@ -289,9 +293,10 @@ function Connect({ place }: { place: Place }) {
           )}
         </label>
       )}
-      {!program && (
+      {locked && <p className="soft">{t("add.locked_program", { name: place.name })}</p>}
+      {(!program || locked) && (
         <label className="line">
-          <span>{t(cloud ? "add.key" : "add.key_optional")}</span>
+          <span>{t(cloud || locked ? "add.key" : "add.key_optional")}</span>
           <input
             className="input"
             type="password"
@@ -301,7 +306,7 @@ function Connect({ place }: { place: Place }) {
             spellCheck={false}
             dir="ltr"
             // biome-ignore lint/a11y/noAutofocus: the window was opened to fill this in
-            autoFocus={cloud}
+            autoFocus={cloud || locked}
           />
         </label>
       )}
@@ -334,10 +339,10 @@ function Connect({ place }: { place: Place }) {
       ) : (
         doing.state === "trouble" && <Trouble place={place} doing={doing} />
       )}
-      {(!program || doing.state === "trouble") && (
+      {(!program || locked || doing.state === "trouble") && (
         <div className="buttons">
           <button type="submit" className="button main" disabled={busy}>
-            {t(program ? "add.again" : "add.connect")}
+            {t(program && !locked ? "add.again" : "add.connect")}
           </button>
         </div>
       )}

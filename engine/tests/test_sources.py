@@ -147,6 +147,21 @@ def test_lm_studio_is_told_to_hold_enough(live: Live) -> None:
     live(check)
 
 
+def test_lm_studio_with_a_key(live: Live) -> None:
+    async def check(world: World) -> None:
+        world.models.lmstudio_key = "sk-lm-invented"
+        assert "lmstudio" in (await world.http.get("/api/computer")).json()["running"], "it runs, and wants a key"
+        refused = await world.http.post("/api/sources", json={"kind": "lmstudio"})
+        assert refused.json()["problem"] == "wrong_key"
+        source = (await connect(world, kind="lmstudio", key="sk-lm-invented"))["source"]
+        reply = await ask(world, f"{source['id']}/echo")
+        assert said(reply) == "You said: Hello" and world.models.loaded == {"echo": 16_384}
+        await world.http.post("/api/pause", json={"on": True})
+        assert world.models.loaded == {}
+
+    live(check)
+
+
 def test_pausing_frees_other_programs_too_but_not_the_clouds(live: Live) -> None:
     async def check(world: World) -> None:
         ollama = (await connect(world, kind="ollama"))["source"]["id"]

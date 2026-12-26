@@ -254,6 +254,8 @@ export async function world(test, plan = {}) {
     },
     /** What the model "doer" does on its own idea: lines like `call tool_name {"a": 1}`. */
     orders: (text) => fetch(`${models}/orders`, { method: "POST", body: text }),
+    /** LM Studio answers only with this key from now on. */
+    lock: (key) => fetch(`${models}/lock`, { method: "POST", body: key }),
     log: async () => (await fetch(`${models}/log`)).json(),
     open: async (path = "") => {
       const other = watch(await context.newPage());

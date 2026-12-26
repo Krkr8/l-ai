@@ -124,6 +124,25 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("LM Studio asks for a key only when it wants one", async (t) => {
+    const w = await world(t, { model: "slow" });
+    const dialog = w.page.getByRole("dialog");
+    await w.lock("sk-lm-invented");
+    await add(w, "LM Studio");
+    await dialog.getByText("LM Studio is set to answer only with a key").waitFor();
+    assert.equal(await dialog.getByRole("alert").count(), 0, "nobody has typed a wrong one yet");
+    await w.page.screenshot({ path: `${shots}/lmstudio-key.png` });
+    await dialog.getByRole("button", { name: "Connect" }).click();
+    await dialog.getByRole("alert").filter({ hasText: "Enter the key first" }).waitFor();
+    await dialog.getByLabel("Key", { exact: true }).fill("sk-lm-other");
+    await dialog.getByRole("button", { name: "Connect" }).click();
+    await dialog.getByRole("alert").filter({ hasText: "LM Studio didn't accept this key" }).waitFor();
+    await dialog.getByLabel("Key", { exact: true }).fill("sk-lm-invented");
+    await dialog.getByRole("button", { name: "Connect" }).click();
+    await closed(w);
+    assert.deepEqual(w.problems, []);
+  });
+
   for (const [name, needsKey] of [
     ["OpenAI", true],
     ["Anthropic", true],
