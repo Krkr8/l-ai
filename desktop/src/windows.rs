@@ -119,6 +119,18 @@ fn theme(mode: &Value) -> Option<Theme> {
     }
 }
 
+/// How large everything is shown, as the person chose it: 1 is the usual size.
+pub fn zoom(app: &AppHandle) -> f64 {
+    chosen(app, "zoom").as_f64().unwrap_or(100.0) / 100.0
+}
+
+/// Like the zoom of a browser, so the page has room for everything at each size.
+pub fn enlarge(app: &AppHandle) {
+    for window in app.webview_windows().values() {
+        let _ = window.set_zoom(zoom(app));
+    }
+}
+
 pub fn dress(app: &AppHandle, mode: &Value) {
     let wanted = theme(mode);
     app.set_theme(wanted);
@@ -264,6 +276,7 @@ pub fn show(app: &AppHandle, target: WebviewUrl) {
         }
     };
     mend::watch(&window);
+    let _ = window.set_zoom(zoom(app));
     if let Some(place) = place {
         let screens: Vec<_> = window
             .available_monitors()

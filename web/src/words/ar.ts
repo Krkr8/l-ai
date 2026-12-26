@@ -1018,6 +1018,8 @@ export const ar: Words = {
   "settings.folder": "مجلد النماذج المنزّلة",
   "settings.folder_change": "تغيير",
   "desktop.title": "على سطح المكتب هذا",
+  "desktop.zoom": "الحجم",
+  "desktop.zoom_why": "حجم النص وكل شيء آخر في النافذة. يتغيّر أيضًا بالمفتاح Ctrl مع + أو −.",
   "desktop.keep": "الاستمرار في العمل عند إغلاق النافذة",
   "desktop.keep_tray": "يبقى L-Ai بجانب الساعة، فيفتح فورًا وتصلك رسائلك المجدولة.",
   "desktop.keep_no_tray":

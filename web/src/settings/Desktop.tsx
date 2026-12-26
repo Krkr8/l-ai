@@ -2,11 +2,13 @@ import { Power, X } from "lucide-react";
 import { useId, useState } from "react";
 import { Markdown } from "../markdown/Markdown";
 import { Toggle } from "../models/Picker";
+import { Choice } from "../pieces/Choice";
 import { CopyText } from "../pieces/Copy";
 import * as actions from "../state/actions";
 import { attempt } from "../state/page";
 import { useDesktop, useKnown } from "../state/store";
-import { t } from "../words";
+import { ZOOMS } from "../state/types";
+import { percent, t } from "../words";
 import { pressed, shown } from "./keys";
 
 /** What only the desktop app can do. In a browser there is nothing to see here. */
@@ -18,6 +20,18 @@ export function OnThisDesktop() {
   return (
     <section id="desktop">
       <h2>{t("desktop.title")}</h2>
+      <div className="setting">
+        <label htmlFor={`${base}-zoom`}>
+          {t("desktop.zoom")}
+          <small>{t("desktop.zoom_why")}</small>
+        </label>
+        <Choice
+          id={`${base}-zoom`}
+          value={settings.zoom}
+          options={ZOOMS.map((one) => ({ value: one, name: percent(one / 100) }))}
+          change={(zoom) => attempt(actions.changeSettings({ zoom }))}
+        />
+      </div>
       <div className="setting">
         <label htmlFor={`${base}-keep`}>
           {t("desktop.keep")}

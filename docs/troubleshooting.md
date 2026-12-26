@@ -18,6 +18,8 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./L-Ai_*.AppImage
 
 **L-Ai says that the file with your chats is damaged.** It started with empty data and kept the damaged file. If you have a backup, restore it under **Settings**, then **Backup**.
 
+**Everything is too small or too large.** Under **Settings**, then **On this desktop**, choose another **Size**, or press **Ctrl +** and **Ctrl −** in the window. **Ctrl 0** goes back to the usual size. In a browser, use the zoom of the browser.
+
 **I closed the window. Is it still running?** Yes, if **Keep running when the window is closed** is on. To end it, use **Quit L-Ai** in the menu of its icon beside the clock, or under **Settings**, then **On this desktop**. Some Linux desktops, such as GNOME, don't show such icons. Open L-Ai again to see its window.
 
 ## Models

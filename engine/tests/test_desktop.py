@@ -51,6 +51,19 @@ def test_not_every_key_can_be_taken(live: Live, keys: Any) -> None:
     live(check)
 
 
+def test_everything_in_the_window_can_be_larger(live: Live) -> None:
+    async def check(here: World) -> None:
+        here.engine.desktop.tell()
+        assert chosen(here)["zoom"] == 100
+        (await here.http.patch("/api/settings", json={"zoom": 150})).raise_for_status()
+        assert chosen(here)["zoom"] == 150
+        for odd in (155, 1000, "150", True, 125.0):
+            assert (await here.http.patch("/api/settings", json={"zoom": odd})).status_code == 400
+        assert chosen(here)["zoom"] == 150
+
+    live(check)
+
+
 def test_pausing_beside_the_clock(live: Live) -> None:
     async def check(here: World) -> None:
         here.engine.desktop.tell()

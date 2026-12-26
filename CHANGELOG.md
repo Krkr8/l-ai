@@ -11,11 +11,10 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - **Recently deleted** in the settings, under **Chats**: chats and projects that you deleted can be restored for seven days, or deleted for good at once. Until now, that was only possible for a few seconds.
 - A project can have files. Every chat in it can use what they say, without attaching them again.
 - The search finds words inside the files of messages and projects, and leads to where they are used.
-
 - **Think longer** can now be switched on and off for models of OpenAI, Google, OpenRouter and DeepSeek too, and their thoughts are shown above the reply.
-
 - **Room for a chat** in the settings, under the models: how much of a long chat a model on your computer can hold at once.
 - **Details** below a reply: how much the model read and wrote, how fast a model on your computer wrote it, and what it cost when the provider says so, as OpenRouter does.
+- **Size** in the settings of the desktop app, under **On this desktop**: how large the text and everything else in the window is. Ctrl with + and − changes it too.
 
 ### Changed
 

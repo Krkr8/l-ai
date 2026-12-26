@@ -71,7 +71,7 @@ pub fn close(app: &AppHandle) {
     }
 }
 
-/// The page says how much room it needs.
+/// The page says how much room it needs, in its own units: they grow with what the person chose.
 pub fn resize(app: &AppHandle, height: f64) {
     if let Some(window) = app.get_webview_window(QUICK) {
         let most = window
@@ -79,8 +79,13 @@ pub fn resize(app: &AppHandle, height: f64) {
             .ok()
             .flatten()
             .map_or(700.0, |screen| f64::from(screen.size().height) / screen.scale_factor() * 0.7);
-        let _ = window.set_size(LogicalSize::new(WIDTH + 2.0 * EDGE, height.clamp(60.0, most) + 2.0 * EDGE));
+        let zoom = windows::zoom(app);
+        let _ = window.set_size(size(height.clamp(60.0, most / zoom), zoom));
     }
+}
+
+fn size(height: f64, zoom: f64) -> LogicalSize<f64> {
+    LogicalSize::new((WIDTH + 2.0 * EDGE) * zoom, (height + 2.0 * EDGE) * zoom)
 }
 
 fn show(window: &WebviewWindow, token: Option<String>) {
@@ -117,9 +122,11 @@ pub fn open(app: &AppHandle, mut address: Url) {
         return;
     }
     let handle = app.clone();
+    let zoom = windows::zoom(app);
+    let first = size(HEIGHT, zoom);
     let mut builder = WebviewWindowBuilder::new(app, QUICK, WebviewUrl::External(address))
         .title("L-Ai quick box")
-        .inner_size(WIDTH + 2.0 * EDGE, HEIGHT + 2.0 * EDGE)
+        .inner_size(first.width, first.height)
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
@@ -142,6 +149,7 @@ pub fn open(app: &AppHandle, mut address: Url) {
     match windows::guarded(app, builder).build() {
         Ok(window) => {
             mend::watch(&window);
+            let _ = window.set_zoom(zoom);
             let app = app.clone();
             window.on_window_event(move |event| {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {

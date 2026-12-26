@@ -30,7 +30,7 @@ from .window import CantLookIn, Window
 
 THIS_COMPUTER = {  # settings that are about the computer L-Ai runs on
     "models_folder", "keys_in_file", "shortcut", "keep_running", "start_with_system", "look_for_updates",
-    "backup_folder", "weekly_backups",
+    "zoom", "backup_folder", "weekly_backups",
 }  # fmt: skip
 LONGEST = 1_000_000  # letters in one message
 LONGEST_QUOTE = 8000  # letters, also for what is said about it

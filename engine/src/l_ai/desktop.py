@@ -81,7 +81,7 @@ class Desktop:
             "start": self.settings["start_with_system"], "keep": self.settings["keep_running"],
             "prepare": self._box_is_used(), "told": self.store.setting("told_that_it_stays", False),
             "place": self.store.setting("window"), "updated": self.updated,
-            "mode": "system" if self.window.to else self.settings["mode"],
+            "mode": "system" if self.window.to else self.settings["mode"], "zoom": self.settings["zoom"],
         }  # fmt: skip
         if chosen != self._said:
             self._said = chosen

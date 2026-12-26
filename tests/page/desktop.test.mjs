@@ -34,6 +34,37 @@ describe("desktop", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("shows everything larger or smaller, from the settings and with the keys of a browser", async (t) => {
+    const w = await world(t, {});
+    const { page, engine } = w;
+    await page.evaluate(() => (location.hash = "#/settings/desktop"));
+    const size = page.getByRole("combobox", { name: "Size" });
+    const now = async (zoom) => {
+      await until(() => engine.desktop.zoom === zoom, `the shell to know about ${zoom}%`);
+      await size.getByText(`${zoom}%`, { exact: true }).waitFor();
+    };
+    await size.click();
+    await page.getByRole("option", { name: "125%" }).click();
+    await now(125);
+    // A browser has these keys already, so the page leaves them alone there.
+    await page.keyboard.press("Control+-");
+    await page.evaluate(() => (window.inDesktopApp = true));
+    await page.keyboard.press("Control+Equal");
+    await now(150);
+    await page.keyboard.press("Control+-");
+    await now(125);
+    await page.keyboard.press("Control+Digit0");
+    await now(100);
+    // At the end of the list nothing is left to change.
+    for (const zoom of [90, 80, 80]) {
+      await page.keyboard.press("Control+NumpadSubtract");
+      await now(zoom);
+    }
+    await page.keyboard.press("Control+NumpadAdd");
+    await now(90);
+    assert.deepEqual(w.problems, []);
+  });
+
   it("offers a newer version, and installs it after a click only", async (t) => {
     const w = await world(t, {});
     const { page, engine } = w;
