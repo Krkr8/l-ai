@@ -192,7 +192,11 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
         "focusin",
         (event) => event.target.matches("textarea") && window.keyboard(true),
       );
-      document.addEventListener("focusout", () => setTimeout(() => window.keyboard(false), 450)); // as late as there
+      const LATE = 450; // milliseconds, as there
+      document.addEventListener("focusout", () => {
+        window.told = performance.now() + LATE;
+        setTimeout(() => window.keyboard(false), LATE);
+      });
       const focus = HTMLElement.prototype.focus;
       HTMLElement.prototype.focus = function (how) {
         window.how = how;
@@ -206,7 +210,8 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
           await new Promise(requestAnimationFrame);
           await new Promise((done) => setTimeout(done)); // after it was drawn
           const left = talk.scrollHeight - talk.clientHeight - talk.scrollTop;
-          frames.push([Math.round(bottom.getBoundingClientRect().bottom), Math.round(left)]);
+          const early = window.told - performance.now(); // how long before the iPhone says that the keyboard goes
+          frames.push([Math.round(bottom.getBoundingClientRect().bottom), Math.round(left), early]);
         }
         return frames;
       };
@@ -249,10 +254,8 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.equal(await has(), false);
     film = await film;
     between(film, height - 336, height);
-    assert.ok(
-      film[Math.floor(film.length / 3)][0] > height - 100,
-      "it doesn't wait for the iPhone to say so",
-    );
+    const [, , early] = film.find(([bottom]) => bottom > height - 330);
+    assert.ok(early > 100, `it doesn't wait for the iPhone to say so: ${early} ms before`);
     assert.equal(await box.inputValue(), "Half a thought");
     assert.deepEqual(w.problems, []);
   });
