@@ -1291,6 +1291,14 @@ export const ar: Words = {
   "update.looking": "جارٍ البحث…",
   "update.newest": "لديك أحدث نسخة.",
   "update.done": "هذا الآن L-Ai {version}",
+  "report.title": "تفاصيل لبلاغ",
+  "report.short": "ما يساعد الآخرين على إيجاد الخطأ، دون أي شيء عنك.",
+  "report.show": "عرض التفاصيل",
+  "report.why":
+    "الإصدار، ونظامك، وعدد النماذج والموصلات من كل نوع، وآخر الأخطاء. بلا أسماء ولا مفاتيح ولا أي شيء من محادثاتك. لا يُرسل إلى أي مكان: أنت تنسخه وأنت تقرر.",
+  "report.copy": "نسخ",
+  "report.open": "الإبلاغ عن مشكلة",
+
   "settings.about": "النسخة والتحديثات",
   "settings.version": "L-Ai {version}",
   "settings.version_there": "L-Ai {version}. على الحاسوب الآخر: {there}",

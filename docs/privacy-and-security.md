@@ -24,7 +24,7 @@ L-Ai has no accounts, no server of its own, no tracking and no crash reports. Yo
 
 Each of these places sees your internet address, as with every website. What they do with what they get is written in their own terms.
 
-Usage numbers and error reports aren't sent anywhere, because L-Ai doesn't make any.
+Usage numbers and error reports aren't sent anywhere. When you want to report a problem, **Show details** in the settings puts together what helps to find it. You see it first, and copy it yourself.
 
 ## How your things are kept
 
@@ -32,7 +32,7 @@ Usage numbers and error reports aren't sent anywhere, because L-Ai doesn't make 
 - **Chats, files and the main file** are not encrypted by L-Ai. Other people with their own account on this computer can't open the folder, but whoever can use your account can read everything in it. Turn on the disk encryption of your system if you want protection from theft.
 - **Backups** are not encrypted either, unless you set a password for them under **Settings**, then **Backup**. They hold your chats, but no keys and no sign-ins. With a password, they are locked in the open format [age](https://age-encryption.org), and L-Ai keeps the password like a key, for the backups it makes every week. If you forget it, those backups can't be opened by anyone.
 - **Chats that you save as text files**, one by one or all at once, can be read by whoever gets the files. They have no password, even when your backups do.
-- **Logs** hold no chats and no keys. They can hold names of folders and models.
+- **Logs** hold no chats and no keys. They can hold names of folders and models. The list of errors for a report, `problems.log`, holds only what kind of error it was and where in the program it happened.
 - **What you typed but didn't send** stays on the device where you typed it, so that it's still there after a restart. A message that waits for the end of a reply is kept with its chat. Neither is in backups.
 - **Deleted chats** stay on the disk for seven days, in case you want them back. Then they are removed for good, with their files. So is a file that you take out of a project. **Recently deleted** in the settings, under **Chats**, lists them. There you can restore them, or remove them at once. Backups you made before still have them.
 - **Temporary chats** are kept only for as long as they are open. The search, the backups and other chats never see them. When you end one, when L-Ai quits, or 12 hours after its last message, it is removed at once, with its files, and its words are overwritten in the database. Three things stay: what it changed in your main file or a connector, the line about that change under **Activity**, and what a provider in the cloud keeps when you chose one of its models. A disk can hold older copies that no program can reach, so encrypt the disk if that matters to you.

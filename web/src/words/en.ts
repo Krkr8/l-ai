@@ -1220,6 +1220,14 @@ export const en = {
   "update.looking": "Looking…",
   "update.newest": "You have the newest version.",
   "update.done": "This is L-Ai {version} now",
+  "report.title": "Details for a report",
+  "report.short": "What helps others to find a mistake, without anything about you.",
+  "report.show": "Show details",
+  "report.why":
+    "The version, your system, how many models and connectors of each kind there are, and the last errors. No names, no keys, and nothing from your chats. It is sent nowhere: you copy it and decide.",
+  "report.copy": "Copy",
+  "report.open": "Report a problem",
+
   "settings.about": "Version and updates",
   "settings.version": "L-Ai {version}",
   "settings.version_there": "L-Ai {version}. On the other computer: {there}",

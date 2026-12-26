@@ -239,3 +239,26 @@ describe("chats", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(w.problems, []);
   });
 });
+
+it("the details for a report are shown before they are copied", async (t) => {
+  const { page, problems } = await world(t, {
+    model: "echo",
+    chats: [2, 2, 2],
+    page: { permissions: ["clipboard-read", "clipboard-write"] },
+  });
+  await page.locator(".side .chat").nth(2).waitFor();
+  const names = (await page.locator(".side .chat .open").allInnerTexts()).map((one) => one.trim());
+  await page.evaluate(() => (location.hash = "#/settings/about"));
+  await button(page, "Show details").click();
+  const sheet = page.getByRole("dialog");
+  const text = await sheet.locator("pre").innerText();
+  assert.match(text, /^L-Ai \d+\.\d+\.\d+, /);
+  assert.match(text, /Chats: 3, with 6 messages/);
+  assert.match(text, /Page: Mozilla/);
+  assert.ok(names.filter(Boolean).length > 1);
+  for (const name of names.filter(Boolean)) assert.ok(!text.includes(name), "no name of a chat");
+  await button(sheet, "Copy").click();
+  await sheet.getByText("Copied").waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text);
+  assert.deepEqual(problems, []);
+});

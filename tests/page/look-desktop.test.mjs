@@ -1,4 +1,4 @@
-// What the desktop app adds, in every style, light and dark: its settings, a newer version, and the quick box.
+// What the desktop app adds, in every style, light and dark: its settings, a newer version, the details for a report, and the quick box.
 import { everyLook } from "./looks.mjs";
 
 const update = {
@@ -27,6 +27,11 @@ everyLook("desktop", { model: "speaks" }, async (w, { small, mode, look }) => {
   await page.evaluate(() => document.getElementById("about").scrollIntoView());
   await look("newer");
   say({ update: { state: "none" } });
+  await page.getByRole("button", { name: "Show details" }).click();
+  await page.locator(".report").waitFor();
+  await look("report");
+  await page.keyboard.press("Escape");
+  await page.locator(".report").waitFor({ state: "detached" });
   if (small) return;
   const before = page.viewportSize();
   await page.setViewportSize({ width: 696, height: 560 });

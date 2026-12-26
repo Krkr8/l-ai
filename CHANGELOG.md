@@ -23,6 +23,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - **Temporary chat**, with the button at the top of a new chat: the search and backups leave it out, and it is gone for good when you end it or quit L-Ai. **Keep** makes a usual chat of it.
 - You can write and send the next message while a reply is still being written. It waits above the message box and goes when the reply is finished. Until then you can take it back or send it at once.
 - A page with all chats, where you archive, move or delete several at once. It opens with the button beside **Chats** in the sidebar.
+- **Show details** in the settings, under **Version and updates**: what helps others to find a mistake, to copy into a report. It has the version, your system and the last errors, and nothing about you.
 
 ### Changed
 

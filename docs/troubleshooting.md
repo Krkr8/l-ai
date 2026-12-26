@@ -72,12 +72,13 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./L-Ai_*.AppImage
 
 ## Look at the logs
 
-L-Ai writes down errors in two files in the folder `logs`, inside [the folder with your things](install.md#where-your-things-are):
+L-Ai writes down errors in these files in the folder `logs`, inside [the folder with your things](install.md#where-your-things-are):
 
 - `engine.log`: L-Ai itself
 - `model.log`: the program that runs model files, since its last start
+- `problems.log`: only the errors, without anything about you
 
-They hold no chats and no keys, but they can hold names of folders, models and computers. Read through them before you share them.
+The first two hold no chats and no keys, but they can hold names of folders, models and computers. Read through them before you share them.
 
 ## Start fresh, or try something without risk
 
@@ -95,4 +96,4 @@ $env:L_AI_DATA = "$HOME\l-ai-test"; & "$env:LOCALAPPDATA\L-Ai\l-ai.exe"
 
 ## Nothing helped
 
-[Open an issue](https://github.com/Krkr8/l-ai/issues/new/choose). Say what you did, what you saw and what you expected, with the version from **Settings**, then **About**.
+[Open an issue](https://github.com/Krkr8/l-ai/issues/new/choose). Say what you did, what you saw and what you expected, and add the details from **Settings**, then **Version and updates**, then **Show details**. They hold your version, your system and the last errors, and nothing about you.

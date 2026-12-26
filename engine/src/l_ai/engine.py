@@ -36,6 +36,7 @@ from .own.speech import Microphone, Speech
 from .projects import Projects
 from .remote import Remote
 from .replies import Replies
+from .report import Report
 from .scheduled import Scheduled, local_now
 from .search import Search
 from .server import build
@@ -120,6 +121,7 @@ class Engine:
         )  # fmt: skip
         self.api.backups = self.backups
         self.api.deleted = self.deleted
+        self.api.report = Report(self.store, self.sources, self.connectors, self.settings, self.desktop)
         self.api.speech = self.speech
         self.api.devices = self.devices
         self.devices_api = DevicesApi(self.devices)
