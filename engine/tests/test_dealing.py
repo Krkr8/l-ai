@@ -1172,7 +1172,8 @@ def test_a_named_day_is_told_with_what_stands_there(live: Live) -> None:
         # The list ends before that day, so it says nothing about it.
         await here.send(page, f"And {days(5)}?\ncall tasks_list_tasks {json.dumps({'due_to': days(4)})}")
         await page.finished()
-        assert f"{date.fromisoformat(days(5)).day} " not in sent(here).rpartition("for what the person asked: ")[2][:30]
+        about = sent(here).rpartition("for what the person asked: ")[2]
+        assert dates.named(date.fromisoformat(days(5))) not in about[:60]
 
     live(check)
 
