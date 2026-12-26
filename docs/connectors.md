@@ -6,6 +6,8 @@ A connector lets your assistant look things up and do things. Some [come with L-
 
 You find them in **Settings**, under **Connectors**, and can switch each of them off. A model gets only those that fit what you wrote.
 
+L-Ai sees that from the words of a message in English, German and Arabic. When you write in another language, the model gets all that are switched on, and decides itself. L-Ai can't tell then whether you asked for a search or a reminder, so each of them asks first.
+
 These only look, and are used without asking when you ask for something they know:
 
 - **Web** searches the web and reads pages. The words of a search go to [Parallel](https://parallel.ai), or to [Exa](https://exa.ai) when that doesn't answer. Both are search companies on the internet, and no account is needed. Pages are read from your computer, and through these two only when that fails. When you didn't ask for a search, it asks first. Addresses in your own network are never opened.
