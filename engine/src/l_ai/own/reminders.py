@@ -151,13 +151,15 @@ class Reminders:
     async def watch(self) -> None:
         while True:
             self._changed.clear()
+            pause: float = LOOK  # after a mistake too: what is due stays due, and would be tried without a break
             try:
                 if not self.asleep():
                     self.look()
+                    pause = self._pause()
             except Exception:
                 log.exception("the clock of the reminders")
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._changed.wait(), self._pause())
+                await asyncio.wait_for(self._changed.wait(), pause)
 
     def _pause(self) -> float:
         row = self.store.one("SELECT min(at) AS at FROM reminders WHERE told IS NULL")

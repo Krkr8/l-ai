@@ -264,13 +264,15 @@ class Scheduled:
         self._go_on()
         while True:
             self._changed.clear()
+            pause: float = LOOK  # after a mistake too: what is due stays due, and would be tried without a break
             try:
                 if not self.asleep():
                     self.look()
+                    pause = self._pause()
             except Exception:
                 log.exception("the clock of scheduled messages")
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._changed.wait(), self._pause())
+                await asyncio.wait_for(self._changed.wait(), pause)
 
     def _pause(self) -> float:
         now = self.now().replace(tzinfo=None)
