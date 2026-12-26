@@ -1,7 +1,7 @@
 """Talks to one connector.
 
 Only this module and `signing.py` know the MCP library. Loading it takes a moment, so nobody imports them before a
-connector is used.
+connector is used, and then with `outcomes.loaded` first.
 """
 
 import asyncio
@@ -15,7 +15,7 @@ from typing import Any, Literal
 
 import httpx2
 from mcp import Client
-from mcp.client.oauth import AuthorizationRequiredError, Challenge, OAuthError, OAuthUnavailableError
+from mcp.client.oauth import AuthorizationRequiredError, OAuthError, OAuthUnavailableError
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.exceptions import MCPError, RequestTimeoutError
@@ -32,6 +32,7 @@ from mcp.types import (
 
 from . import __version__, pictures
 from .models.base import is_this_computer, whole
+from .outcomes import Code, LinkProblem, Outcome
 from .words import visible
 
 log = logging.getLogger(__name__)
@@ -45,26 +46,6 @@ MOST_ABOUT_ONE = 300_000  # for the description of one tool
 MODERN = "2026-07-28"
 INVALID_PARAMS, METHOD_NOT_FOUND = -32602, -32601
 US = Implementation(name="L-Ai", version=__version__)
-
-Code = Literal[
-    "unreachable",
-    "not_there",  # something answers, but it isn't a connector
-    "slow",
-    "broken",
-    "sign_in",  # needs a sign-in
-    "sign_in_ended",  # had one, and it is over
-    "more_access",  # the sign-in doesn't allow this
-    "sign_in_away",  # the place where one signs in doesn't answer
-    "said_error",  # it answered with an error, which doesn't say whether something was changed
-]
-
-
-class LinkProblem(Exception):
-    def __init__(self, code: Code, detail: str = "", challenge: Challenge | None = None) -> None:
-        super().__init__(f"{code}: {detail}" if detail else code)
-        self.code: Code = code
-        self.detail = detail[:500]
-        self.challenge = challenge
 
 
 @dataclass(frozen=True)
@@ -80,16 +61,6 @@ class FoundTool:
 class Found:
     server: dict[str, Any]
     tools: list[FoundTool]
-
-
-@dataclass(frozen=True)
-class Outcome:
-    """How a call ended. `unsure` means that it may have happened all the same."""
-
-    state: Literal["done", "refused", "unsure", "not_sent"]
-    text: str = ""
-    problem: LinkProblem | None = None
-    pictures: tuple[bytes, ...] = ()  # PNG or JPEG, already made safe
 
 
 @dataclass

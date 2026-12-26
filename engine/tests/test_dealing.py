@@ -16,7 +16,7 @@ from conftest import Page, World, world
 from connector_server import days
 from l_ai import dates
 from l_ai.claims import called_late
-from l_ai.link import LinkProblem, Outcome
+from l_ai.outcomes import LinkProblem, Outcome
 from l_ai.questions import by_day
 from l_ai.remarks import STAYS
 

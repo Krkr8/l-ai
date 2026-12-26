@@ -15,13 +15,13 @@ from .builtin import SCREEN, Asker
 from .chats import Chats, NotFound
 from .connectors import Connectors
 from .origins import BUDGET, REFILL
+from .outcomes import LinkProblem, Outcome
 from .store import Store, new_id
 from .toolbox import Usable
 from .words import visible
 
 if TYPE_CHECKING:
     from .files import Files
-    from .link import Outcome
 
 SHOWN = 30_000  # letters of a result that are kept
 OPEN = ("asking", "running")
@@ -119,7 +119,7 @@ class Actions:
             data["problem"] = problem
         self.chats.set_part(row["chat"], row["message"], row["part"], data)
 
-    def finish(self, id: str, outcome: "Outcome") -> None:
+    def finish(self, id: str, outcome: Outcome) -> None:
         if outcome.pictures:
             self._keep_pictures(id, outcome.pictures)
         self.save(id, outcome.state, outcome.text, outcome.problem.code if outcome.problem else None)
@@ -182,8 +182,6 @@ class Actions:
 
     async def carry_out(self, id: str) -> None:
         """After a yes. Everything is checked once more, because much can have happened since the card was shown."""
-        from .link import LinkProblem, Outcome
-
         row = self.row(id)
         try:
             if problem := await self.connectors.look(row["connector"]):  # it may have become another tool

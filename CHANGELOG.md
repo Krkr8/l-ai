@@ -42,6 +42,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - A connector on the internet can no longer name a device in your home network as the place to sign in.
 - Reminders and scheduled messages go on after a mistake, such as a full disk. One could stop them until the next start.
 - In languages other than English, German and Arabic, the assistant can set reminders and use the weather, the calendar and its other tools too.
+- On a computer with a slow disk, L-Ai no longer stands still for some seconds when the assistant uses a tool for the first time.
 
 ## [0.4.0] - 2026-12-25
 
