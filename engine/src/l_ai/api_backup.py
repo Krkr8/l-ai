@@ -1,4 +1,4 @@
-"""What the page can ask about backups, and about saving chats as files."""
+"""What the page can ask about backups, about saving chats as files, and about chats from other assistants."""
 
 import asyncio
 from datetime import datetime
@@ -16,14 +16,18 @@ from .backup import TooNew
 from .backups import Backups, CantBackUp, _free
 from .chats import Chats
 from .export import file_name, markdown, write_all
+from .imports import Imports
 from .projects import Projects
 from .settings import Settings
 from .store import full
 
 
 class BackupApi:
-    def __init__(self, backups: Backups, chats: Chats, projects: Projects, settings: Settings) -> None:
+    def __init__(
+        self, backups: Backups, imports: Imports, chats: Chats, projects: Projects, settings: Settings
+    ) -> None:
         self.backups = backups
+        self.imports = imports
         self.chats = chats
         self.projects = projects
         self.settings = settings
@@ -39,6 +43,9 @@ class BackupApi:
             route("/backup/open", self.open, "POST", here=True),
             route("/backup/restore", self.restore, "POST", here=True),
             route("/backup/forget", self.forget, "POST", here=True),
+            route("/import/look", self.look_at_chats, "POST", here=True),
+            route("/import", self.bring_chats, "POST", here=True),
+            route("/import/stop", self.stop_bringing, "POST", here=True),
             route("/export", self.save_all, "POST", here=True),
             route("/chats/{chat}/markdown", self.download),
             route("/chats/{chat}/markdown", self.save, "POST", here=True),
@@ -87,10 +94,23 @@ class BackupApi:
         try:
             return JSONResponse(await work)
         except CantBackUp as error:
-            status = 404 if error.code == "gone" else 409 if error.code == "backup_busy" else 400
+            status = {"gone": 404, "backup_busy": 409, "import_busy": 409}.get(error.code, 400)
             raise Refused(error.code, status, {"detail": error.detail} if error.detail else None) from error
         except TooNew as error:
             raise Refused("backup_too_new") from error
+
+    # --- chats from other assistants
+
+    async def look_at_chats(self, request: Request) -> Response:
+        """The file itself is the body."""
+        return await self._done(self.imports.look(request.stream()))
+
+    async def bring_chats(self, request: Request) -> Response:
+        return await self._done(self.imports.bring(words(await body(request), "token", 100)))
+
+    async def stop_bringing(self, _: Request) -> Response:
+        self.imports.stop()
+        return JSONResponse({})
 
     # --- chats as files
 

@@ -6,11 +6,13 @@ import type {
   ActionState,
   Activity,
   Ahead,
+  Brought,
   Chat,
   Computer,
   Connector,
   ConnectorTool,
   Deleted,
+  Export,
   FileBrief,
   Found,
   Looked,
@@ -154,6 +156,10 @@ export const forgetBackup = (token: string) => ask("POST", "/backup/forget", { t
 /** In the app the file is saved where downloads go. Elsewhere the browser keeps it, from the address. */
 export const saveChat = (chat: string) => ask<Saved>("POST", `/chats/${chat}/markdown`);
 export const saveAllChats = () => ask<Saved & { chats: number }>("POST", "/export");
+/** Chats from another assistant: what is in the file, and then adding them. */
+export const lookAtExport = (file: Blob) => ask<Export>("POST", "/import/look", file);
+export const addExport = (token: string) => ask<Brought>("POST", "/import", { token });
+export const stopAdding = () => ask("POST", "/import/stop");
 export const chatFile = (chat: string) => `/api/chats/${chat}/markdown`;
 export type Saved = { path: string; name: string };
 export const search = (text: string) => ask<Found>("GET", `/search?q=${encodeURIComponent(text)}`);

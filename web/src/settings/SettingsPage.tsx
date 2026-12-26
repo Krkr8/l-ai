@@ -11,6 +11,7 @@ import { LANGUAGES, type Language, t, type Word } from "../words";
 import { Backups } from "./Backup";
 import { About, OnThisDesktop } from "./Desktop";
 import { OtherDevices } from "./Devices";
+import { ImportChats } from "./Import";
 import { Models } from "./Models";
 import { Speaking } from "./Speaking";
 
@@ -56,6 +57,7 @@ export function SettingsPage({ part }: { part: string | undefined }) {
             </button>
           </div>
           <SaveAll />
+          <ImportChats />
         </section>
         <Backups />
         <OnThisDesktop />

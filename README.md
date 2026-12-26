@@ -14,7 +14,7 @@ L-Ai is a desktop app for Windows and Linux. It is for people who want one quiet
 - **Speak instead of typing.** What you say is written down on your computer and goes nowhere else.
 - **Your tools.** Paste the address of any app that speaks [MCP](https://modelcontextprotocol.io), such as a task list, and your assistant can look things up there. It asks before every change and shows the exact values.
 - **One main file.** Write down what every chat should know. It is a plain Markdown file.
-- **The rest of it.** Projects, search in all chats, attached files, messages that come by themselves at a time you choose, a quick box over any window, backups, and an interface in English and Arabic.
+- **The rest of it.** Projects, search in all chats, attached files, messages that come by themselves at a time you choose, a quick box over any window, backups, chats brought along from ChatGPT or Claude, and an interface in English and Arabic.
 
 ![The six styles: Graphite, Onyx, Emerald, Burgundy, Petrol and Cognac](docs/images/styles.png)
 

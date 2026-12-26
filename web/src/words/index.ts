@@ -137,6 +137,10 @@ export const percent = (part: number) =>
 export const moment = (seconds: number) =>
   new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(seconds * 1000);
 
+/** Only the day, with its year. */
+export const day = (seconds: number) =>
+  new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(seconds * 1000);
+
 /** Such as 3.4 GB, counted like the makers of disks do. */
 export function size(bytes: number, exact = 1): string {
   const [value, unit] =

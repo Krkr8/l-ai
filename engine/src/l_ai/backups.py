@@ -177,13 +177,12 @@ class Backups:
 
     # --- restoring
 
-    async def take(self, content: AsyncIterator[bytes]) -> dict[str, Any]:
-        """Takes in a file that may be a backup, and says what is in it, or that it is locked. Nothing is restored
-        yet."""
+    async def receive(self, content: AsyncIterator[bytes]) -> str:
+        """Keeps a file from the page until the person decided about it. The answer names it from then on."""
         await asyncio.to_thread(self.uploads.mkdir, parents=True, exist_ok=True)
         await asyncio.to_thread(self._forget_old)
         token = secrets.token_hex(12)
-        path = self.uploads / f"{token}.zip"
+        path = self.upload(token)
         unfinished = path.with_suffix(".part")
         size = 0
         try:
@@ -193,14 +192,20 @@ class Backups:
                     if size > UPLOAD_LARGEST:
                         raise CantBackUp("too_big")
                     await asyncio.to_thread(file.write, part)
-            locked = await asyncio.to_thread(is_locked, unfinished)
-            unfinished.replace(self._locked(token) if locked else path)
+            unfinished.replace(path)
         except OSError as error:
             raise CantBackUp("no_room" if error.errno == errno.ENOSPC else "cant_write", str(error)) from error
         finally:
             unfinished.unlink(missing_ok=True)
-        if not locked:
+        return token
+
+    async def take(self, content: AsyncIterator[bytes]) -> dict[str, Any]:
+        """Takes in a file that may be a backup, and says what is in it, or that it is locked. Nothing is restored
+        yet."""
+        token = await self.receive(content)
+        if not await asyncio.to_thread(is_locked, self.upload(token)):
             return await self._look(token)
+        self.upload(token).replace(self._locked(token))
         known = await self.vault.get(SECRET) if self.protected else None
         if known:
             try:
@@ -212,7 +217,7 @@ class Backups:
 
     async def open(self, token: str, password: str) -> dict[str, Any]:
         """Says what is in a locked file. With a wrong password, the person can try once more."""
-        path, locked = self._upload(token), self._locked(token)
+        path, locked = self.upload(token), self._locked(token)
         if not locked.is_file():
             raise CantBackUp("gone")
 
@@ -244,7 +249,7 @@ class Backups:
 
     async def _look(self, token: str) -> dict[str, Any]:
         try:
-            plan = await asyncio.to_thread(read, self._upload(token))
+            plan = await asyncio.to_thread(read, self.upload(token))
         except Damaged as error:
             self.forget(token)
             log.info("not restored: %s", error)
@@ -274,22 +279,22 @@ class Backups:
                     self._typed.pop(one.stem, None)
 
     def forget(self, token: str) -> None:
-        self._upload(token).unlink(missing_ok=True)
+        self.upload(token).unlink(missing_ok=True)
         self._locked(token).unlink(missing_ok=True)
         self._typed.pop(token, None)
 
-    def _upload(self, token: str) -> Path:
+    def upload(self, token: str) -> Path:
         if not token.isalnum() or len(token) != 24:
             raise CantBackUp("gone")
         return self.uploads / f"{token}.zip"
 
     def _locked(self, token: str) -> Path:
-        return self._upload(token).with_suffix(".age")
+        return self.upload(token).with_suffix(".age")
 
     async def restore(self, token: str, take_main: bool | None) -> dict[str, Any]:
         """Saves how everything is now, then adds what is in the backup. [take_main]: the main file of the backup is
         used. None: only when the one here is still empty."""
-        path = self._upload(token)
+        path = self.upload(token)
         if not path.is_file():
             raise CantBackUp("gone")
         if self.busy:
@@ -373,7 +378,7 @@ class Restoring:
             for one in self.plan.projects:
                 self._project(one)
             for one in self.plan.files:
-                self._file(one)
+                self.file(one)
             for one in self.plan.projects:
                 self._project_files(one)
             today = self.store.one("SELECT id FROM chats WHERE kind = 'today' AND deleted_at IS NULL")
@@ -383,7 +388,7 @@ class Restoring:
                     one["today"] = False  # there is one chat for today, and it is the one here
                 elif one["today"]:
                     today_id = one["id"]
-                self._chat(one)
+                self.chat(one)
             for one in self.plan.scheduled:
                 self._scheduled(one)
             for one in self.plan.reminders:
@@ -464,7 +469,7 @@ class Restoring:
         )  # fmt: skip
         self.added["reminders"] += 1
 
-    def _file(self, one: dict[str, Any]) -> None:
+    def file(self, one: dict[str, Any]) -> None:
         if self.store.one("SELECT 1 FROM files WHERE id = ?", one["id"]):
             return
         self.store.run(
@@ -476,7 +481,7 @@ class Restoring:
             pass
         self.added["files"] += 1
 
-    def _chat(self, one: dict[str, Any]) -> None:
+    def chat(self, one: dict[str, Any]) -> None:
         id = one["id"]
         here = self.store.one("SELECT deleted_at FROM chats WHERE id = ?", id)
         project = one["project"]

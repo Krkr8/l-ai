@@ -1,6 +1,7 @@
 // Backups in every style, light and dark: the settings, what is in a file, the end, a broken file and damaged data.
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { chatgpt } from "./exports.mjs";
 import { everyLook } from "./looks.mjs";
 
 everyLook("backups", { model: "echo", chats: [4, 6] }, async (w, { mode, look }) => {
@@ -40,6 +41,17 @@ everyLook("backups", { model: "echo", chats: [4, 6] }, async (w, { mode, look })
   await look("no-backup");
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
+
+  await to("#/settings/chats");
+  const theirs = join(engine.data, `conversations ${mode}.json`);
+  writeFileSync(theirs, JSON.stringify([chatgpt(mode, "How long does bread rise?"), { mapping: {} }]));
+  await page.locator("#chats input[type=file]").setInputFiles(theirs);
+  await sheet.getByRole("button", { name: "Add chats" }).waitFor();
+  await look("import");
+  await sheet.getByRole("button", { name: "Add chats" }).click();
+  await page.getByText("1 chat added.").waitFor();
+  await page.locator("#chats").evaluate((one) => one.scrollIntoView({ block: "end" }));
+  await look("imported");
 
   // What the engine says after it had to put the data aside.
   await page.route("**/api/state", async (route) => {

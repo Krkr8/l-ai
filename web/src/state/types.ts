@@ -345,6 +345,32 @@ export type Looked = {
   main: "none" | "same" | "take" | "ask";
 };
 
+/** What is in a file from another assistant, before its chats are added. */
+export type Export = {
+  token: string;
+  /** ChatGPT, Claude, or both. */
+  source: string;
+  chats: number;
+  messages: number;
+  files: number;
+  /** How many of the chats are here already. */
+  here: number;
+  /** How many are empty or can't be understood. */
+  left: number;
+  first: number | null;
+  last: number | null;
+};
+
+/** What came of it. */
+export type Brought = {
+  chats: number;
+  messages: number;
+  files: number;
+  /** Files that weren't in it or can't be read. */
+  missing: number;
+  stopped: boolean;
+};
+
 /** What the desktop app around the page said about itself. */
 export type Desktop = {
   /** False in a browser. */
@@ -520,6 +546,8 @@ export type State = {
   local: Local;
   downloads: Download[];
   backup: Backup | null;
+  /** How many chats from another assistant were added so far, while that goes on. */
+  importing: { done: number; of: number } | null;
   /** The data couldn't be read at the start, and was kept aside. */
   damaged: { at: number; kept: string } | null;
   now: string;
@@ -552,6 +580,7 @@ export type Event =
   | { kind: "remote"; remote: Remote }
   | { kind: "devices"; devices: Devices }
   | { kind: "backup"; backup: Backup }
+  | { kind: "importing"; importing: State["importing"] }
   | { kind: "own_settings"; settings: Partial<Settings> }
   | { kind: "reload" }
   | { kind: "local"; local: Local }

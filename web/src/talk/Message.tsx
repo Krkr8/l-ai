@@ -230,6 +230,7 @@ function Reply({ message, free, signed }: Shown) {
           if (first.kind === "suggestion")
             return <Suggestion key={first.id} message={message.id} part={first} />;
           if (first.kind === "action") return <Action key={first.id} part={first} />;
+          if (first.kind === "file") return <Sent key={first.id} files={[first.data as FileBrief]} />;
           if (first.kind === "note") return <Note key={first.id} data={first.data ?? {}} />;
           return (
             <Steps key={first.id} parts={group} busy={arriving && (last || first.data?.state === "busy")} />

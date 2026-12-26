@@ -167,6 +167,7 @@ class Api:
         self.remote = remote
         self.window = window
         self.backups: Any = None  # set when everything is there
+        self.imports: Any = None
         self.speech: Any = None  # as well
         self.deleted: Any = None
         self.report: Any = None
@@ -219,6 +220,7 @@ class Api:
                 "devices": self.devices.as_data(),
                 "window": self.window.as_data(),
                 "backup": self.backups.as_data() if self.backups and not from_afar(request) else None,
+                "importing": self.imports.going if self.imports and not from_afar(request) else None,
                 "damaged": None if from_afar(request) else self.chats.store.setting("damaged"),
                 "places": places(),
                 "speech": self.speech.as_data(),
