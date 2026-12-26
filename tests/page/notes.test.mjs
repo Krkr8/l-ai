@@ -214,6 +214,15 @@ describe("the files of a project", { concurrency: process.env.CI ? 2 : 4 }, () =
     const { page } = w;
     const files = await garden(w);
     await files.waitFor();
+    let answers = () => {}; // the news that the project has the file often comes before the answer
+    const held = new Promise((done) => {
+      answers = done;
+    });
+    await page.route("**/api/projects/*/files", async (route) => {
+      const answer = await route.fetch();
+      await held;
+      await route.fulfill({ response: answer });
+    });
     const give = (event, to, name) =>
       page.evaluate(
         ([event, to, name]) => {
@@ -229,7 +238,9 @@ describe("the files of a project", { concurrency: process.env.CI ? 2 : 4 }, () =
     await page.locator(".project-files[data-dropping]").waitFor();
     assert.equal(await page.locator(".box[data-dropping]").count(), 0);
     await give("drop", ".project-files", "for all.txt");
-    await files.getByText("for all.txt").waitFor();
+    await files.locator(".chip:not([data-busy])").first().waitFor();
+    assert.equal(await files.getByRole("listitem").count(), 1, "shown once");
+    answers();
     await give("drop", ".project h1", "for one.txt");
     await page.locator(".box .chip").getByText("for one.txt").waitFor();
     assert.equal(await files.getByRole("listitem").count(), 1);

@@ -49,11 +49,11 @@ export function attach(place: string, files: File[], keep?: (file: FileBrief) =>
         const ready = await fitting(file);
         const kept = await actions.addUpload(ready.name, ready.content);
         if (kept.kind === "image") known(`/api/files/${kept.id}`, ready.content);
+        done({ file: kept }); // before it is kept: the news of that can be here sooner than the answer
         if (keep) {
           await keep(kept);
           setTimeout(() => drop(place, key), 1000); // by then it is shown where it belongs now
         }
-        done({ file: kept });
       } catch (error) {
         done({ problem: error instanceof Problem ? error.code : "unknown" });
       }
