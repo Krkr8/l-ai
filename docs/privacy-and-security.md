@@ -61,7 +61,7 @@ The protection makes leaks small and visible, not impossible. You should know it
 - **Your main file in disguise.** L-Ai recognises words of your main file in a lookup. If a model was tricked into rewriting them so that they can't be recognised, only the limit above holds them back.
 - **An app that changes its tools** is noticed within a minute, not at once. For up to 60 seconds, a tool you trusted as a lookup could already do something else.
 - **A connector's own answers** may be sent back to the same connector without a question.
-- **Addresses in your home network.** L-Ai doesn't check whether a public name leads to a device in your own network. Add only connectors you trust.
+- **Behind a proxy**, L-Ai can't see where a name leads. Without one, a connector on the internet can't send L-Ai to a device in your home network to sign in: the name is looked up first, and L-Ai doesn't go there. Connectors that run in your network themselves may do that.
 - **What an app does with what you send** is up to that app. The groups **Looks things up** and **Can change things** begin with what the app says about itself, so check them.
 
 For what matters most, use a model on your computer, and switch on **Ask before searching** for connectors that lead to the internet.

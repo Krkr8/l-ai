@@ -24,17 +24,18 @@ from mcp.client.oauth import (
 )
 
 from .models.base import is_this_computer
+from .network import LeadsInside, is_at_home, keep_outside, was_led_inside
 from .store import Store
 from .vault import Vault
 
 FIXED = "http://127.0.0.1:8750/callback"  # what people write down when they register L-Ai somewhere by hand
 BEGUN = 60 * 60  # seconds a sign-in may take
 ME = "me"  # there is one person, in one app
-_from_here = ContextVar("_from_here", default=False)  # whether the connector itself runs on this computer
+_asker = ContextVar("_asker", default="")  # the address of the connector that names the place to sign in
 
 
 class SignInProblem(Exception):
-    """[code]: needs_client_id, declined, too_late, port_taken, sign_in_away or no_sign_in."""
+    """[code]: needs_client_id, declined, too_late, port_taken, sign_in_away, sign_in_inside or no_sign_in."""
 
     def __init__(self, code: str, detail: str = "") -> None:
         super().__init__(code)
@@ -82,7 +83,6 @@ class Signing:
         self.vault = vault
         self.port = port
         self.where = where
-        self._local: set[str] = set()  # sign-ins of connectors on this computer, by their `state`
         self.app = OAuthApp(
             "L-Ai",
             store=Kept(vault),
@@ -107,7 +107,7 @@ class Signing:
     def _auth(self, connector: str, about: Where | None = None) -> UserAuth:
         about = about or self.where(connector)
         assert about is not None
-        _from_here.set(is_this_computer(about.address))
+        _asker.set(about.address)
         return self.app.auth(about.address, user_id=ME, account=connector)
 
     async def auth(self, connector: str, by_token: bool) -> httpx2.Auth:
@@ -130,14 +130,12 @@ class Signing:
         except PreRegistrationRequiredError as error:
             raise SignInProblem("needs_client_id", error.issuer) from error
         except OAuthUnavailableError as error:
-            raise SignInProblem("sign_in_away", str(error)) from error
+            raise SignInProblem("sign_in_inside" if was_led_inside(error) else "sign_in_away", str(error)) from error
         except OAuthError as error:
             raise SignInProblem("no_sign_in", str(error)) from error
         if not httpx2.URL(request.url).scheme == "https" and not is_this_computer(request.url):
             raise SignInProblem("no_sign_in", "not a safe address")
         state = httpx2.URL(request.url).params.get("state", "")
-        if is_this_computer(about.address):
-            self._local.add(state)
         await self.vault.keep(f"signing:{state}", connector, until=time.time() + BEGUN)
         return request.url
 
@@ -150,14 +148,16 @@ class Signing:
         if connector and about is None:
             raise SignInProblem("too_late")  # it was removed, so nobody needs the access any more
         # The browser comes back in a request of its own, which doesn't know yet where the connector is.
-        _from_here.set(httpx2.URL(address).params.get("state") in self._local)
+        _asker.set(about.address if about else "")
         try:
             done = await self.app.finish_authorization(address, user_id=ME, session_id=ME)
         except AuthorizationFailedError as error:
+            if was_led_inside(error):
+                raise SignInProblem("sign_in_inside") from error
             codes = {"access_denied": "declined", "network_error": "sign_in_away"}
             raise SignInProblem(codes.get(error.reason, "too_late"), error.reason) from error
         except OAuthUnavailableError as error:
-            raise SignInProblem("sign_in_away", str(error)) from error
+            raise SignInProblem("sign_in_inside" if was_led_inside(error) else "sign_in_away", str(error)) from error
         except OAuthError as error:
             raise SignInProblem("no_sign_in", str(error)) from error
         if connector and self.where(connector) is None:  # removed while the access was on its way
@@ -176,15 +176,24 @@ class Signing:
 
 
 def _client() -> httpx2.AsyncClient:
-    """For finding the place to sign in. A connector names it, so it must not lead into this computer or network."""
+    """For finding the place to sign in. A connector names it, so it must not lead into this computer or network.
+
+    Only one that is in this network itself may do that.
+    """
+    asker = _asker.get()
+    local = is_this_computer(asker)
 
     async def check(request: httpx2.Request) -> None:
-        if not _from_here.get() and _is_inside(request.url.host):
-            raise httpx2.ConnectError("An address inside this network was refused.", request=request)
+        if _is_inside(request.url.host):  # by its name, which works behind a proxy too
+            raise httpx2.ConnectError("refused", request=request) from LeadsInside()
 
-    return httpx2.AsyncClient(
-        timeout=httpx2.Timeout(20, connect=10), trust_env=not _from_here.get(), event_hooks={"request": [check]}
-    )
+    async def allowed() -> bool:
+        return bool(asker) and await is_at_home(asker)
+
+    timeout = httpx2.Timeout(20, connect=10)
+    if local:
+        return httpx2.AsyncClient(timeout=timeout, trust_env=False)
+    return keep_outside(httpx2.AsyncClient(timeout=timeout, event_hooks={"request": [check]}), allowed)
 
 
 def _is_inside(host: str) -> bool:

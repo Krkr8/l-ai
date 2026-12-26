@@ -54,6 +54,7 @@ flowchart LR
 | `local.py`, `catalog.py`, `downloads.py` | Running model files with llama.cpp, the suggested models, downloads with checksums                        |
 | `pictures.py`                            | Makes pictures that others sent small and safe, in a process of its own                                   |
 | `connectors.py`, `link.py`, `signing.py` | Connectors, the MCP protocol, signing in                                                                  |
+| `network.py`                             | Keeps addresses that somebody else names out of the person's own network                                  |
 | `builtin.py`, `own/`                     | What comes with L-Ai: the web, files, reminders, the calculator and the others, and hearing speech        |
 | `dealing.py`, `actions.py`               | What a reply does with tools: what happens at once, what waits for a click                                |
 | `origins.py`, `leaks.py`                 | Where the words of a lookup come from, and how much could be hidden in them                               |

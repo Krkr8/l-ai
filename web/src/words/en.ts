@@ -563,6 +563,8 @@ export const en = {
   "connect.too_late": "That took too long. Sign in again.",
   "connect.port_taken": "Another program uses port 8750, which signing in needs. Close it, then try again.",
   "connect.sign_in_away": "The place where you sign in to {name} can't be reached. Try again in a moment.",
+  "connect.sign_in_inside":
+    "{name} wants you to sign in at a device in your own network, though it isn't in your network itself. L-Ai didn't go there.",
   "connect.no_sign_in": "{name} wants a sign-in, but doesn't say where. It may need an access token.",
 
   "activity.title": "Activity",

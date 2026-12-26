@@ -23,7 +23,7 @@ PAGE = """<!doctype html><html lang="{language}" dir="{way}"><meta charset="utf-
 min-height:90vh;margin:0;padding:0 24px}}
 main{{max-width:26rem}}h1{{font-size:1.4rem;font-weight:600;margin:0 0 .4rem}}p{{margin:0;opacity:.75}}</style>
 <main><h1>{title}</h1><p>{text}</p></main></html>"""
-WHY_NOT = ("declined", "sign_in_away", "too_late")
+WHY_NOT = ("declined", "sign_in_away", "sign_in_inside", "too_late")
 
 
 class ConnectorsApi:

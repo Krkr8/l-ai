@@ -63,6 +63,7 @@ export function connectProblem(code: string, name = ""): string {
     too_late: "connect.too_late",
     port_taken: "connect.port_taken",
     sign_in_away: "connect.sign_in_away",
+    sign_in_inside: "connect.sign_in_inside",
     no_sign_in: "connect.no_sign_in",
     sign_in_ended: "connector.why_sign_in_ended",
     more_access: "connector.why_more_access",
