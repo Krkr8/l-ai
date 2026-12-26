@@ -525,7 +525,14 @@ export type State = {
   now: string;
 };
 
-export type Opened = { chat: Chat; messages: Message[]; now: string };
+/** The next message, written while a reply was being written. */
+export type Ahead = {
+  text: string;
+  files: FileBrief[];
+  quotes: { message: string; text: string; about: string }[];
+};
+
+export type Opened = { chat: Chat; messages: Message[]; ahead: Ahead | null; now: string };
 
 export type Event =
   | { kind: "anew" }
@@ -549,6 +556,7 @@ export type Event =
   | { kind: "reload" }
   | { kind: "local"; local: Local }
   | { kind: "download"; download: Download }
+  | { kind: "ahead"; chat: string; ahead: Ahead | null }
   | { kind: "path"; chat: string; messages: Message[] }
   | { kind: "message"; chat: string; message: Message }
   | { kind: "part"; chat: string; message: string; part: Part }

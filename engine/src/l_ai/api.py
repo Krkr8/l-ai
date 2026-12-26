@@ -11,7 +11,8 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from . import __version__
-from .chats import TEMPORARY, Chats, NotFound
+from .ahead import TooMuch
+from .chats import LONGEST, MOST_FILES, MOST_QUOTES, TEMPORARY, Chats, NotFound
 from .connectors import CantConnect, Connectors
 from .desktop import Desktop
 from .files import CantRead
@@ -32,10 +33,7 @@ THIS_COMPUTER = {  # settings that are about the computer L-Ai runs on
     "models_folder", "keys_in_file", "shortcut", "keep_running", "start_with_system", "look_for_updates",
     "zoom", "backup_folder", "weekly_backups",
 }  # fmt: skip
-LONGEST = 1_000_000  # letters in one message
 LONGEST_QUOTE = 8000  # letters, also for what is said about it
-MOST_QUOTES = 20
-MOST_FILES = 20
 Handler = Callable[[Request], Awaitable[Response]]
 
 
@@ -193,6 +191,8 @@ class Api:
             route("/deleted", self.forget_deleted, "DELETE"),
             route("/deleted/{id}", self.forget_deleted, "DELETE"),
             route("/chats/{chat}/messages", self.send, "POST"),
+            route("/chats/{chat}/ahead", self.send_ahead, "POST"),
+            route("/chats/{chat}/ahead", self.take_back, "DELETE"),
             route("/chats/{chat}/stop", self.stop, "POST"),
             route("/messages/{message}/edit", self.edit, "POST"),
             route("/messages/{message}/retry", self.retry, "POST"),
@@ -299,16 +299,19 @@ class Api:
         if project:
             self.projects.get(project)
         if "key" not in values:
-            return JSONResponse(self.chats.open(self.chats.create(model, project)), 201)
+            return JSONResponse(self._opened(self.chats.create(model, project)), 201)
         text, files = said(values)
         think, temporary = yes_no_or_nothing(values, "think"), bool(yes_no_or_nothing(values, "temporary"))
         if project and temporary:
             raise Refused("not_understood")  # a project is there to keep things
         chat = self.replies.begin(model, project, text, words(values, "key"), think, files, temporary)
-        return JSONResponse(self.chats.open(chat), 201)
+        return JSONResponse(self._opened(chat), 201)
+
+    def _opened(self, chat: str) -> dict[str, Any]:
+        return {**self.chats.open(chat), "ahead": self.replies.ahead.as_data(chat)}
 
     async def open_chat(self, request: Request) -> Response:
-        return JSONResponse(self.chats.open(request.path_params["chat"]))
+        return JSONResponse(self._opened(request.path_params["chat"]))
 
     async def change_chat(self, request: Request) -> Response:
         values = await body(request)
@@ -392,8 +395,16 @@ class Api:
         values = await body(request)
         text, files = said(values)
         key, quotes = words(values, "key"), quoted(values)
-        message = self.replies.send(request.path_params["chat"], text, key, files, quotes)
-        return JSONResponse({"message": message}, 201)
+        ahead = bool(yes_no_or_nothing(values, "ahead"))
+        message = self.replies.send(request.path_params["chat"], text, key, files, quotes, ahead)
+        return JSONResponse({"message": message}, 201 if message else 202)
+
+    async def send_ahead(self, request: Request) -> Response:
+        return JSONResponse({"message": await self.replies.go_ahead(request.path_params["chat"])}, 201)
+
+    async def take_back(self, request: Request) -> Response:
+        """What waited, so that the person can go on writing it."""
+        return JSONResponse({"ahead": self.replies.ahead.take(request.path_params["chat"])})
 
     async def edit(self, request: Request) -> Response:
         values = await body(request)
@@ -432,6 +443,8 @@ def _answers(handler: Handler) -> Handler:
             return JSONResponse(said, refused.status)
         except NotFound:
             return JSONResponse({"problem": "gone"}, 404)
+        except TooMuch:
+            return JSONResponse({"problem": "too_much_waits"}, 413)
         except Busy:
             return JSONResponse({"problem": "busy"}, 409)
         except NotAChoice:

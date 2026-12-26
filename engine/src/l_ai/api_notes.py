@@ -8,8 +8,8 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
-from .api import LONGEST, Refused, body, maybe, route, words
-from .chats import Chats, NotFound
+from .api import Refused, body, maybe, route, words
+from .chats import LONGEST, Chats, NotFound
 from .files import Files
 from .mainfile import CantSave, Changed, MainFile
 from .projects import CantAdd, Projects

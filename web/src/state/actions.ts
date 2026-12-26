@@ -5,6 +5,7 @@ import { keep } from "./store";
 import type {
   ActionState,
   Activity,
+  Ahead,
   Chat,
   Computer,
   Connector,
@@ -50,7 +51,11 @@ export async function startChat(
   return opened.chat.id;
 }
 
-export const send = (chat: string, writing: Writing) => ask("POST", `/chats/${chat}/messages`, writing);
+/** While a reply is being written, it waits, and goes when that is done. */
+export const send = (chat: string, writing: Writing) =>
+  ask("POST", `/chats/${chat}/messages`, { ...writing, ahead: true });
+export const sendAhead = (chat: string) => ask("POST", `/chats/${chat}/ahead`);
+export const takeBack = (chat: string) => ask<{ ahead: Ahead | null }>("DELETE", `/chats/${chat}/ahead`);
 export const stop = (chat: string) => ask("POST", `/chats/${chat}/stop`);
 /** [texts] are the person's own words: with quotes, one for each text that is there. */
 export const edit = (message: string, texts: string[]) => ask("POST", `/messages/${message}/edit`, { texts });

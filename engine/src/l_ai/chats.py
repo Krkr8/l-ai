@@ -16,6 +16,9 @@ State = Literal["writing", "waiting", "done", "stopped", "failed", "interrupted"
 KEEP_DELETED = 7 * 24 * 60 * 60  # seconds
 TEMPORARY = "temporary"  # the kind of a chat that isn't kept
 KEPT = "chats.deleted_at IS NULL AND chats.kind IS NOT 'temporary'"  # for whatever looks through all of them
+LONGEST = 1_000_000  # letters in one message
+MOST_FILES = 20  # along with one message
+MOST_QUOTES = 20
 
 # From the first message down, always following the version that is shown.
 PATH = """

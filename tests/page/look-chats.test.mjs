@@ -28,3 +28,27 @@ everyLook("chats", { model: "echo", chats: [2, 2, 2, 2, 2] }, async (w, { look }
   await page.locator(".reply:not([data-arriving])").waitFor();
   await look("temporary");
 });
+
+everyLook("next message", { model: "slow" }, async (w, { look }) => {
+  const { page } = w;
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await page.evaluate(() => (location.hash = "#/"));
+  await page.getByRole("textbox").fill("How do tides work?");
+  await send.click();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+  await page
+    .locator("input[type=file]")
+    .first()
+    .setInputFiles({
+      name: "harbour.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("High water at 6."),
+    });
+  await page.getByRole("textbox").fill("And why are there two of them every day, one higher than the other?");
+  await send.click();
+  await page.locator(".ahead").waitFor();
+  await page.getByRole("textbox").fill("Also");
+  await look("ahead");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.locator(".ahead").getByText("Not sent yet").waitFor();
+});

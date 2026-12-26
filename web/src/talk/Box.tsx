@@ -11,10 +11,21 @@ import { useChosen } from "../state/models";
 import { attempt, finding, freshModel, say } from "../state/page";
 import { get, Problem, useKnown } from "../state/store";
 import { problem, t } from "../words";
-import { added, addToDraft, draftOf, keepDraft, keepQuotes, quotesOf, TEMPORARY, useQuotes } from "./drafts";
+import {
+  added,
+  addToDraft,
+  draftOf,
+  keepDraft,
+  keepQuotes,
+  moveDraft,
+  quotesOf,
+  TEMPORARY,
+  useQuotes,
+} from "./drafts";
 import { Blind, Chips } from "./Files";
 import { Quoting } from "./Quote";
 import { Speak } from "./Speak";
+import { Waiting } from "./Waiting";
 
 const keyboard = matchMedia("(hover: hover) and (pointer: fine)");
 
@@ -68,10 +79,6 @@ export function Box({
   useEffect(() => {
     if (keyboard.matches && place !== undefined) goOn(area.current);
   }, [place]);
-  useEffect(() => {
-    if (!writing) setTrouble("");
-  }, [writing]);
-
   // "New chat" on the start page.
   useEffect(() => {
     const now = () => keyboard.matches && goOn(area.current);
@@ -130,7 +137,6 @@ export function Box({
   const send = async () => {
     const message = text.trim();
     if (!ready || sending) return;
-    if (writing) return setTrouble(t("box.wait"));
     setSending(true);
     await settled(place);
     const along = attachedAt(place);
@@ -153,11 +159,7 @@ export function Box({
         (await actions.startChat(writes, project, project || plain ? null : freshModel.get(), temporary));
       if (chat) await actions.send(chat, writes);
       key.current = { text: "", key: "" };
-      const since = draftOf(place);
-      if (!chat && since) {
-        keepDraft(to, since); // it goes along into the new chat
-        keepDraft(place, "");
-      }
+      if (!chat) moveDraft(place, to); // what was written and attached since then
       sent(to);
       // Sending it means having read what is said above.
       if (choice?.model.away && !get().settings.cloud_known)
@@ -200,6 +202,7 @@ export function Box({
         void send();
       }}
     >
+      {chat && <Waiting chat={chat} />}
       <Above chat={chat} project={project} />
       <Blind place={place} chat={chat} project={project} />
       {trouble && (
@@ -248,7 +251,7 @@ export function Box({
           />
           {!plain && <Picker chat={chat} project={project} />}
           <Speak key={place} busy={setSpeaking} heard={heard} />
-          {writing && chat ? (
+          {writing && chat && (
             <button
               key="stop"
               type="button"
@@ -259,13 +262,14 @@ export function Box({
             >
               <Square size={13} fill="currentColor" />
             </button>
-          ) : (
+          )}
+          {!(writing && chat && !ready) && (
             <button
               key="send"
               type="submit"
               className="round"
               aria-label={t("box.send")}
-              data-tip={t("box.send")}
+              data-tip={t(writing && chat ? "ahead.when" : "box.send")}
               disabled={!ready || sending}
             >
               <ArrowUp size={19} strokeWidth={2.25} />
