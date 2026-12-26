@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import catalog, computer, toolbox
 from .computer import GB
+from .outcomes import LinkProblem, Outcome, loaded
 from .own import NotThere, agenda, apps, past, saving, sums, weather
 from .own.agenda import Agenda
 from .own.folder import Folder
@@ -27,7 +28,6 @@ from .store import Store
 if TYPE_CHECKING:
     from .chats import Chats
     from .files import Files
-    from .link import Outcome
 
 log = logging.getLogger(__name__)
 
@@ -351,9 +351,7 @@ class BuiltIn:
                 return {**values, "name": saving.tidy(str(values["name"]))}, {"folder": str(self.saves_in())}
         return values, {}
 
-    async def call(self, tool: str, values: dict[str, Any], patience: float, asker: Asker = NOBODY) -> "Outcome":
-        from .link import LinkProblem, Outcome
-
+    async def call(self, tool: str, values: dict[str, Any], patience: float, asker: Asker = NOBODY) -> Outcome:
         try:
             match tool:
                 case "search_web":
@@ -437,9 +435,10 @@ class BuiltIn:
 
     # --- the web
 
-    async def _ask(self, where: str, tool: str, values: dict[str, Any], patience: float) -> "Outcome":
+    async def _ask(self, where: str, tool: str, values: dict[str, Any], patience: float) -> Outcome:
         import httpx2
 
+        await loaded()
         from . import link
 
         return await link.call(where, httpx2.Auth(), {}, tool, values, patience)
@@ -454,9 +453,7 @@ class BuiltIn:
             return ""
         return _passages(found.text)
 
-    async def _search(self, query: str, patience: float) -> "Outcome":
-        from .link import Outcome
-
+    async def _search(self, query: str, patience: float) -> Outcome:
         values = {"objective": query, "search_queries": [query]}
         if found := await self._parallel("web_search", values, patience / 2):
             return Outcome("done", found)
@@ -464,9 +461,8 @@ class BuiltIn:
         other = await self._ask(self.addresses.get("web", EXA), "web_search_exa", wanted, patience)
         return replace(other, text=_tidy(other.text))
 
-    async def _page(self, address: str, patience: float) -> "Outcome":
+    async def _page(self, address: str, patience: float) -> Outcome:
         """This computer reads it by itself. Only a page that shows nothing without a browser goes through a service."""
-        from .link import Outcome
         from .own import reader
 
         address = reader.public(address)
