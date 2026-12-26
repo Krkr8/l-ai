@@ -20,11 +20,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
 
+from . import office
 from .dates import MOST_DAYS
 from .files import LARGEST, LARGEST_TEXT
 
 FORMAT = "l-ai-backup"
-VERSION = 1
+VERSION = 2  # 1 for as long as a backup holds nothing that older versions of L-Ai don't know
 
 ID = re.compile(r"[0-9A-Za-z_-]{1,64}")
 HASH = re.compile(r"[0-9a-f]{64}")
@@ -44,7 +45,8 @@ ROOM = 200_000_000  # bytes that stay free on the disk
 # Settings that belong to the person, not to the computer. Folders, keys, the shortcut and whether the main file may
 # go to clouds stay as they are here.
 SETTINGS = ("name", "language", "style", "mode", "notify", "rest_after", "weekly_backups", "welcomed")
-TYPES = {"image/png": "image", "image/jpeg": "image", "application/pdf": "pdf", "text/plain": "text"}
+FIRST_TYPES = {"image/png": "image", "image/jpeg": "image", "application/pdf": "pdf", "text/plain": "text"}
+TYPES = {**FIRST_TYPES, **dict.fromkeys(office.TYPES, "text")}
 STEPS = ("summing_up", "fetching_program", "starting_model", "checking")
 NOTES = ("main_in_part", "file_in_part", "cant_see", "no_tools", "nothing_changed", "left_out", "too_long_to_finish",
          "switched_off", "out_of_reach", "from_before", "in_circles", "began_again", "waits", "is_off", "not_here",
@@ -659,8 +661,8 @@ def write(folder: Path, target: Path, main: str, settings: dict[str, Any], made_
     try:
         db.execute("BEGIN")
         with zipfile.ZipFile(unfinished, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as box:
-            counts = _write(db, folder / "files", box, main, settings)
-            head = {"format": FORMAT, "version": VERSION, "made_at": time.time(), "made_by": made_by, "counts": counts}
+            counts, version = _write(db, folder / "files", box, main, settings)
+            head = {"format": FORMAT, "version": version, "made_at": time.time(), "made_by": made_by, "counts": counts}
             box.writestr("backup.json", _json(head))
         unfinished.replace(target)
         return counts
@@ -677,7 +679,8 @@ def _json(value: Any) -> str:
 
 def _write(
     db: sqlite3.Connection, files: Path, box: zipfile.ZipFile, main: str, settings: dict[str, Any]
-) -> dict[str, int]:
+) -> tuple[dict[str, int], int]:
+    """How many of each kind, and the version of the format that this takes."""
     box.writestr("settings.json", _json(settings))
     box.writestr("main.md", main)
     rows = db.execute("SELECT * FROM projects WHERE deleted_at IS NULL ORDER BY created_at").fetchall()
@@ -737,13 +740,14 @@ def _write(
     for one in listed:
         for hash in (one["sha256"], *one["about"].get("pictures", [])):
             if hash not in written:
-                squeezed = one["type"] == "text/plain"  # pictures and PDFs are packed already
+                squeezed = one["type"] == "text/plain"  # all others are packed already
                 box.write(files / hash, f"files/{hash}", zipfile.ZIP_DEFLATED if squeezed else zipfile.ZIP_STORED)
                 written.add(hash)
-    return {
+    counts = {
         "chats": chats, "messages": messages, "projects": len(projects), "connectors": connectors, "files": len(listed),
         "scheduled": db.execute("SELECT count(*) FROM scheduled").fetchone()[0], "reminders": reminders,
     }  # fmt: skip
+    return counts, VERSION if any(one["type"] not in FIRST_TYPES for one in listed) else 1
 
 
 def _private(db: sqlite3.Connection) -> set[str]:

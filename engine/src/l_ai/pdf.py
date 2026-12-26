@@ -12,6 +12,8 @@ from typing import Any
 
 import pypdfium2  # type: ignore[import-untyped]
 
+from .children import limit_memory
+
 MOST_PAGES = 3000
 MOST_PICTURES = 10  # a model can't look at more of them in one go anyway
 LONG_SIDE = 1400  # pixels
@@ -32,13 +34,6 @@ def png(pixels: bytes, width: int, height: int, stride: int, channels: int) -> b
 def say(**what: Any) -> None:
     sys.stdout.buffer.write(json.dumps(what).encode() + b"\n")
     sys.stdout.buffer.flush()
-
-
-def limit_memory() -> None:
-    if sys.platform == "linux":
-        import resource
-
-        resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))
 
 
 def read(path: Path, folder: Path) -> None:

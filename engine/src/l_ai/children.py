@@ -18,6 +18,14 @@ def dependent() -> dict[str, Any]:
         return {}
 
 
+def limit_memory() -> None:
+    """For a program of ours that reads what somebody else made."""
+    if sys.platform == "linux":
+        import resource
+
+        resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))
+
+
 def environment() -> dict[str, str]:
     """What other programs get to know from us. An AppImage puts its own folders everywhere, where they would find
     libraries that don't fit this computer."""
