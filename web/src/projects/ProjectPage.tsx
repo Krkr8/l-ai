@@ -29,7 +29,10 @@ export function ProjectPage({ id }: { id: string }) {
 
 function Shown({ project }: { project: Project }) {
   const all = useKnown((known) => known.chats);
-  const chats = useMemo(() => all.filter((chat) => chat.project === project.id), [all, project.id]);
+  const chats = useMemo(
+    () => all.filter((chat) => chat.project === project.id && !chat.archived),
+    [all, project.id],
+  );
   const [menu, setMenu] = useState(false);
   const naming = renaming.use() === `top ${project.id}`;
   return (

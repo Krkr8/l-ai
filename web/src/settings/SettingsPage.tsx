@@ -39,6 +39,15 @@ export function SettingsPage({ part }: { part: string | undefined }) {
           <h2>{t("side.chats")}</h2>
           <div className="setting">
             <span>
+              {t("chats.title")}
+              <small>{t("chats.short")}</small>
+            </span>
+            <button type="button" className="button" onClick={() => go({ at: "chats" })}>
+              {t("chats.show")}
+            </button>
+          </div>
+          <div className="setting">
+            <span>
               {t("deleted.title")}
               <small>{t("deleted.short")}</small>
             </span>

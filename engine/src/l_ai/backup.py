@@ -531,7 +531,8 @@ def _chat(value: Any, where: str) -> dict[str, Any]:
         "where": where, "id": found.id("id"), "title": " ".join((found.text("title", 300) or "").split()),
         "project": found.id("project", need=False), "model": _model(found),
         "think": None if found.raw("think") is None else found.flag("think", False),
-        "pinned": found.flag("pinned", False), "today": found.flag("today", False), "created": created,
+        "pinned": found.flag("pinned", False), "archived": found.flag("archived", False),
+        "today": found.flag("today", False), "created": created,
         "updated": found.number("updated", at), "messages": messages,
     }  # fmt: skip
 
@@ -828,7 +829,8 @@ def _chat_out(
     return {
         "id": chat["id"], "title": chat["title"], "model": chat["model"],
         "think": None if chat["think"] is None else bool(chat["think"]), "pinned": chat["pinned_at"] is not None,
-        "today": chat["kind"] == "today", "created": chat["created_at"], "updated": chat["updated_at"],
+        "archived": chat["archived_at"] is not None, "today": chat["kind"] == "today", "created": chat["created_at"],
+        "updated": chat["updated_at"],
         "messages": ordered,
     }  # fmt: skip
 

@@ -1,5 +1,6 @@
 import { ChevronDown, Folder } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AllChats } from "./chats/AllChats";
 import { DeletedPage } from "./chats/DeletedPage";
 import { ActivityPage } from "./connectors/ActivityPage";
 import { Connect } from "./connectors/Connect";
@@ -106,6 +107,8 @@ export function App() {
         <ActivityPage />
       ) : here.at === "deleted" ? (
         <DeletedPage />
+      ) : here.at === "chats" ? (
+        <AllChats />
       ) : here.at === "connector" ? (
         <ConnectorPage id={here.connector} />
       ) : here.at === "today" || (here.chat && here.chat === today) ? (
@@ -285,6 +288,7 @@ function ChatTop({ chat }: { chat: string | null }) {
             </button>
           </ChatMenu>
         ))}
+      {found?.archived && <small className="soft">{t("chats.archive")}</small>}
     </Top>
   );
 }

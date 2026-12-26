@@ -484,10 +484,11 @@ class Restoring:
             project = None
         if here is None:
             self.store.run(
-                "INSERT INTO chats (id, title, titled_by, project, model, think, kind, pinned_at, created_at, "
-                "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO chats (id, title, titled_by, project, model, think, kind, pinned_at, archived_at, "
+                "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 id, one["title"], "person" if one["title"] else "nobody", project, self._model(one["model"]),
                 one["think"], "today" if one["today"] else None, one["updated"] if one["pinned"] else None,
+                one["updated"] if one["archived"] and not one["pinned"] else None,
                 one["created"], one["updated"],
             )  # fmt: skip
             self.added["chats"] += 1

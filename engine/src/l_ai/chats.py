@@ -77,6 +77,7 @@ class Chats:
             "model": row["model"],
             "think": None if row["think"] is None else bool(row["think"]),
             "pinned": row["pinned_at"] is not None,
+            "archived": row["archived_at"] is not None,
             "today": row["kind"] == "today",
             "updated": row["updated_at"],
             "writing": "writing" in busy,
@@ -117,26 +118,60 @@ class Chats:
 
     def change(self, chat: str, **values: Any) -> None:
         self.row(chat)
-        allowed = {"title", "titled_by", "project", "model", "think", "pinned_at"}
+        self._change(chat, values)
+        self.tell_chat(chat)
+
+    def _change(self, chat: str, values: dict[str, Any]) -> None:
+        allowed = {"title", "titled_by", "project", "model", "think", "pinned_at", "archived_at"}
         assert values.keys() <= allowed, values
+        # What is pinned stands on top of the list, and what is archived isn't in it.
+        for one, other in (("pinned_at", "archived_at"), ("archived_at", "pinned_at")):
+            if values.get(one):
+                values = {**values, other: None}
         names = ", ".join(f"{name} = ?" for name in values)
         self.store.run(f"UPDATE chats SET {names} WHERE id = ?", *values.values(), chat)
-        self.tell_chat(chat)
 
     def delete(self, chat: str) -> None:
         """Out of sight, and gone for good some time later, so that it can be taken back."""
         self.row(chat)
-        self.store.run("UPDATE chats SET deleted_at = ? WHERE id = ?", time.time(), chat)
+        self._delete(chat)
         self.hub.tell("chat_gone", chat=chat)
 
+    def _delete(self, chat: str) -> None:
+        self.store.run("UPDATE chats SET deleted_at = ? WHERE id = ?", time.time(), chat)
+
     def restore(self, chat: str) -> None:
+        self._restore(chat)
+        self.tell_chat(chat)
+
+    def _restore(self, chat: str) -> None:
         # There is one chat for today. When a new one was begun in the meantime, the old one comes back as a usual chat.
         self.store.run(
             "UPDATE chats SET kind = NULL WHERE id = ? AND EXISTS "
             "(SELECT 1 FROM chats WHERE kind = 'today' AND deleted_at IS NULL)", chat,
         )  # fmt: skip
         self.store.run("UPDATE chats SET deleted_at = NULL WHERE id = ?", chat)
-        self.tell_chat(chat)
+
+    def several(self, chats: list[str], deleted: bool | None, **values: Any) -> int:
+        """Changes, deletes or restores all of these at once, and tells about it once. Says how many there were.
+
+        One that is gone or stands somewhere else in the meantime is no reason to leave the others."""
+        there = {
+            row["id"]
+            for row in self.store.all(
+                "SELECT id FROM chats WHERE kind IS NOT 'today' AND (deleted_at IS NOT NULL) = ? "
+                "AND id IN (SELECT value FROM json_each(?))", deleted is False, json.dumps(chats),
+            )
+        }  # fmt: skip
+        with self.store.together():
+            for chat in there:
+                if deleted is None:
+                    self._change(chat, values)
+                else:
+                    (self._delete if deleted else self._restore)(chat)
+        gone = sorted(there) if deleted else []
+        self.hub.tell("chats", chats=[self.brief(chat) for chat in there if not deleted], gone=gone)
+        return len(there)
 
     def open(self, chat: str) -> dict[str, Any]:
         """Everything a page needs to show a chat, and the number of the last event that is part of it."""
@@ -207,6 +242,8 @@ class Chats:
             for position, (kind, text, data) in enumerate(parts or []):
                 self._insert_part(message, position, kind, text, data)
             self.store.run("UPDATE chats SET updated_at = ? WHERE id = ?", now, chat)
+            if role == "person":  # whoever writes in it isn't done with it
+                self.store.run("UPDATE chats SET archived_at = NULL WHERE id = ?", chat)
             self.index(message)
         return message
 

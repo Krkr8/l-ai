@@ -125,6 +125,7 @@ One chat:
 | `model`    | no     | The model for new replies in this chat                                                                                                         |
 | `think`    | no     | `true` or `false`: whether the model thinks first. Default: as usual for the model                                                             |
 | `pinned`   | no     | `true` pins the chat at the top. Default `false`                                                                                               |
+| `archived` | no     | `true` keeps the chat out of the list, but findable. Default `false`                                                                           |
 | `today`    | no     | `true` for the chat that collects scheduled messages. There is only one; when L-Ai has one already, this becomes a usual chat. Default `false` |
 
 ### Messages

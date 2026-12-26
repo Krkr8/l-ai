@@ -234,6 +234,16 @@ function take(number: number, event: Event) {
       return set({ downloads: withDownload(known.downloads, event.download) });
     case "chat":
       return set({ chats: withChat(known.chats, event.chat) });
+    case "chats": {
+      const talks = Object.fromEntries(
+        Object.entries(known.talks).filter(([chat]) => !event.gone.includes(chat)),
+      );
+      return set({
+        chats: event.chats.reduce(withChat, known.chats).filter((chat) => !event.gone.includes(chat.id)),
+        talks,
+        gone: known.gone + (event.gone.length ? 1 : 0),
+      });
+    }
     case "chat_gone": {
       const { [event.chat]: _, ...talks } = known.talks;
       return set({

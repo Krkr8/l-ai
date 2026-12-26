@@ -112,6 +112,12 @@ def yes_no_or_nothing(values: dict[str, Any], name: str) -> bool | None:
     return value
 
 
+def yes_or_no(values: dict[str, Any], name: str) -> bool:
+    if not isinstance(values.get(name), bool):
+        raise Refused("not_understood")
+    return bool(values[name])
+
+
 def from_afar(request: Request) -> bool:
     """Whether this comes from another device of the person."""
     return bool(request.scope.get("from_afar"))
@@ -178,6 +184,7 @@ class Api:
             route("/window/search", self.search_window, "POST", here=True),
             route("/damaged/seen", self.damaged_seen, "POST", here=True),
             route("/chats", self.new_chat, "POST"),
+            route("/chats/several", self.change_several, "POST"),
             route("/chats/{chat}", self.open_chat),
             route("/chats/{chat}", self.change_chat, "PATCH"),
             route("/chats/{chat}", self.delete_chat, "DELETE"),
@@ -317,6 +324,10 @@ class Api:
             changes["think"] = yes_no_or_nothing(values, "think")
         if "pinned" in values:
             changes["pinned_at"] = time.time() if values["pinned"] is True else None
+        if "archived" in values:
+            changes["archived_at"] = time.time() if yes_or_no(values, "archived") else None
+            if changes["archived_at"] and self.chats.row(chat)["kind"] == "today":
+                raise Refused("not_understood")  # it has a place of its own
         if not changes:
             raise Refused("not_understood")
         self.chats.change(chat, **changes)
@@ -329,6 +340,28 @@ class Api:
         self.replies.actions.drop(chat)
         self.chats.delete(chat)
         return JSONResponse({})
+
+    async def change_several(self, request: Request) -> Response:
+        """Archives, moves, deletes or restores all the chats that are named."""
+        values = await body(request)
+        chats = values.get("chats")
+        if not isinstance(chats, list) or not chats or not all(isinstance(one, str) for one in chats):
+            raise Refused("not_understood")
+        changes: dict[str, Any] = {}
+        if "archived" in values:
+            changes["archived_at"] = time.time() if yes_or_no(values, "archived") else None
+        if "project" in values:
+            changes["project"] = maybe(values, "project")
+            if changes["project"]:
+                self.projects.get(changes["project"])
+        deleted = yes_or_no(values, "deleted") if "deleted" in values else None
+        if (deleted is None) == (not changes):  # one or the other
+            raise Refused("not_understood")
+        if deleted:
+            for chat in chats:
+                await self.replies.stop(chat)
+                self.replies.actions.drop(chat)
+        return JSONResponse({"changed": self.chats.several(chats, deleted, **changes)})
 
     async def restore_chat(self, request: Request) -> Response:
         self.chats.restore(request.path_params["chat"])

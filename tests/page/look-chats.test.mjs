@@ -8,6 +8,10 @@ everyLook("chats", { model: "echo", chats: [2, 2, 2, 2, 2] }, async (w, { look }
     const { chats } = await (await fetch("/api/state")).json();
     for (const one of chats.slice(0, 2)) await fetch(`/api/chats/${one.id}`, { method: "DELETE" });
   });
+  await to("#/chats");
+  await page.getByRole("checkbox", { name: "Choose all" }).waitFor();
+  await page.locator(".many input").first().check();
+  await look("all-chats");
   await to("#/deleted");
   await page.locator(".deleted li").nth(1).waitFor();
   await look("deleted");
