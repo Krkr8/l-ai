@@ -679,6 +679,10 @@ export const en = {
   "welcome.name": "What should your assistant be called?",
   "welcome.name_why": "You can change this at any time.",
   "welcome.look": "Choose a look",
+  "welcome.backup": "Keep your chats safe",
+  "welcome.backup_why":
+    "L-Ai can save everything in one file every week, so you can go back to it when something breaks. The last 4 stay in this folder. A folder on another disk is the safest.",
+  "welcome.backup_yes": "Save every week",
   "welcome.model": "Give {name} a model",
   "welcome.model_why":
     "The model does the thinking and writing. This one runs on your computer, so your chats stay here and nothing has to be paid.",

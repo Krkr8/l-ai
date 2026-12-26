@@ -57,6 +57,9 @@ everyLook("the look", { model: "rich", chats: [6, 4, 2, 8] }, async (w, { small,
   await page.getByRole("heading", { name: "Choose a look" }).waitFor();
   await look("welcome-look");
   await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("heading", { name: "Keep your chats safe" }).waitFor();
+  await look("welcome-backup");
+  await page.getByRole("button", { name: "Decide later" }).click();
   await page.getByRole("button", { name: "Start" }).waitFor();
   await look("welcome-ready");
   const { model } = await page.evaluate(async () => (await (await fetch("/api/state")).json()).settings);

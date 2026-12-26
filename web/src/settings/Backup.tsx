@@ -23,9 +23,36 @@ export function Backups() {
   );
 }
 
+/** Where the backups go. Another disk is a better place than this one, so it can be chosen here. */
+export function Folder({ folder }: { folder: string }) {
+  const [choosing, setChoosing] = useState(false);
+  return (
+    <>
+      <div className="setting">
+        <span>
+          {t("backup.folder")}
+          <small>
+            <bdi>{folder}</bdi>
+          </small>
+        </span>
+        <button type="button" className="button" onClick={() => setChoosing(true)}>
+          {t("settings.folder_change")}
+        </button>
+      </div>
+      <Sheet open={choosing} close={() => setChoosing(false)} title={t("backup.folder")}>
+        <Files
+          want="folder"
+          pick={async (path) => {
+            if (await attempt(actions.changeSettings({ backup_folder: path }))) setChoosing(false);
+          }}
+        />
+      </Sheet>
+    </>
+  );
+}
+
 function Here({ backup }: { backup: Backup }) {
   const weekly = useKnown((known) => known.settings.weekly_backups);
-  const [choosing, setChoosing] = useState(false);
   const [made, setMade] = useState<actions.Saved>();
   const [file, setFile] = useState<File>();
   const picking = useRef<HTMLInputElement>(null);
@@ -38,17 +65,7 @@ function Here({ backup }: { backup: Backup }) {
   return (
     <>
       <p className="soft">{t("backup.what")}</p>
-      <div className="setting">
-        <span>
-          {t("backup.folder")}
-          <small>
-            <bdi>{backup.folder}</bdi>
-          </small>
-        </span>
-        <button type="button" className="button" onClick={() => setChoosing(true)}>
-          {t("settings.folder_change")}
-        </button>
-      </div>
+      <Folder folder={backup.folder} />
       <div className="setting">
         <label htmlFor={`${base}-weekly`}>
           {t("backup.weekly")}
@@ -96,14 +113,6 @@ function Here({ backup }: { backup: Backup }) {
       ) : (
         backup.last && <p className="soft">{t("backup.last", { when: moment(backup.last) })}</p>
       )}
-      <Sheet open={choosing} close={() => setChoosing(false)} title={t("backup.folder")}>
-        <Files
-          want="folder"
-          pick={async (path) => {
-            if (await attempt(actions.changeSettings({ backup_folder: path }))) setChoosing(false);
-          }}
-        />
-      </Sheet>
       <Sheet open={file !== undefined} close={() => setFile(undefined)} title={t("backup.restore_title")}>
         {file && <Restore file={file} close={() => setFile(undefined)} />}
       </Sheet>

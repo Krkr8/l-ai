@@ -15,6 +15,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - **Room for a chat** in the settings, under the models: how much of a long chat a model on your computer can hold at once.
 - **Details** below a reply: how much the model read and wrote, how fast a model on your computer wrote it, and what it cost when the provider says so, as OpenRouter does.
 - **Size** in the settings of the desktop app, under **On this desktop**: how large the text and everything else in the window is. Ctrl with + and − changes it too.
+- The first start offers to save everything in a backup every week. It stays off until you want it.
 
 ### Changed
 
