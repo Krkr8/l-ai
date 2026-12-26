@@ -24,9 +24,9 @@ import {
   useQuotes,
 } from "./drafts";
 import { Blind, Chips } from "./Files";
+import { NextMessage } from "./NextMessage";
 import { Quoting } from "./Quote";
 import { Speak } from "./Speak";
-import { Waiting } from "./Waiting";
 
 const keyboard = matchMedia("(hover: hover) and (pointer: fine)");
 
@@ -212,7 +212,7 @@ export function Box({
         void send();
       }}
     >
-      {chat && <Waiting chat={chat} />}
+      {chat && <NextMessage chat={chat} />}
       <Above chat={chat} project={project} />
       <Blind place={place} chat={chat} project={project} />
       {trouble && (

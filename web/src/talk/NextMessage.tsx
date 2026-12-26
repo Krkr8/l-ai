@@ -20,7 +20,7 @@ async function takeBack(chat: string) {
 }
 
 /** The next message, written while a reply was being written. It stands above the message box until it goes. */
-export function Waiting({ chat }: { chat: string }) {
+export function NextMessage({ chat }: { chat: string }) {
   const ahead = useKnown((known) => known.talks[chat]?.ahead);
   const comes = useKnown((known) => {
     const about = known.chats.find((one) => one.id === chat);
