@@ -96,7 +96,7 @@ def test_a_changed_or_shortened_file_is_noticed() -> None:
         data[:payload],
         data[: payload - 3],
         data + b"more",
-        data[: payload + 5] + b"?" + data[payload + 6 :],
+        data[: payload + 5] + bytes([data[payload + 5] ^ 1]) + data[payload + 6 :],
         data[:payload] + data[payload + piece : payload + 2 * piece] + data[payload : payload + piece],
         data.replace(b"-> scrypt", b"-> screpy"),
         b"",
