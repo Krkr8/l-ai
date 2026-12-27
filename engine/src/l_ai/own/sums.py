@@ -5,7 +5,7 @@ import math
 import operator
 import re
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from typing import Any
@@ -166,11 +166,20 @@ def _shown(value: Number) -> str:
 # --- days
 
 
-def days(start: str, end: str = "", add: dict[str, int] | None = None) -> str:
-    """What lies between two days, or which day it is some time later."""
-    first = _day(start)
-    lines = []
+def days(start: str, end: str = "", add: dict[str, int] | None = None, today: date | None = None) -> str:
+    """What lies between two days, or which day it is some time later. One day alone is counted from today."""
+    first, lines = _day(start), []
     add = {name: count for name, count in (add or {}).items() if count}
+    if not end and not add:
+        # Small models forget the other day, and then make up a number. An error makes them try again.
+        today = today or datetime.now().date()
+        if first == today:
+            raise NotThere(
+                f"Nothing was counted: {dates.named(first)} is today, and the other day is missing. Find out which day "
+                "is meant, then call this again with it as the end. Never guess the number of days."
+            )
+        first, end = today, str(first)
+        lines.append("Only one day was given, so this is counted from today.")
     if end:
         last = _day(end)
         count = (last - first).days
@@ -192,7 +201,7 @@ def days(start: str, end: str = "", add: dict[str, int] | None = None) -> str:
             raise NotThere("That day is too far away.") from error
         said = ", ".join(f"{count:+} {name}" for name, count in add.items())
         lines.append(f"{dates.named(first)}, {said}: {dates.named(moved)} ({moved})")
-    return "\n".join(lines) or f"{first} is a {dates.named(first)}"
+    return "\n".join(lines)
 
 
 def _day(text: str) -> date:
