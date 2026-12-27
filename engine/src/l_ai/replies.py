@@ -56,14 +56,16 @@ PAUSE = 0.04  # seconds between two writes: fast enough to look steady, slow eno
 MOST_ROUNDS = 12  # of asking for tools, before the model has to answer
 MOST_IDLE = 3  # of them one after the other in which nothing was looked up or asked
 SYSTEM = (
-    "You are {name}, a helpful assistant. Answer in the language of the person. Be clear and to the point. "
-    "Use Markdown where it helps. If you don't know something, say so. Today is {today}."
+    "You are {name}, a helpful assistant. Answer in the language of the person's last message, unless they ask for "
+    "another one. Be clear and to the point. Use Markdown where it helps. If you don't know something, say so. Today "
+    "is {today}."
 )
 WHICH = 'The AI model that writes this answer is "{model}". You are this one and no other.'
 MAIN = (
     "What the person wrote for all chats, about themselves and what they wish for:\n"
     "<main_file>\n{text}\n</main_file>\n"
-    "Take it as known, like a friend would. Use it where it helps, and don't mention where you know it from."
+    "Take it as known, like a friend would. Use it where it helps, and don't mention where you know it from. "
+    "The language it is written in says nothing about the language of your answer."
 )
 PROJECT = 'This chat belongs to the project "{name}". What the person wants in all chats of this project:\n{text}'
 MATERIAL = (
