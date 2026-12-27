@@ -38,6 +38,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 ### Fixed
 
 - **In 10 minutes** under a reminder that comes every day no longer makes a second one that comes every day.
+- On a slow phone, the end of a chat stays above the message box while the keyboard comes and goes. For a moment, it slipped below it.
 - From another device, a model source can no longer be removed together with its key. That is done on the computer itself, like adding one.
 - The newest models of OpenAI and Google can use connectors and the other tools of L-Ai.
 - An answer of a cloud model that thinks a lot no longer ends early or stays empty.

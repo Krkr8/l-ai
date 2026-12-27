@@ -19,6 +19,15 @@ export function fitAboveKeyboard() {
   let still: ReturnType<typeof setTimeout> | undefined;
   let scrolling = false;
   let leaves: ReturnType<typeof setTimeout> | undefined; // set while the keyboard goes
+  const stands = () => {
+    // A slow phone draws the first picture late, and everything after it too.
+    if (page.getAnimations({ subtree: true }).some(changesHeight)) {
+      still = setTimeout(stands, 30);
+      return;
+    }
+    delete dataset.moving;
+    if ("keyboard" in dataset) document.activeElement?.scrollIntoView({ block: "nearest" });
+  };
   const makeRoom = () => {
     if (seen.scale > 1.01) return; // somebody looks at something more closely
     // Not `innerHeight`: while the keyboard opens, an iPhone gives the part that is seen there too.
@@ -29,10 +38,7 @@ export function fitAboveKeyboard() {
       dataset.moving = scrolling && !keyboard ? "scrolling" : "together";
       scrolling = false;
       clearTimeout(still);
-      still = setTimeout(() => {
-        delete dataset.moving;
-        if ("keyboard" in dataset) document.activeElement?.scrollIntoView({ block: "nearest" });
-      }, MOVING);
+      still = setTimeout(stands, MOVING);
     }
     if (keyboard) {
       style.setProperty("--seen", `${seen.height}px`);
@@ -67,6 +73,8 @@ export function fitAboveKeyboard() {
     scrolling = true;
   });
 }
+
+const changesHeight = (one: Animation) => one instanceof CSSTransition && one.transitionProperty === "height";
 
 /** An iPhone pushes the whole page up to show a field that is touched. The page makes room by itself. */
 function writeInPlace(event: MouseEvent) {
