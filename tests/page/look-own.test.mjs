@@ -6,7 +6,7 @@ const plan = {
   model: "doer",
   connectors: {},
   programs: true,
-  voice: true,
+  voice: 60, // until it is stopped
   ...(chromium
     ? { speech: "Hello", args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] }
     : {}),
@@ -53,6 +53,7 @@ everyLook("own tools", plan, async (w, { mode, look }) => {
     await page.locator(".reply").last().getByRole("button", { name: "Read aloud" }).click();
     await page.locator("[data-reading]:not([aria-busy])").waitFor();
     await look("own-reading");
+    await page.getByRole("button", { name: "Stop reading" }).click();
   }
   await to("#/settings/aloud");
   await page.locator("#aloud").getByRole("combobox").waitFor();

@@ -94,12 +94,13 @@ def main() -> None:
         (home / PROGRAM).write_text(f"{script}print({said!r} if size > 20_000 else '')\n", "utf-8")
         (home / PROGRAM).chmod(0o755)
     if plan.get("voice"):
-        voice(folder / "voice")
+        voice(folder / "voice", plan["voice"])
     store.close()
 
 
-def voice(folder: Path) -> None:
-    """A stand-in for what reads aloud. It hums for as long as the text would take, and writes down what it got."""
+def voice(folder: Path, least: float) -> None:
+    """A stand-in for what reads aloud. It hums for as long as the text would take, or for so many seconds when
+    something is looked at meanwhile, and writes down what it got."""
     for path in (folder / f"sherpa-onnx-{VOICE}" / LIBRARY, folder / "supertonic-3" / FILES["vocoder"]):
         path.parent.mkdir(parents=True)
         path.touch()
@@ -110,7 +111,7 @@ for line in sys.stdin.buffer:
     with open({str(folder / "asked")!r}, "a", encoding="utf-8") as asked:
         asked.write(line.decode())
     said = json.loads(line)
-    seconds = 0.2 + len(said["text"]) / 60
+    seconds = max({least if least is not True else 0}, 0.2 + len(said["text"]) / 60)
     out = io.BytesIO()
     with wave.open(out, "wb") as file:
         file.setparams((1, 2, 44100, 0, "NONE", ""))
