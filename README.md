@@ -64,13 +64,13 @@ More about both files, about updates and about removing L-Ai: [Install](docs/ins
 2. Choose a model. **Download** gets the suggested one, which runs on your computer and costs nothing. It is 2 to 7 GB. Under **Other ways** you can use a model you already have, or a cloud. Then click **Start**.
 3. Write something. The first answer can take a minute or more, because L-Ai fetches the program that runs models once.
 
-Then have a look at the **Main file** in the sidebar, and write a few lines about yourself. In **Settings** you also find the keys for the quick box, under **On this desktop**, and **Backup**.
+Then have a look at the **Main file** in the sidebar, and write a few lines about yourself. In **Settings** you also find the keys for the quick box, under **General**, and the backups, under **Chats and backup**.
 
-When you close the window, L-Ai keeps running, so that your scheduled messages arrive. In **Settings**, under **On this desktop**, you can change that, or end L-Ai with **Quit L-Ai**.
+When you close the window, L-Ai keeps running, so that your scheduled messages arrive. In **Settings**, under **General**, you can change that, or end L-Ai with **Quit L-Ai**.
 
 ## Bring your own model
 
-Open **Settings**, scroll to **Models** and click **Add a model**.
+Open **Settings**, then **Models**, and click **Add a model**.
 
 | You have                                       | Choose                                                     |
 | ---------------------------------------------- | ---------------------------------------------------------- |
@@ -85,7 +85,7 @@ Details, and which models suit which computer: [Models](docs/models.md).
 
 Searching the web, reading a folder and looking at the computer [come with L-Ai](docs/connectors.md#what-comes-with-l-ai). For everything else:
 
-1. Open **Settings**, scroll to **Connectors** and click **Add a connector**.
+1. Open **Settings**, then **Connectors**, and click **Add a connector**.
 2. Paste the MCP address of the app, give it a name and click **Connect**.
 3. Sign in on the app's own page if it asks.
 4. Look at what it can do. Everything under **Looks things up** is used without asking, except [in some cases](docs/connectors.md#why-a-lookup-sometimes-asks), such as a web search you didn't ask for. Everything under **Can change things** asks you every time. Click **Use it like this**.
@@ -94,7 +94,7 @@ Now click **New chat** and ask for something, such as "What is due tomorrow?". D
 
 ## On your phone and laptop
 
-L-Ai can open the same chats on your iPhone and on another computer. Open **Settings**, scroll to **Other devices** and click **Add a device**: scan the code with the iPhone, or paste it on the other computer. Only devices you added get in, and everything between them is encrypted. Your computer has to be on. More about it: [Other devices](docs/other-devices.md).
+L-Ai can open the same chats on your iPhone and on another computer. Open **Settings**, then **Other devices**, and click **Add a device**: scan the code with the iPhone, or paste it on the other computer. Only devices you added get in, and everything between them is encrypted. Your computer has to be on. More about it: [Other devices](docs/other-devices.md).
 
 ## What leaves your computer
 

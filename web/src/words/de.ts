@@ -1099,6 +1099,8 @@ export const de: Words = {
   "schedule.trouble_error": "{name} hat mit einem Fehler geantwortet.",
 
   "settings.title": "Einstellungen",
+  "settings.general": "Allgemein",
+  "settings.chats": "Chats und Backup",
   "settings.back": "Zurück zum Chat",
   "settings.look": "Aussehen",
   "settings.language": "Sprache",

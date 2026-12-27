@@ -404,12 +404,8 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     used = { memory: used.memory, card: null };
     await says(/^Graphics card/, "No graphics card found");
 
-    // All settings are one long page.
     await page.evaluate(() => (location.hash = "#/settings/about"));
-    await until(
-      () => bar("Memory").evaluate((one) => Math.abs(one.getBoundingClientRect().top) > 1500),
-      "far",
-    );
+    await bar("Memory").waitFor({ state: "detached" });
     await page.waitForTimeout(500);
     const before = asked;
     await page.waitForTimeout(3000);

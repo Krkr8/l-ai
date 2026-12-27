@@ -34,7 +34,7 @@ A connector of your own leads to another app, such as a task list or a calendar.
 
 ### Add one
 
-1. Open **Settings**, scroll to **Connectors** and click **Add a connector**.
+1. Open **Settings**, then **Connectors**, and click **Add a connector**.
 2. Paste the address, for example `https://example.org/mcp`, and give it a name. The assistant knows it by this name, so a plain one such as "Tasks" works best. Click **Connect**.
 3. If the app wants to know who you are, L-Ai opens the app's own page in your browser. You sign in there. L-Ai never sees your password.
 4. Look at what the connector can do, and click **Use it like this**.

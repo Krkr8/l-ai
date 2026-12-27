@@ -146,6 +146,7 @@ describe("live replies", { concurrency: process.env.CI ? 2 : 4 }, () => {
     await page.keyboard.press("End");
     await page.waitForTimeout(300);
     assert.ok((await still(".conversation")) > 100, "in a text, End is for the text");
+    await page.setViewportSize({ width: 1280, height: 480 });
     await page.evaluate(() => (location.hash = "#/settings"));
     await page.locator(".settings h1").waitFor();
     await page.keyboard.press("PageDown");

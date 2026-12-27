@@ -3,7 +3,7 @@
 An L-Ai backup is one ZIP file. This page describes everything in it, so that you can read a backup with your own
 program, or write one, for example to bring chats over from another app. Nothing here depends on how L-Ai works inside.
 
-Settings → Backup makes a backup and restores one. Restoring only adds: nothing that is already in L-Ai is changed or
+Settings → Chats and backup makes a backup and restores one. Restoring only adds: nothing that is already in L-Ai is changed or
 deleted, so the same backup can be restored twice, and a backup can be restored next to chats that are there already.
 
 ## What is never in a backup
