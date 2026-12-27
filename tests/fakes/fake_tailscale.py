@@ -100,7 +100,14 @@ def main(state: Path, ask: list[str]) -> int:
         return 2
     fresh = state.with_name(f"{os.getpid()}.json")
     fresh.write_text(json.dumps(now))
-    fresh.replace(state)  # in one go: the tests read it while this runs
+    for _ in range(50):
+        try:
+            fresh.replace(state)  # in one go: the tests read it while this runs
+            break
+        except PermissionError:  # Windows replaces no file that is being read
+            time.sleep(0.02)
+    else:
+        fresh.replace(state)
     return 0
 
 
