@@ -44,6 +44,7 @@ What changed for people who use L-Ai. The format follows [Keep a Changelog](http
 - An answer of a cloud model that thinks a lot no longer ends early or stays empty.
 - “How many days until Easter?” is counted right when a small model names only one of the two days. It made up a number then.
 - What you said stays when you open another page and come back while it is still being written down.
+- A small model answers in the language you wrote in more reliably. With a main file in Arabic, questions in English were often answered in Arabic.
 - LM Studio can be used when it is set to answer only with a key. L-Ai asks for the key, and also sends it when it loads a model or frees the memory.
 - A connector on the internet can no longer name a device in your home network as the place to sign in.
 - Reminders and scheduled messages go on after a mistake, such as a full disk. One could stop them until the next start.
