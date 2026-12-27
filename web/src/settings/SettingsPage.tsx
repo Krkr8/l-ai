@@ -1,5 +1,5 @@
 import { FolderOpen } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentType, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConnectorList } from "../connectors/ConnectorList";
 import { SavedPrompts } from "../prompts/Saved";
 import * as actions from "../state/actions";
@@ -17,67 +17,116 @@ import { keyName } from "./keys";
 import { Models } from "./Models";
 import { ReadingAloud, Speaking } from "./Speaking";
 
+/** The pages of the settings, each with the sections on it. The first section is also the address of the page. */
+type Page = { name: Word; parts: Record<string, ComponentType> };
+const PAGES: [Page, ...Page[]] = [
+  { name: "settings.general", parts: { look: Looks, desktop: OnThisDesktop, keys: Keyboard } },
+  {
+    name: "settings.assistant",
+    parts: {
+      assistant: Assistant,
+      prompts: SavedPrompts,
+      speaking: Speaking,
+      aloud: ReadingAloud,
+      scheduled: Schedules,
+    },
+  },
+  { name: "settings.models", parts: { models: Models } },
+  { name: "settings.connectors", parts: { connectors: ConnectorList } },
+  { name: "settings.chats", parts: { chats: Chats, backup: Backups } },
+  { name: "devices.title", parts: { devices: OtherDevices } },
+  { name: "settings.about", parts: { about: About } },
+];
+const first = (page: Page) => Object.keys(page.parts)[0];
+
 export function SettingsPage({ part }: { part: string | undefined }) {
   const page = useRef<HTMLDivElement>(null);
   const loaded = useKnown((known) => known.loaded);
+  const open = PAGES.find((one) => part && Object.hasOwn(one.parts, part)) ?? PAGES[0];
   // biome-ignore lint/correctness/useExhaustiveDependencies: everything above gets its height only when it is loaded
   useLayoutEffect(() => {
-    if (part) page.current?.querySelector(`#${CSS.escape(part)}`)?.scrollIntoView();
+    page.current
+      ?.querySelector(".pages [aria-current]")
+      ?.scrollIntoView({ block: "nearest", inline: "center" });
+    if (part && part !== first(open)) page.current?.querySelector(`#${CSS.escape(part)}`)?.scrollIntoView();
+    else page.current?.scrollTo(0, 0);
   }, [part, loaded]);
   return (
     <div className="settings" ref={page}>
-      <div className="column">
+      <div className="column in-pages">
         <h1>{t("settings.title")}</h1>
-        <section>
-          <h2>{t("settings.look")}</h2>
-          <Look />
-        </section>
-        <Assistant />
-        <Models />
-        <Speaking />
-        <ReadingAloud />
-        <ConnectorList />
-        <Schedules />
-        <OtherDevices />
-        <section id="chats">
-          <h2>{t("side.chats")}</h2>
-          <div className="setting">
-            <span>
-              {t("chats.title")}
-              <small>{t("chats.short")}</small>
-            </span>
-            <button type="button" className="button" onClick={() => go({ at: "chats" })}>
-              {t("chats.show")}
+        <nav className="pages" aria-label={t("settings.title")}>
+          {PAGES.map((one) => (
+            <button
+              key={one.name}
+              type="button"
+              aria-current={one === open ? "page" : undefined}
+              // "Back" leaves the settings, however many of their pages were looked at.
+              onClick={() => go({ at: "settings", part: first(one) }, true)}
+            >
+              {t(one.name)}
             </button>
-          </div>
-          <div className="setting">
-            <span>
-              {t("deleted.title")}
-              <small>{t("deleted.short")}</small>
-            </span>
-            <button type="button" className="button" onClick={() => go({ at: "deleted" })}>
-              {t("deleted.open")}
-            </button>
-          </div>
-          <SaveAll />
-          <ImportChats />
-        </section>
-        <SavedPrompts />
-        <Backups />
-        <OnThisDesktop />
-        <section className="for-keys">
-          <h2>{t("settings.keys")}</h2>
-          <dl className="keys">
-            <Keys name={t("side.search")} keys={["Ctrl", "K"]} />
-            <Keys name={t("side.new")} keys={["Ctrl", "Shift", "O"]} />
-            <Keys name={t("settings.key_send")} keys={["Enter"]} />
-            <Keys name={t("settings.key_line")} keys={["Shift", "Enter"]} />
-            <Keys name={t("box.stop")} keys={["Esc"]} />
-          </dl>
-        </section>
-        <About />
+          ))}
+        </nav>
+        <div>
+          {Object.entries(open.parts).map(([id, Part]) => (
+            <Part key={id} />
+          ))}
+        </div>
       </div>
     </div>
+  );
+}
+
+function Looks() {
+  return (
+    <section id="look">
+      <h2>{t("settings.look")}</h2>
+      <Look />
+    </section>
+  );
+}
+
+function Chats() {
+  return (
+    <section id="chats">
+      <h2>{t("side.chats")}</h2>
+      <div className="setting">
+        <span>
+          {t("chats.title")}
+          <small>{t("chats.short")}</small>
+        </span>
+        <button type="button" className="button" onClick={() => go({ at: "chats" })}>
+          {t("chats.show")}
+        </button>
+      </div>
+      <div className="setting">
+        <span>
+          {t("deleted.title")}
+          <small>{t("deleted.short")}</small>
+        </span>
+        <button type="button" className="button" onClick={() => go({ at: "deleted" })}>
+          {t("deleted.open")}
+        </button>
+      </div>
+      <SaveAll />
+      <ImportChats />
+    </section>
+  );
+}
+
+function Keyboard() {
+  return (
+    <section id="keys" className="for-keys">
+      <h2>{t("settings.keys")}</h2>
+      <dl className="keys">
+        <Keys name={t("side.search")} keys={["Ctrl", "K"]} />
+        <Keys name={t("side.new")} keys={["Ctrl", "Shift", "O"]} />
+        <Keys name={t("settings.key_send")} keys={["Enter"]} />
+        <Keys name={t("settings.key_line")} keys={["Shift", "Enter"]} />
+        <Keys name={t("box.stop")} keys={["Esc"]} />
+      </dl>
+    </section>
   );
 }
 
@@ -160,7 +209,7 @@ const Preview = ({ style }: { style: Style }) => (
         <i className="bubble" />
         <i />
         <i />
-        <i className="foot" />
+        <i className="tone" />
       </div>
     ))}
   </div>
@@ -218,7 +267,7 @@ function Assistant() {
     if (await attempt(actions.changeSettings({ name: wanted }))) setSaved(true);
   };
   return (
-    <section>
+    <section id="assistant">
       <h2>{t("settings.assistant")}</h2>
       <label className="line">
         <span>{t("settings.name")}</span>

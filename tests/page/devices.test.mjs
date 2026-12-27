@@ -34,6 +34,9 @@ async function phoned(t, plan, more) {
   return { w, net, ...phone };
 }
 
+/** One section of each page of the settings */
+const SETTINGS = ["look", "assistant", "models", "connectors", "chats", "devices", "about"];
+
 describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
   it("is opened step by step, and closed again", async (t) => {
     const net = await tailnet(t, { state: "NeedsLogin", allowed: false, wait: 1.5 });
@@ -104,7 +107,7 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await page.getByRole("option").filter({ hasText: "Ferns" }).first().click();
     await page.getByText("Ferns, hostas and ivy").first().waitFor();
     // Letters below 16 px make an iPhone zoom in as soon as somebody types.
-    for (const hash of ["#/", "#/settings", "#/main", "#/activity"]) {
+    for (const hash of ["#/", ...SETTINGS.map((part) => `#/settings/${part}`), "#/main", "#/activity"]) {
       await to(page, hash);
       await page.waitForTimeout(250);
       const found = await page.evaluate(() => ({
@@ -341,11 +344,16 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
 
   it("leaves what belongs to the computer at the computer", async (t) => {
     const { w, page } = await phoned(t, { model: "echo", connectors: { Tasks: "tasks" } });
-    await to(page, "#/settings");
+    for (const part of SETTINGS) {
+      await to(page, `#/settings/${part}`);
+      await page.locator(`#${part}`).waitFor();
+      for (const name of ["Add a model", "Add a connector", "Quit L-Ai", "Turn off", "Change"])
+        assert.equal(await button(page, name).count(), 0, `${name}, ${part}`);
+    }
+    await to(page, "#/settings/devices");
     await page.getByText("You are using the L-Ai on kim-pc.").waitFor();
     await page.screenshot({ path: `${shots}/m8-phone-settings.png`, fullPage: true });
-    for (const name of ["Add a model", "Add a connector", "Quit L-Ai", "Turn off", "Change"])
-      assert.equal(await button(page, name).count(), 0, name);
+    await to(page, "#/settings/models");
     const [source] = (await ask(page, "/state")).data.sources;
     await button(page, `More for ${source.name}`).click();
     await page.getByRole("menuitem", { name: "Choose models" }).waitFor();
@@ -446,6 +454,7 @@ describe("a laptop as a window", { concurrency: process.env.CI ? 1 : 2 }, () => 
     // Its own desktop stays its own.
     await to(page, "#/settings/devices");
     await page.getByText("This is a window to the L-Ai on kim-pc.").waitFor();
+    await to(page, "#/settings/desktop");
     await page.getByRole("switch", { name: "Start with the computer" }).click();
     await until(() => engine.desktop.start, "the laptop to start with the computer");
     await page.getByRole("switch", { name: "Start with the computer", checked: true }).waitFor();

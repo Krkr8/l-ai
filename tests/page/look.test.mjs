@@ -29,6 +29,11 @@ everyLook("the look", { model: "rich", chats: [6, 4, 2, 8] }, async (w, { small,
   await page.locator("[role=dialog]").waitFor({ state: "detached" });
   await page.evaluate(() => (location.hash = "#/settings"));
   await look("settings");
+  for (const part of ["assistant", "chats"]) {
+    await page.evaluate((one) => (location.hash = `#/settings/${one}`), part);
+    await page.locator(`#${part}`).waitFor();
+    await look(`settings-${part}`);
+  }
   await page.evaluate(() => (location.hash = "#/settings/models"));
   await page.getByRole("button", { name: "Add a model" }).click();
   await page.getByRole("button", { name: /^Anthropic/ }).click();

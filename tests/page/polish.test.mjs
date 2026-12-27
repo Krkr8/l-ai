@@ -37,7 +37,6 @@ describe("polish", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await page.setViewportSize({ width: 1000, height: 420 });
     await to(page, "#/settings");
     await page.locator(".settings h2").first().waitFor();
-    await page.locator(".settings button").first().focus();
     const hidden = () =>
       page.evaluate(async () => {
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -48,16 +47,20 @@ describe("polish", { concurrency: process.env.CI ? 2 : 6 }, () => {
         if (height > around.height || (top >= around.top && bottom <= around.bottom)) return "";
         return `${at.tagName} ${at.getAttribute("aria-label") ?? at.textContent}: ${top}-${bottom}`;
       });
-    for (const key of ["Tab", "Shift+Tab"]) {
-      let reached = 0;
-      for (; reached < 80; reached++) {
-        await page.keyboard.press(key);
-        const what = await hidden();
-        if (what === null) break;
-        assert.equal(what, "");
+    for (const name of ["General", "Models", "Connectors", "Chats and backup"]) {
+      await button(page.locator(".pages"), name).click();
+      await page.locator(".settings button").first().focus();
+      for (const key of ["Tab", "Shift+Tab"]) {
+        let reached = 0;
+        for (; reached < 80; reached++) {
+          await page.keyboard.press(key);
+          const what = await hidden();
+          if (what === null) break;
+          assert.equal(what, "", name);
+        }
+        assert.ok(reached > 8, `${key} went over ${reached} in ${name}`);
+        if (key === "Tab") await page.locator(".settings button:visible, .settings input").last().focus();
       }
-      assert.ok(reached > 10, `${key} went over ${reached}`);
-      if (key === "Tab") await page.locator(".settings button:visible").last().focus();
     }
     assert.deepEqual(problems, []);
   });

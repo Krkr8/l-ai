@@ -12,7 +12,7 @@ They are collected in the chat **Today**, at the top of the sidebar. You can ask
 ## Switch one on
 
 1. [Add a connector](connectors.md) that knows what is due, such as a task list or a calendar.
-2. Open **Settings** and go to **Scheduled messages**.
+2. Open **Settings**, then **Assistant**, and go to **Scheduled messages**.
 3. Switch on **Morning**, **Evening** or **The week ahead**. They are off at first.
 
 To change one, click it. For one of your own, click **New scheduled message**. You choose:

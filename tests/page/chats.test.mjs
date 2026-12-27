@@ -186,6 +186,7 @@ describe("chats", { concurrency: process.env.CI ? 2 : 4 }, () => {
       await page.getByText("Chat deleted").waitFor();
     }
     await button(page, "Settings").click();
+    await button(page, "Chats and backup").click();
     await button(page, "Show deleted").click();
     await page.getByRole("heading", { name: "Recently deleted" }).waitFor();
     const gone = page.locator(".deleted li");

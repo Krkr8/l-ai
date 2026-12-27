@@ -1037,6 +1037,8 @@ export const en = {
   "schedule.trouble_error": "{name} answered with an error.",
 
   "settings.title": "Settings",
+  "settings.general": "General",
+  "settings.chats": "Chats and backup",
   "settings.back": "Back to the chat",
   "settings.look": "Look",
   "settings.language": "Language",

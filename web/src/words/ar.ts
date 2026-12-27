@@ -1121,6 +1121,8 @@ export const ar: Words = {
   "schedule.trouble_error": "أجاب {name} بخطأ.",
 
   "settings.title": "الإعدادات",
+  "settings.general": "عام",
+  "settings.chats": "المحادثات والنسخ الاحتياطي",
   "settings.back": "العودة إلى المحادثة",
   "settings.look": "المظهر",
   "settings.language": "اللغة",
