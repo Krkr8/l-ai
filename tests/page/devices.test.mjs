@@ -173,8 +173,20 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
-  it("goes up and down with the keyboard, which goes when somebody scrolls", async (t) => {
+  it("goes up and down with the keyboard, which goes when somebody scrolls", (t) => withKeyboard(t));
+
+  it("does so on a slow phone too", (t) => withKeyboard(t, 300));
+
+  /** [late]: how many milliseconds the phone takes until it draws the first picture of a movement. */
+  async function withKeyboard(t, late = 0) {
     const { w, page } = await phoned(t, { model: "echo", chats: [8, 4, 2] });
+    await page.evaluate((wait) => {
+      const page = document.documentElement;
+      const busy = () => {
+        for (const from = performance.now(); "moving" in page.dataset && performance.now() - from < wait; );
+      };
+      new MutationObserver(busy).observe(page, { attributeFilter: ["data-moving"] });
+    }, late);
     await button(page, "Show chats").click();
     await page.locator("nav.side").getByRole("button", { name: "How tides work", exact: true }).click();
     await page.getByText("The Moon pulls on the oceans").first().waitFor();
@@ -243,12 +255,13 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
       const places = frames.map(([bottom]) => bottom);
       const way = Math.sign(to - from);
       assert.ok(Math.abs(places.at(-1) - to) <= 1, `it ends at ${places.at(-1)}, not at ${to}`);
-      assert.ok(new Set(places).size > 6, `it moves instead of jumping: ${places}`);
+      // A jump has two places. A slow computer draws only a few of those on the way.
+      assert.ok(new Set(places).size > 3, `it moves instead of jumping: ${places}`);
       for (const [index, place] of places.entries())
         assert.ok(!index || (place - places[index - 1]) * way >= -1, `only one way: ${places}`);
       assert.ok(
         frames.every(([, left]) => left <= 1),
-        "the end of the talk stays above the box",
+        `the end of the talk stays above the box: ${frames.map(([bottom, left]) => `${bottom}/${left}`)}`,
       );
     };
     let film = page.evaluate(() => window.film());
@@ -267,10 +280,10 @@ describe("other devices", { concurrency: process.env.CI ? 2 : 6 }, () => {
     film = await film;
     between(film, height - 336, height);
     const [, , early] = film.find(([bottom]) => bottom > height - 330);
-    assert.ok(early > 100, `it doesn't wait for the iPhone to say so: ${early} ms before`);
+    if (!late) assert.ok(early > 100, `it doesn't wait for the iPhone to say so: ${early} ms before`);
     assert.equal(await box.inputValue(), "Half a thought");
     assert.deepEqual(w.problems, []);
-  });
+  }
 
   it("takes files and answers cards from the iPhone", async (t) => {
     const { w, page } = await phoned(t, { model: "doer", connectors: { Tasks: "tasks" } });
