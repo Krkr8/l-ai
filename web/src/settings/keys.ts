@@ -1,4 +1,5 @@
 /** Keys that bring the quick box, such as `Ctrl+Alt+Space`. The engine checks them again. */
+import { language } from "../words";
 
 const OTHERS = [
   "Space",
@@ -41,8 +42,16 @@ const SIGNS: Record<string, string> = {
   Equal: "=",
 };
 
-export const shown = (keys: string) =>
-  keys
-    .split("+")
-    .map((key) => SIGNS[key] ?? key)
-    .join(" + ");
+/** What is printed on the keys of a German keyboard. */
+const GERMAN: Record<string, string> = {
+  Ctrl: "Strg",
+  Shift: "Umschalt",
+  Space: "Leertaste",
+  Home: "Pos1",
+  End: "Ende",
+  Insert: "Einfg",
+};
+
+export const keyName = (key: string) => (language().startsWith("de") && GERMAN[key]) || SIGNS[key] || key;
+
+export const shown = (keys: string) => keys.split("+").map(keyName).join(" + ");

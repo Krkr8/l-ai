@@ -1,4 +1,4 @@
-"""The engine's own texts in both languages."""
+"""The engine's own texts in every language."""
 
 import re
 import sys
@@ -17,11 +17,14 @@ ROOT = Path(__file__).parents[2]
 
 
 def test_no_text_is_missing_or_left_in_english() -> None:
-    for name, (english, arabic) in languages.TEXTS.items():
-        assert english.strip() and arabic.strip(), name
+    for name, texts in languages.TEXTS.items():
+        assert len(texts) == len(languages.LANGUAGES) and all(text.strip() for text in texts), name
+        english, arabic, german = texts
         assert re.search(r"[ء-ي]", arabic), name
-        assert not re.search(r"[ء-ي]", english), name
-        assert re.findall(r"\{\w+\}", english) == re.findall(r"\{\w+\}", arabic), name
+        assert not re.search(r"[ء-ي]", english + german), name
+        assert german != english or len(english.split()) == 1, name  # "Web" and "Chat" are the same in both
+        for text in (arabic, german):
+            assert re.findall(r"\{\w+\}", english) == re.findall(r"\{\w+\}", text), name
     assert {f"tray.{name}" for name in WORDS} <= set(languages.TEXTS)
     # Every sentence that a person could get to see comes from the table.
     for file in (ROOT / "engine/src/l_ai").glob("*.py"):
@@ -35,8 +38,10 @@ def test_no_text_is_missing_or_left_in_english() -> None:
     [
         ({}, "en"),
         ({"LANG": "ar_IQ.UTF-8"}, "ar"),
-        ({"LANG": "de_DE.UTF-8"}, "en"),
-        ({"LANG": "de_DE.UTF-8", "LANGUAGE": "de:ar:en"}, "ar"),
+        ({"LANG": "de_DE.UTF-8"}, "de"),
+        ({"LANG": "de_AT.UTF-8", "LANGUAGE": "de_AT:en"}, "de"),
+        ({"LANG": "fr_FR.UTF-8"}, "en"),
+        ({"LANG": "fr_FR.UTF-8", "LANGUAGE": "fr:ar:en"}, "ar"),
         ({"LANG": "en_US.UTF-8", "LC_MESSAGES": "ar_EG.UTF-8"}, "ar"),
         ({"LANG": "ar_IQ.UTF-8", "LC_ALL": "C"}, "en"),
         ({"LANG": "C.UTF-8", "LANGUAGE": ""}, "en"),
@@ -71,6 +76,13 @@ def test_another_language_reaches_the_tray_the_page_and_an_empty_main_file(live:
         assert (await here.http.patch("/api/settings", json={"language": "xx"})).status_code == 400
 
     live(check)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows says it so")
+def test_windows_is_followed(monkeypatch: pytest.MonkeyPatch) -> None:
+    for code, language in ((0x0409, "en"), (0x0401, "ar"), (0x0407, "de"), (0x0C07, "de"), (0x040C, "en")):
+        monkeypatch.setattr("ctypes.windll.kernel32.GetUserDefaultUILanguage", lambda code=code: code)
+        assert languages.of_the_system() == language
 
 
 def test_outlines_differ() -> None:

@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from conftest import Check, Page, World, world
-from l_ai import facts, lookups, ready, wording, words
+from l_ai import facts, languages, lookups, ready, wording, words
 from l_ai.models import ModelProblem
 from l_ai.outcomes import LinkProblem, Outcome
 from l_ai.scheduled import coming, slots
@@ -333,9 +333,9 @@ def test_how_a_day_is_isnt_guessed() -> None:
 
 def test_who_wants_to_hear_about_their_day() -> None:
     folder = Path(__file__).parents[2] / "web/src/words"
-    wishes = [wish for name in ("en.ts", "ar.ts")
-              for wish in re.findall(r'"schedule.(?:morning|evening|weekly)_wish": "(.+)"', (folder / name).read_text("utf-8"))]  # fmt: skip
-    assert len(wishes) == 6
+    wishes = [wish for name in languages.LANGUAGES
+              for wish in re.findall(r'"schedule.(?:morning|evening|weekly)_wish":\s+"(.+)"', (folder / f"{name}.ts").read_text("utf-8"))]  # fmt: skip
+    assert len(wishes) == 3 * len(languages.LANGUAGES)
     for wish in (*wishes, "What is on today, and what is overdue", "Was steht heute an?", "How is my week?"):
         assert words.is_about_their_day(wish), wish
     for wish in (
@@ -449,11 +449,21 @@ def test_one_day_for_several_things() -> None:
 
 def test_the_ready_messages_are_those_of_the_page() -> None:
     words = Path(__file__).parents[2] / "web" / "src" / "words"
-    for language in ("en", "ar"):
+    for language in languages.LANGUAGES:
         page = (words / f"{language}.ts").read_text("utf-8")
         for kind in ("morning", "evening", "weekly"):
-            found = re.search(rf'"schedule\.{kind}_wish": "([^"]+)"', page)
+            found = re.search(rf'"schedule\.{kind}_wish":\s+"([^"]+)"', page)
             assert found and ready.WISHES[found[1]] == (language, kind)
+            named = re.search(rf'"schedule\.{kind}": "([^"]+)"', page)
+            assert named and ready.NAMES[language][kind] == named[1]
+
+
+def test_every_language_has_all_the_words_of_the_ready_messages() -> None:
+    for language in languages.LANGUAGES:
+        assert ready.TEXTS[language].keys() == ready.TEXTS["en"].keys()
+        for name, text in ready.TEXTS[language].items():
+            assert sorted(re.findall(r"\{\w+\}", text)) == sorted(re.findall(r"\{\w+\}", ready.TEXTS["en"][name])), name
+        assert (len(ready.DAYS[language]), len(ready.MONTHS[language])) == (7, 12)
 
 
 @pytest.mark.parametrize(
@@ -480,6 +490,13 @@ def test_the_ready_messages_are_those_of_the_page() -> None:
         ("ar", "evening", (0,), "ما زال مفتوحًا اليوم: **A**. لا شيء غدًا."),
         ("ar", "weekly", (1, 2, 2), "لا شيء مطلوب اليوم. غدًا: **A**. ويأتي الباقي في الأيام التالية. "
          "أكثر الأيام ازدحامًا الجمعة: **B** و**C**."),
+        ("de", "morning", (-2, 0, 0), "Guten Morgen. Heute: **B** und **C**. Überfällig: **A**."),
+        ("de", "evening", (0,), "Heute noch offen: **A**. Morgen kommt nichts."),
+        ("de", "weekly", (1, 2, 2), "Heute steht nichts an. Morgen: **A**. Der Rest kommt in den Tagen danach. "
+         "Am vollsten ist Freitag: **B** und **C**."),
+        ("de", "weekly", (1, 1, 7, 7), "Heute steht nichts an. Morgen: **A** und **B**. Der Rest kommt in den Tagen danach. "
+         "Am vollsten sind morgen und Mittwoch nächster Woche."),
+        ("de", "weekly", (), "Heute und in den nächsten sieben Tagen steht nichts an."),
     ],
 )  # fmt: skip
 def test_the_ready_messages(language: str, kind: str, days: tuple[int, ...], said: str) -> None:
@@ -495,7 +512,7 @@ def test_the_ready_messages_dont_say_more_than_is_known() -> None:
         assert ready.words(material(groups=[], wish=wish, whole=False)) == ""
         one = facts.groups([facts.Entry("A", "x", TODAY)], TODAY, 7)
         said = ready.words(material(groups=one, wish=wish, whole=False, ahead=7))
-        assert "**A**" in said and "othing" not in said and "لا" not in said
+        assert "**A**" in said and "othing" not in said and "لا" not in said and "nichts" not in said
         assert not ready.is_ready(material(wish=wish, texts=[("mail", "Hello")]))
         assert not ready.is_ready(material(wish=wish + " And a joke.", asked=True))
 

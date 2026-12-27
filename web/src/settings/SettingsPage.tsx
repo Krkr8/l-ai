@@ -13,6 +13,7 @@ import { Backups } from "./Backup";
 import { About, OnThisDesktop } from "./Desktop";
 import { OtherDevices } from "./Devices";
 import { ImportChats } from "./Import";
+import { keyName } from "./keys";
 import { Models } from "./Models";
 import { ReadingAloud, Speaking } from "./Speaking";
 
@@ -85,7 +86,7 @@ const Keys = ({ name, keys }: { name: string; keys: string[] }) => (
     <dt>{name}</dt>
     <dd dir="ltr">
       {keys.map((key) => (
-        <kbd key={key}>{key}</kbd>
+        <kbd key={key}>{keyName(key)}</kbd>
       ))}
     </dd>
   </div>

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { speak } from "../words";
 import { pressed, shown } from "./keys";
 
 const press = (code: string, ...held: ("ctrl" | "alt" | "shift" | "meta")[]) =>
@@ -26,4 +27,11 @@ test("keys that are needed for typing stay free", () => {
 
 test("signs are shown as signs", () => {
   expect(shown("Ctrl+Shift+Period")).toBe("Ctrl + Shift + .");
+});
+
+test("keys are named as they are on a German keyboard", async () => {
+  await speak("de");
+  expect(shown("Ctrl+Alt+Space")).toBe("Strg + Alt + Leertaste");
+  expect(shown("Alt+Shift+Period")).toBe("Alt + Umschalt + .");
+  await speak("en");
 });

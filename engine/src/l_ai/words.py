@@ -153,7 +153,8 @@ ASKS_FOR_THEIR_DAY = re.compile(
     r"fullest|what (?:is|s|i have|do i have|have i)(?: got)?(?: still| left)?(?: on| open| planned| up| coming| there|"
     r" to do)? (?:today|tomorrow|this week|next week)|what comes|(?:coming|next|my) (?:week|day) looks|"
     r"how (?:is|does|will) my|(?:uber)?fallig|meine aufgaben|termine?|"
-    r"was (?:steht|liegt|kommt|habe ich)\b.{0,30}\b(?:heute|morgen|woche)|wie (?:sieht|wird) (?:mein|meine|die))\b|"
+    r"was (?:steht|liegt|kommt|habe ich)\b.{0,30}\b(?:heute|morgen|woche)|wie (?:sieht|wird) (?:mein|meine|die)|"
+    r"was (?:heute|morgen) .{0,20}(?:ansteht|anliegt|offen ist|kommt)|(?:kommende|nachste|meine) woche aussieht)\b|"
     r"مهامي|مهام اليوم|موعد|مواعيد|تقويم|متاخر|مطلوب|مستحق|ازدحام|كيف يبدو|ما بقي|ماذا (?:لدي|عندي)"
 )
 

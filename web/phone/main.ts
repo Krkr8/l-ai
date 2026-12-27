@@ -4,7 +4,7 @@
  */
 import { type Far, readCode } from "./code";
 import { type Ask, load, newKey, reach } from "./far";
-import { ar, en } from "./words";
+import { ar, de, en } from "./words";
 import "./phone.css";
 
 type Kept = Far & {
@@ -46,10 +46,10 @@ const dontTry = (code?: string) => {
 
 const look = read<Look>("look") ?? {};
 const root = document.documentElement;
-const arabic = (look.language ?? navigator.language).startsWith("ar");
-const words = arabic ? ar : en;
-root.lang = arabic ? "ar" : "en";
-root.dir = arabic ? "rtl" : "ltr";
+const spoken = (look.language ?? navigator.language).slice(0, 2);
+const words = spoken === "ar" ? ar : spoken === "de" ? de : en;
+root.lang = words === en ? "en" : spoken;
+root.dir = words === ar ? "rtl" : "ltr";
 const main = document.getElementById("phone") as HTMLElement;
 // The colours that L-Ai had here last. The phone may have become dark since then.
 const colours = look.colours ?? {};

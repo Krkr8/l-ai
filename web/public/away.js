@@ -4,7 +4,16 @@ const again = document.getElementById("again");
 const own = document.getElementById("own");
 let asking = false;
 
-const ARABIC = {
+const TEXTS = {};
+TEXTS.de = {
+  title: "Dein Computer ist nicht erreichbar",
+  why: "L‑Ai läuft auf deinem anderen Computer. Vielleicht ist er aus oder im Ruhezustand, oder L‑Ai läuft dort nicht.",
+  check: "Prüfe auch, ob beide Internet haben und ob Tailscale verbunden ist, falls du es nutzt.",
+  again: "Noch einmal versuchen",
+  own: "Das eigene L‑Ai dieses Computers nutzen",
+  told: "Es öffnet sich von selbst, sobald der Computer wieder da ist.",
+};
+TEXTS.ar = {
   title: "لا يمكن الوصول إلى حاسوبك",
   why: "يعمل L‑Ai على حاسوبك الآخر. قد يكون مطفأً أو في وضع السكون، أو أن L‑Ai لا يعمل هناك.",
   check: "تأكد أيضًا من اتصال الجهازين بالإنترنت، ومن اتصال Tailscale إن كنت تستخدمه.",
@@ -23,10 +32,11 @@ try {
 } catch {
   // The usual colours, then.
 }
-if (language.startsWith("ar")) {
-  document.documentElement.lang = "ar";
-  document.documentElement.dir = "rtl";
-  for (const [id, text] of Object.entries(ARABIC)) document.getElementById(id).textContent = text;
+language = language.slice(0, 2);
+if (TEXTS[language]) {
+  document.documentElement.lang = language;
+  document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+  for (const [id, text] of Object.entries(TEXTS[language])) document.getElementById(id).textContent = text;
 }
 
 async function look() {

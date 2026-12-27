@@ -120,6 +120,9 @@ jobs:
       - name: Every screen in Arabic
         if: matrix.part == 1
         run: L_AI_LANGUAGE=ar node --test --test-timeout=110000 --test-name-pattern=graphite tests/page/look*.test.mjs
+      - name: Every screen in German
+        if: matrix.part == 3
+        run: L_AI_LANGUAGE=de node --test --test-timeout=110000 --test-name-pattern=graphite tests/page/look*.test.mjs
 
   phone:
     needs: link

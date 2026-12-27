@@ -38,6 +38,7 @@ import {
 import { FetchingEntry } from "../models/Fetching";
 import { Mark } from "../pieces/Mark";
 import { pushAway } from "../pieces/phone";
+import { keyName } from "../settings/keys";
 import * as actions from "../state/actions";
 import { attempt, drawer, finding, founding, renaming, say } from "../state/page";
 import { go, route } from "../state/route";
@@ -104,11 +105,11 @@ export function Sidebar() {
           icon={<SquarePen size={17} />}
           on={here.at === "chat" && !here.chat && !here.temporary}
           onClick={() => goTo(null)}
-          keys="Ctrl ⇧ O"
+          keys={`${keyName("Ctrl")} ⇧ O`}
         >
           {t("side.new")}
         </Entry>
-        <Entry icon={<Search size={17} />} onClick={() => finding.set(true)} keys="Ctrl K">
+        <Entry icon={<Search size={17} />} onClick={() => finding.set(true)} keys={`${keyName("Ctrl")} K`}>
           {t("side.search")}
         </Entry>
         <TodayEntry on={here.at === "today"} />

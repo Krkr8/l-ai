@@ -78,6 +78,30 @@ describe("the language", { concurrency: process.env.CI ? 2 : 4 }, () => {
     assert.deepEqual(w.problems, []);
   });
 
+  it("is German from the first moment, also in what the engine says", async (t) => {
+    const w = await world(t, { model: "echo", chats: [2], page: { locale: "de-AT" } });
+    const { page, engine } = w;
+    await page.getByText("Worüber möchtest du sprechen?").waitFor();
+    assert.deepEqual(await turned(page), { lang: "de", dir: "ltr", side: "left" });
+    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await page.getByRole("heading", { name: "Einstellungen" }).waitFor();
+    await page.getByRole("radio", { name: "Deutsch" }).click({ force: true });
+    await until(
+      () => page.evaluate(() => localStorage.getItem("look")?.includes('"de"')),
+      "the look is kept",
+    );
+    // What the engine says itself is in German too.
+    const { own } = await page.evaluate(async () => {
+      const { connectors } = await (await fetch("/api/state")).json();
+      return { own: connectors.map((one) => one.name) };
+    });
+    assert.ok(own.includes("Wetter") && own.includes("Erinnerungen"), own.join());
+    await page.goto(`${engine.address}/away.html`);
+    await page.getByRole("button", { name: "Noch einmal versuchen" }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.lang), "de");
+    assert.deepEqual(w.problems, []);
+  });
+
   it("follows the system until something else is chosen", async (t) => {
     const w = await world(t, { model: "echo", page: { locale: "ar-IQ" } });
     const { page } = w;

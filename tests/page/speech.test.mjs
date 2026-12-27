@@ -127,7 +127,7 @@ while True:
     await button(sheet, "Download").waitFor();
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${shots}/speech-first.png` });
-    const german = process.env.L_AI_LANGUAGE === "ar" ? "الألمانية" : "German";
+    const german = { ar: "الألمانية", de: "Deutsch" }[process.env.L_AI_LANGUAGE] ?? "German";
     await choose(page, sheet.getByRole("combobox"), german);
     await page.keyboard.press("Escape");
     await page.evaluate(() => (location.hash = "#/settings/speaking"));
