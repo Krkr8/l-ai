@@ -342,7 +342,9 @@ const read = (name) =>
   look(name, async (run) => {
     await until("the page", () => run("return document.querySelector('h1, textarea') !== null"));
     const first = await run("return document.body.innerText");
-    await run(`${API} await api("/settings", { welcomed: true }, "PATCH"); location.hash = "#/settings"`);
+    await run(
+      `${API} await api("/settings", { welcomed: true }, "PATCH"); location.hash = "#/settings/about"`,
+    );
     const text = await until("the version", async () => {
       const found = await run("return document.body.innerText");
       return VERSION.test(found) && found;

@@ -454,6 +454,7 @@ describe("a laptop as a window", { concurrency: process.env.CI ? 1 : 2 }, () => 
     // Its own desktop stays its own.
     await to(page, "#/settings/devices");
     await page.getByText("This is a window to the L-Ai on kim-pc.").waitFor();
+    await to(page, "#/settings/desktop");
     await page.getByRole("switch", { name: "Start with the computer" }).click();
     await until(() => engine.desktop.start, "the laptop to start with the computer");
     await page.getByRole("switch", { name: "Start with the computer", checked: true }).waitFor();
