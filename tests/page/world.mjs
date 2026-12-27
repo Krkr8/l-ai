@@ -181,9 +181,10 @@ async function connect(engine, address, name) {
 /**
  * Ends by itself with the test. `fresh` shows the first start. plan: { fresh, model, settings, chats: [number of
  * messages, …], browser: "chromium" | "webkit", page: options, reminders: [[text, seconds from now], …], programs:
- * whether small ones can be run, speech: what is always heard, voice: whether replies can be read aloud, devices:
- * [[name, seconds since it was there], …], args: more for the browser, env: more for the engine, connectors: { name:
- * kind } } - those are added and all their tools are agreed to. An empty object only starts their server.
+ * whether small ones can be run, speech: what is always heard, voice: whether replies can be read aloud, or how many
+ * seconds each piece lasts at least, devices: [[name, seconds since it was there], …], args: more for the browser,
+ * env: more for the engine, connectors: { name: kind } } - those are added and all their tools are agreed to. An empty
+ * object only starts their server.
  */
 export async function world(test, plan = {}) {
   if (theirs)

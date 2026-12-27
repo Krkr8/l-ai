@@ -107,10 +107,13 @@ describe("models", { concurrency: process.env.CI ? 2 : 6 }, () => {
     await page.getByRole("button", { name: "Add a model" }).click();
     const card = page.getByRole("dialog").locator(".offer").first();
     await card.getByRole("button", { name: "Download" }).waitFor();
-    const [name, said, all] = await Promise.all(
-      [card.locator("strong"), card.locator("p"), card].map((one) => one.boundingBox()),
+    // All at once: the window is still on its way up, so one after the other they wouldn't be of the same moment.
+    const [name, said, all] = await card.evaluate((one) =>
+      [one.querySelector("strong"), one.querySelector("p"), one].map((part) =>
+        part.getBoundingClientRect().toJSON(),
+      ),
     );
-    assert.ok(name.y + name.height <= said.y, `${name.y + name.height} is below ${said.y}`);
+    assert.ok(name.bottom <= said.top + 0.5, `${name.bottom} is below ${said.top}`);
     assert.ok(said.width > all.width * 0.8, `${said.width} of ${all.width}`);
     assert.deepEqual(w.problems, []);
   });
